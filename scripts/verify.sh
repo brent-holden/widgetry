@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 "$ROOT/tests/headless.sh"
-bash -n "$ROOT/install.sh" "$ROOT/scripts/widgetry-extension.sh"
+bash -n "$ROOT/install.sh" "$ROOT/scripts/widgetry-extension.sh" "$ROOT/scripts/make-zip.sh"
 if command -v node >/dev/null 2>&1; then
     for script in "$ROOT"/gnome-extension/*.js "$ROOT"/gnome-extension/*/*.js; do
         node --check "$script"

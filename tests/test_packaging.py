@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -33,6 +35,32 @@ def test_stage_lays_out_a_system_install(tmp_path):
                  "licenses/widgetry/LICENSE", "doc/widgetry/README.md"):
         assert (root / "share" / name).is_file(), name
     assert not list(tmp_path.rglob("__pycache__"))
+
+
+ZIP_ALLOW_LIST = {
+    "metadata.json", "extension.js", "stylesheet.css",
+    *(f"lib/{name}.js" for name in ("astro", "backdrop", "cards", "config", "facts", "io",
+                                     "providers", "render", "stats", "weather")),
+    "shell/calendar.js", "shell/desktop.js",
+}
+
+
+def test_extension_zip_allow_list(tmp_path):
+    if shutil.which("gnome-extensions") is None:
+        pytest.skip("gnome-extensions is not installed")
+    result = subprocess.run([str(PROJECT / "scripts" / "make-zip.sh")], capture_output=True, text=True,
+                            env={**os.environ, "WIDGETRY_ZIP_DIR": str(tmp_path)}, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    path = Path(result.stdout.strip().splitlines()[-1])
+    assert path == tmp_path / f"{EXTENSION_UUID}.shell-extension.zip"
+    names = zipfile.ZipFile(path).namelist()
+    assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/"}
+    files = {name for name in names if not name.endswith("/")}
+    assert files == ZIP_ALLOW_LIST
+    assert not [name for name in names
+                if "__pycache__" in name or "test" in name or name.split("/")[-1].startswith(".")]
+    metadata = json.loads(zipfile.ZipFile(path).read("metadata.json"))
+    assert metadata["uuid"] == EXTENSION_UUID
 
 
 def test_staged_launcher_runs(tmp_path):

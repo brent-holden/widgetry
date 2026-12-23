@@ -77,7 +77,8 @@ def test_gjs_statistics_runtime_when_available():
 
 
 def test_shell_scripts_have_valid_syntax():
-    for path in (PROJECT / "install.sh", PROJECT / "scripts/widgetry-extension.sh"):
+    for path in (PROJECT / "install.sh", PROJECT / "scripts/widgetry-extension.sh",
+                 PROJECT / "scripts/make-zip.sh"):
         result = subprocess.run(
             ["bash", "-n", str(path)], capture_output=True, text=True, check=False
         )

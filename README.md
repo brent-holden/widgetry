@@ -273,6 +273,7 @@ python3 -m pytest
 python3 tests/gtk_smoke.py       # requires a display
 ./tests/headless.sh              # private Xvfb + D-Bus, no host session
 ./scripts/verify.sh              # tests, syntax, desktop/AppStream checks
+./scripts/make-zip.sh            # extension zip in dist/ (gnome-extensions pack)
 ```
 
 The test suite covers the schema and failure cases, atomic persistence, CLI
