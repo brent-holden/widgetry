@@ -18,7 +18,24 @@ fully verified.
 - [ ] Theme/accent/scale/opacity, overview transitions, lock/unlock, and
       suspend/resume behave cleanly.
 - [ ] Disk path on a removable/network mount, missing battery, and missing
-      thermal sensor degrade without errors.
+      thermal sensor degrade without errors. With a Disk widget on an NFS path,
+      stop the server (or block it with a firewall rule): the card keeps its
+      last value, other widgets keep updating, and GNOME Shell stays smooth.
+- [ ] Main-loop timing: create `~/.config/environment.d/widgetry.conf` with
+      `WIDGETRY_DEBUG_TIMING=4`, log out and back in, and add Top Processes and
+      a Disk widget on an NFS path to the starter layout. After a few minutes,
+      `journalctl --user -b | grep 'Widgetry timing'` should show few or no
+      lines (each line is a callback that took 4 ms or more); record the
+      largest values. Remove the file and log in again afterwards. The
+      variable must be in GNOME Shell's environment, so exporting it in a
+      terminal has no effect.
+- [ ] Calendar copy: with a Calendar widget on the desktop,
+      `$XDG_RUNTIME_DIR/widgetry/calendar.json` exists with mode 0600 (its
+      directory 0700), the editor's preview shows the same events, and
+      `~/.cache/widgetry/calendar.json` from 0.3.x is gone.
+- [ ] GPU on a hybrid laptop with an AMD discrete GPU: while the dGPU is idle,
+      `cat /sys/class/drm/card*/device/power/runtime_status` stays
+      `suspended` with a GPU widget on the desktop.
 - [ ] Weather: search an ambiguous city (e.g. Portland) and pick from the
       list; check units in a US and a non-US locale; go offline and confirm the
       card keeps the last reading with its age; reconnect and confirm it

@@ -202,8 +202,10 @@ Network Performance are validated, so an entry such as `-oSomething` can never
 be passed to `ping` as an option.
 
 To show calendar events in the editor's preview, the extension saves the
-upcoming event titles and times to `~/.cache/widgetry/calendar.json`, readable
-only by you.
+upcoming event titles and times to `$XDG_RUNTIME_DIR/widgetry/calendar.json`
+(normally `/run/user/<uid>/widgetry/`), readable only by you and cleared when
+you log out. Versions before 0.4 used `~/.cache/widgetry/calendar.json`; the
+extension deletes that old copy.
 
 ## Weather and privacy
 
@@ -217,8 +219,8 @@ non-commercial use and needs no account or API key.
   once every 15 minutes per city. Widgetry never looks up your location from
   your IP address, and sends no identifiers beyond a generic
   `Widgetry/<version>` user agent.
-- Results are cached in `~/.cache/widgetry/weather`, shared by the editor and
-  the desktop. If you're offline, the card keeps showing the last reading and
+- Results are cached in `~/.cache/widgetry/weather` (a private directory),
+  shared by the editor and the desktop. If you're offline, the card keeps showing the last reading and
   says how old it is.
 - **Automatic** units follow your locale (Fahrenheit for US-style regions,
   Celsius elsewhere).
@@ -292,7 +294,8 @@ libadwaita window under a private X server.
   another month in GNOME's calendar menu, the widget follows that month until
   the menu resets.
 - On Intel graphics, the GPU gauge shows clock speed relative to the maximum,
-  because the i915 driver does not report a busy percentage.
+  because the i915 driver does not report a busy percentage. A powered-down AMD
+  graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
 - Weather needs a network connection and depends on Open-Meteo being

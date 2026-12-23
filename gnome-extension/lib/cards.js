@@ -178,6 +178,8 @@ const BUILDERS = {
         if (!data)
             return {layout: 'big', value: 'No GPU data', primary: 'No supported graphics card found'};
         const name = data.name || `${data.vendor} graphics`;
+        if (data.asleep) // a runtime-suspended card is not woken to read it
+            return {layout: 'big', value: 'Asleep', primary: name};
         let fraction;
         let secondary;
         if (data.busy !== null && data.busy !== undefined) {

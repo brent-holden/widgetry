@@ -9,7 +9,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {decodeText, readText} from './io.js';
+import {decodeText, isDirectoryAsync, readTextAsync} from './io.js';
 
 export const INTERNET_TARGET = '1.1.1.1';
 // dnf-makecache.timer keeps this cache current; an unprivileged dnf5 otherwise
@@ -20,6 +20,7 @@ const UPDATE_INTERVAL = 30 * 60;
 const MAX_OUTPUT = 1024 * 1024;
 const READ_CHUNK = 8192;
 const PROGRAM_CACHE_US = 60 * 1e6;
+const GATEWAY_SECONDS = 10;
 export const CANCELLED = -2;
 const NVIDIA_ARGV = [
     'nvidia-smi',
@@ -64,7 +65,7 @@ export function latencySummary(samples) {
     };
 }
 
-export function defaultGateway(text = readText('/proc/net/route')) {
+export function defaultGateway(text) {
     let best = null;
     for (const line of (text || '').split('\n').slice(1)) {
         const fields = line.trim().split(/\s+/);
@@ -109,9 +110,10 @@ export function parsePacmanUpdates(stdout) {
 // Pending system updates from whichever package manager is installed. Each
 // check reads only local caches; a missing tool (status -1) moves on, and a
 // cancelled run (status -2, the extension is being disabled) stops.
-export async function systemUpdates(run) {
+// `systemCache` says whether DNF_SYSTEM_CACHE exists.
+export async function systemUpdates(run, systemCache = false) {
     const argv = ['dnf5', '--cacheonly'];
-    if (GLib.file_test(DNF_SYSTEM_CACHE, GLib.FileTest.IS_DIR))
+    if (systemCache)
         argv.push(`--setopt=cachedir=${DNF_SYSTEM_CACHE}`);
     let [status, stdout] = await run([...argv, 'check-update', '--json']);
     if (status === CANCELLED)
@@ -397,6 +399,7 @@ export class Providers {
         this._processes = new Set();
         this._throttle = new Throttle();
         this._windows = new Map();
+        this._gateway = undefined; // undefined until /proc/net/route was read
     }
 
     destroy() {
@@ -427,13 +430,28 @@ export class Providers {
         return this._runner(argv, timeout, this._cancellable, this._processes);
     }
 
+    // The default route, re-read at most every 10 s.
+    _defaultGateway() {
+        this._throttle.get('gateway', GATEWAY_SECONDS, async () => {
+            const gateway = defaultGateway(await readTextAsync('/proc/net/route', this._cancellable));
+            const changed = gateway !== this._gateway;
+            this._gateway = gateway;
+            return changed;
+        }, this._done('netperf'));
+        return this._gateway;
+    }
+
     netperf(widget) {
         const {target, host: custom} = widget.options;
-        let host = defaultGateway();
+        let host;
         if (target === 'internet')
             host = INTERNET_TARGET;
         else if (target === 'custom')
             host = custom || null;
+        else
+            host = this._defaultGateway();
+        if (host === undefined) // the route table has not been read yet
+            return {host: '', ...latencySummary([])};
         if (!host)
             return {host: null, ...latencySummary([])};
         if (!this._windows.has(host))
@@ -457,8 +475,11 @@ export class Providers {
         return this._throttle.get(`updates:${system}:${flatpak}`,
             Math.max(UPDATE_INTERVAL, widget.refresh), async () => {
                 const result = {system: null, flatpak: null, checkedAt: GLib.get_real_time() / 1e6};
-                if (system)
-                    [result.system, result.systemTool] = await systemUpdates(argv => this._run(argv, 20));
+                if (system) {
+                    const systemCache = await isDirectoryAsync(DNF_SYSTEM_CACHE, this._cancellable);
+                    [result.system, result.systemTool] = await systemUpdates(
+                        argv => this._run(argv, 20), systemCache);
+                }
                 if (flatpak)
                     result.flatpak = await this._flatpakUpdates();
                 return result;

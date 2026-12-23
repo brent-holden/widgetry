@@ -1,7 +1,8 @@
 import GLib from 'gi://GLib';
 
 import {
-    CONFIG_SCHEMA, WIDGET_DEFAULTS, defaultConfig, isValidId, normalizeConfig, validateConfig,
+    CONFIG_SCHEMA, WIDGET_DEFAULTS, defaultConfig, isValidId, normalizeConfig, onlyPositionsChanged,
+    validateConfig,
 } from '../../gnome-extension/lib/config.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 
@@ -83,5 +84,35 @@ describe('validateConfig', () => {
             {options: {zones: ['Mars/Olympus']}})]), zoneExists).ok, false);
         assertEqual(validateConfig(config([widget('w', 'world_clock',
             {options: {zones: ['Asia/Tokyo']}})]), zoneExists).ok, true);
+    });
+});
+
+describe('onlyPositionsChanged', () => {
+    const base = () => normalizeConfig(config([widget('a', 'clock'), widget('b', 'cpu')]));
+
+    it('is true when only x, y, anchor or monitor change', () => {
+        const after = base();
+        after.widgets[0].x = 300;
+        after.widgets[1].anchor = 'bottom-left';
+        after.widgets[1].monitor = 1;
+        assert(onlyPositionsChanged(base(), after));
+    });
+
+    it('is false for any other change', () => {
+        const edits = [
+            c => (c.widgets[0].title = 'Other'),
+            c => (c.widgets[0].width = 300),
+            c => (c.widgets[1].options.show_bar = false),
+            c => (c.widgets[0].enabled = false),
+            c => (c.appearance.theme = 'dark'),
+            c => c.widgets.reverse(),
+            c => c.widgets.pop(),
+        ];
+        for (const edit of edits) {
+            const after = base();
+            edit(after);
+            assert(!onlyPositionsChanged(base(), after), String(edit));
+        }
+        assert(!onlyPositionsChanged(null, base()));
     });
 });

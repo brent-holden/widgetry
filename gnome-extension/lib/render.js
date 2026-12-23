@@ -136,12 +136,18 @@ export class History {
         return (this._values.get(key) || []).slice();
     }
 
-    record(snapshot) {
-        this.push('cpu', snapshot.cpu.percent / 100);
-        this.push('memory', snapshot.memory.percent / 100);
-        this.push('net_down', snapshot.network.received_per_second);
-        this.push('net_up', snapshot.network.transmitted_per_second);
-        if (snapshot.disk_io) {
+    // Records the series for the snapshot fields in `needs` (all by default).
+    record(snapshot, needs = null) {
+        const want = field => !needs || needs.has(field);
+        if (want('cpu'))
+            this.push('cpu', snapshot.cpu.percent / 100);
+        if (want('memory'))
+            this.push('memory', snapshot.memory.percent / 100);
+        if (want('network')) {
+            this.push('net_down', snapshot.network.received_per_second);
+            this.push('net_up', snapshot.network.transmitted_per_second);
+        }
+        if (want('disk_io') && snapshot.disk_io) {
             this.push('disk_read', snapshot.disk_io.read_per_second);
             this.push('disk_write', snapshot.disk_io.write_per_second);
         }

@@ -14,16 +14,31 @@ import {frost} from './render.js';
 
 const SMALL_WIDTH = 160;
 
-// GJS cairo cannot wrap pixbuf memory directly; a tiny private PNG bridges it.
+// GJS cairo cannot wrap pixbuf memory directly; a tiny private PNG bridges
+// it. This is the extension's one deliberate synchronous file write: it runs
+// only when the wallpaper or album art changes, on a small (<= 160 px wide or
+// 128 px) image, in $XDG_RUNTIME_DIR, which is a tmpfs.
 export function pixbufToSurface(pixbuf) {
-    const [handle, tmp] = GLib.file_open_tmp('widgetry-image-XXXXXX.png');
-    GLib.close(handle);
+    const directory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
+    GLib.mkdir_with_parents(directory, 0o700);
+    const tmp = GLib.build_filenamev([directory, `image-${GLib.uuid_string_random()}.png`]);
     try {
         pixbuf.savev(tmp, 'png', [], []);
         return Cairo.ImageSurface.createFromPNG(tmp);
     } finally {
         GLib.unlink(tmp);
     }
+}
+
+// Closes a stream we finished reading without blocking the main loop.
+export function closeStream(stream) {
+    stream.close_async(GLib.PRIORITY_LOW, null, (source, result) => {
+        try {
+            source.close_finish(result);
+        } catch (_error) {
+            // Nothing was written; a failed close loses nothing.
+        }
+    });
 }
 
 export function placement(option, imageW, imageH, monitorW, monitorH) {
@@ -125,9 +140,9 @@ export class BackdropManager {
             }
             GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(
                 stream, SMALL_WIDTH, -1, true, cancellable, (_source, loaded) => {
+                    closeStream(stream);
                     try {
                         const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(loaded);
-                        stream.close(null);
                         if (cancellable.is_cancelled())
                             return;
                         this._surface = this._toSurface(pixbuf);

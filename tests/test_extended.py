@@ -104,6 +104,21 @@ def test_gpu_amd_and_intel_sysfs(tmp_path):
     assert read_gpu(tmp_path / "none") is None
 
 
+def test_gpu_suspended_amdgpu_is_not_woken(tmp_path):
+    card = tmp_path / "class" / "drm" / "card0"
+    write(card / "device" / "vendor", "0x1002\n")
+    write(card / "device" / "power" / "runtime_status", "suspended\n")
+    write(card / "device" / "gpu_busy_percent", "42\n")
+    (tmp_path / "drivers" / "amdgpu").mkdir(parents=True)
+    (card / "device" / "driver").symlink_to(tmp_path / "drivers" / "amdgpu")
+    gpu = read_gpu(tmp_path)
+    assert gpu["asleep"] is True and gpu["busy"] is None
+    widget = Widget.create("gpu")
+    assert view_model(widget, SNAPSHOT, History(), NOW, data=gpu)["value"] == "Asleep"
+    write(card / "device" / "power" / "runtime_status", "active\n")
+    assert read_gpu(tmp_path)["busy"] == 0.42
+
+
 def test_nvidia_smi_parsing():
     gpu = parse_nvidia_smi("NVIDIA GeForce RTX 4070, 37, 2048, 12282, 55\n")
     assert gpu["busy"] == 0.37 and gpu["temp"] == 55.0 and gpu["vram_total"] == 12282 * 1024 * 1024
@@ -253,12 +268,25 @@ def test_devices_skip_line_power_and_laptop_battery():
 
 def test_calendar_cache_is_sanitized(tmp_path, monkeypatch):
     monkeypatch.setenv("WIDGETRY_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
     assert pv.read_calendar_cache() is None
     write(tmp_path / "calendar.json", json.dumps({"has_calendars": True, "events": [
         {"summary": "Standup", "start": 1, "end": 2}, {"summary": "broken"}, "junk",
     ]}))
     assert pv.read_calendar_cache() == {"events": [{"summary": "Standup", "start": 1.0, "end": 2.0}],
                                         "has_calendars": True}
+
+
+def test_calendar_copy_prefers_the_runtime_directory(tmp_path, monkeypatch):
+    monkeypatch.setenv("WIDGETRY_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
+    old = {"has_calendars": True, "events": [{"summary": "Old", "start": 1, "end": 2}]}
+    new = {"has_calendars": False, "events": [{"summary": "New", "start": 3, "end": 4}]}
+    write(tmp_path / "cache" / "calendar.json", json.dumps(old))  # a 0.3.x extension
+    assert pv.read_calendar_cache()["events"][0]["summary"] == "Old"
+    write(tmp_path / "runtime" / "widgetry" / "calendar.json", json.dumps(new))
+    assert pv.read_calendar_cache() == {"events": [{"summary": "New", "start": 3.0, "end": 4.0}],
+                                        "has_calendars": False}
 
 
 # -- Astronomy -----------------------------------------------------------

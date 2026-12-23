@@ -494,7 +494,12 @@ def _read_int(path: Path) -> int | None:
 
 
 def read_gpu(sys_root: Path | str = "/sys") -> dict[str, Any] | None:
-    """First GPU with usable sysfs counters (Intel i915/xe, AMD amdgpu)."""
+    """First GPU with usable sysfs counters (Intel i915/xe, AMD amdgpu).
+
+    A runtime-suspended amdgpu card is not read, because reading its counters
+    wakes it (hybrid laptops); it is reported as asleep if no other card has
+    data.
+    """
 
     base = Path(sys_root) / "class" / "drm"
     try:
@@ -502,6 +507,7 @@ def read_gpu(sys_root: Path | str = "/sys") -> dict[str, Any] | None:
                        if path.name.startswith("card") and path.name[4:].isdigit())
     except OSError:
         return None
+    asleep = None
     for card in cards:
         device = card / "device"
         try:
@@ -515,6 +521,14 @@ def read_gpu(sys_root: Path | str = "/sys") -> dict[str, Any] | None:
             "busy": None, "freq_mhz": None, "max_mhz": None,
             "vram_used": None, "vram_total": None, "temp": None,
         }
+        if driver == "amdgpu":
+            try:
+                suspended = _read_text(device / "power" / "runtime_status").strip() == "suspended"
+            except OSError:
+                suspended = False
+            if suspended:
+                asleep = asleep or {**gpu, "asleep": True}
+                continue
         busy = _read_int(device / "gpu_busy_percent")  # amdgpu
         if busy is not None:
             gpu["busy"] = max(0, min(100, busy)) / 100.0
@@ -540,7 +554,7 @@ def read_gpu(sys_root: Path | str = "/sys") -> dict[str, Any] | None:
             pass
         if gpu["busy"] is not None or gpu["freq_mhz"] is not None:
             return gpu
-    return None
+    return asleep
 
 
 def parse_nvidia_smi(stdout: str) -> dict[str, Any] | None:

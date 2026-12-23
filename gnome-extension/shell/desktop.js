@@ -1,6 +1,9 @@
 // The desktop: widget actors in the Shell's background group, driven by
 // ~/.config/widgetry/config.json. Created by extension.js enable() and
 // destroyed by disable().
+//
+// Nothing here waits for the disk on the main loop: the configuration, the
+// statistics and every cache are read asynchronously (see lib/io.js).
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -8,22 +11,42 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {BackdropManager, pixbufToSurface} from '../lib/backdrop.js';
-import {defaultConfig, normalizeConfig} from '../lib/config.js';
+import {BackdropManager, closeStream, pixbufToSurface} from '../lib/backdrop.js';
+import {defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {dailyFact} from '../lib/facts.js';
-import {readText} from '../lib/io.js';
+import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
 import {History, SHADOW, drawCard, measure, palette, viewModel} from '../lib/render.js';
-import {DiskReader, StatsProvider, readGpu} from '../lib/stats.js';
+import {DiskReader, GpuReader, StatsProvider, needsFor} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
+
+const TICK_MS = 250;
+const SAMPLE_MS = 1000;
+const RELOAD_DELAY_MS = 120;
+const CONFIG_POLL_SECONDS = 10;
+
+// WIDGETRY_DEBUG_TIMING=<ms> logs callbacks slower than <ms> (see
+// docs/manual-tests.md). Read once per enable().
+function timingThreshold() {
+    const value = GLib.getenv('WIDGETRY_DEBUG_TIMING');
+    const number = value === null || value.trim() === '' ? NaN : Number(value);
+    return Number.isFinite(number) && number >= 0 ? number : null;
+}
 
 export class Desktop {
     constructor() {
         this._destroyed = false;
-        this._provider = new StatsProvider();
+        this._timing = timingThreshold();
+        const timer = (name, body) => this._time(name, body);
+        this._cancellable = new Gio.Cancellable();
+        this._provider = new StatsProvider({timer});
         this._disks = new DiskReader();
+        this._gpu = new GpuReader();
         this._history = new History();
+        this._needs = new Set();
+        this._sampling = false;
+        this._freshNeeds = false;
         this._lastSample = 0;
         this._colors = null;
         this._actors = new Map();
@@ -34,6 +57,9 @@ export class Desktop {
         this._calendar = new ShellCalendar(() => this._refreshType('calendar'));
         this._config = null;
         this._configText = null;
+        this._configStamp = null;
+        this._configLoading = false;
+        this._configReload = false;
         this._configMonitor = null;
         this._reloadSource = 0;
         this._interfaceSettings = new Gio.Settings({
@@ -58,17 +84,16 @@ export class Desktop {
             GLib.get_user_config_dir(), 'widgetry', 'config.json',
         ]);
         this._startConfigMonitor();
-        this._readAndApplyConfig(true);
+        this._loadConfig();
 
-        this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
-            this._tick();
+        this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
+            this._time('tick', () => this._tick());
             return GLib.SOURCE_CONTINUE;
         });
+        // A fallback for file systems without change notification.
         this._configPollId = GLib.timeout_add_seconds(
-            GLib.PRIORITY_DEFAULT, 3, () => {
-                const text = this._readConfigText();
-                if (text !== this._configText)
-                    this._readAndApplyConfig(false);
+            GLib.PRIORITY_DEFAULT, CONFIG_POLL_SECONDS, () => {
+                this._pollConfig();
                 return GLib.SOURCE_CONTINUE;
             });
     }
@@ -87,50 +112,36 @@ export class Desktop {
             GLib.source_remove(this._reloadSource);
             this._reloadSource = 0;
         }
+        this._cancellable.cancel();
         if (this._configMonitor) {
             this._configMonitor.cancel();
             this._configMonitor = null;
         }
-        if (this._colorSchemeId) {
-            this._interfaceSettings.disconnect(this._colorSchemeId);
-            this._colorSchemeId = 0;
-        }
-        if (this._themeNameId) {
-            this._interfaceSettings.disconnect(this._themeNameId);
-            this._themeNameId = 0;
-        }
-        if (this._clockFormatId) {
-            this._interfaceSettings.disconnect(this._clockFormatId);
-            this._clockFormatId = 0;
-        }
-        if (this._monitorsId) {
-            Main.layoutManager.disconnect(this._monitorsId);
-            this._monitorsId = 0;
-        }
-        if (this._overviewShowingId) {
-            Main.overview.disconnect(this._overviewShowingId);
-            this._overviewShowingId = 0;
-        }
-        if (this._overviewHiddenId) {
-            Main.overview.disconnect(this._overviewHiddenId);
-            this._overviewHiddenId = 0;
-        }
+        this._interfaceSettings.disconnect(this._colorSchemeId);
+        this._interfaceSettings.disconnect(this._themeNameId);
+        this._interfaceSettings.disconnect(this._clockFormatId);
+        Main.layoutManager.disconnect(this._monitorsId);
+        Main.overview.disconnect(this._overviewShowingId);
+        Main.overview.disconnect(this._overviewHiddenId);
         this._destroyActors();
         this._actors = null;
-        this._weather?.destroy();
+        this._weather.destroy();
         this._weather = null;
-        this._providers?.destroy();
+        this._providers.destroy();
         this._providers = null;
-        this._artCancellable?.cancel();
+        this._artCancellable.cancel();
         this._artCancellable = null;
         this._art = null;
-        this._disks?.destroy();
+        this._disks.destroy();
         this._disks = null;
-        this._calendar?.destroy();
-        this._calendar = null;
-        this._backdrops?.destroy();
-        this._backdrops = null;
+        this._gpu.destroy();
+        this._gpu = null;
+        this._provider.destroy();
         this._provider = null;
+        this._calendar.destroy();
+        this._calendar = null;
+        this._backdrops.destroy();
+        this._backdrops = null;
         this._history = null;
         this._colors = null;
         this._interfaceSettings = null;
@@ -139,33 +150,85 @@ export class Desktop {
         this._configPath = null;
     }
 
-    // -- Configuration --------------------------------------------------
-    _readConfigText() {
-        return readText(this._configPath);
+    _time(name, body) {
+        if (this._timing === null)
+            return body();
+        const start = GLib.get_monotonic_time();
+        try {
+            return body();
+        } finally {
+            const elapsed = (GLib.get_monotonic_time() - start) / 1000;
+            if (elapsed >= this._timing)
+                console.log(`Widgetry timing: ${name} ${elapsed.toFixed(3)}`);
+        }
     }
 
+    // -- Configuration --------------------------------------------------
     _startConfigMonitor() {
         try {
             const file = Gio.File.new_for_path(this._configPath);
             this._configMonitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
-            this._configMonitor.connect('changed', () => {
-                if (this._reloadSource)
-                    GLib.source_remove(this._reloadSource);
-                this._reloadSource = GLib.timeout_add(
-                    GLib.PRIORITY_DEFAULT, 120, () => {
-                        this._reloadSource = 0;
-                        this._readAndApplyConfig(false);
-                        return GLib.SOURCE_REMOVE;
-                    });
-            });
         } catch (_error) {
-            this._configMonitor = null;
+            this._configMonitor = null; // the 10 s poll still notices changes
+            return;
+        }
+        this._configMonitor.connect('changed', () => {
+            if (this._reloadSource)
+                GLib.source_remove(this._reloadSource);
+            this._reloadSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RELOAD_DELAY_MS, () => {
+                this._reloadSource = 0;
+                this._loadConfig();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    async _stamp() {
+        const info = await queryInfoAsync(this._configPath, 'time::modified,time::modified-usec,standard::size',
+            Gio.FileQueryInfoFlags.NONE, this._cancellable);
+        if (!info)
+            return 'missing';
+        return `${info.get_attribute_uint64('time::modified')}.` +
+            `${info.get_attribute_uint32('time::modified-usec')}:${info.get_size()}`;
+    }
+
+    async _pollConfig() {
+        const stamp = await this._stamp();
+        if (!this._destroyed && stamp !== this._configStamp)
+            this._loadConfig();
+    }
+
+    async _loadConfig() {
+        if (this._configLoading) {
+            this._configReload = true;
+            return;
+        }
+        this._configLoading = true;
+        const stamp = await this._stamp();
+        if (this._destroyed)
+            return;
+        const text = await new Promise(resolve => {
+            Gio.File.new_for_path(this._configPath).load_contents_async(this._cancellable, (file, result) => {
+                try {
+                    resolve(decodeText(file.load_contents_finish(result)[1]));
+                } catch (_error) {
+                    resolve(null);
+                }
+            });
+        });
+        this._configLoading = false;
+        if (this._destroyed)
+            return;
+        this._configStamp = stamp;
+        this._applyConfigText(text);
+        if (this._configReload) {
+            this._configReload = false;
+            this._loadConfig();
         }
     }
 
-    _readAndApplyConfig(initial) {
-        const text = this._readConfigText();
-        if (text === this._configText && !initial)
+    _applyConfigText(text) {
+        if (this._config && text === this._configText)
             return;
         this._configText = text;
         let parsed = null;
@@ -176,59 +239,66 @@ export class Desktop {
                 parsed = null;
             }
         }
-        if (parsed)
-            this._config = parsed;
-        else if (!this._config || text === null)
-            this._config = defaultConfig();
-        this._rebuild();
+        // An unreadable edit keeps the last good layout; no file means the starter.
+        if (!parsed && this._config && text !== null)
+            return;
+        const config = parsed ?? defaultConfig();
+        const previous = this._config;
+        this._config = config;
+        if (onlyPositionsChanged(previous, config))
+            this._reposition();
+        else
+            this._rebuild();
     }
 
     // -- Actor lifecycle ------------------------------------------------
     _destroyActors() {
-        if (!this._actors)
-            return;
         for (const entry of this._actors.values())
             entry.actor.destroy();
         this._actors.clear();
     }
 
     _setActorsVisible(visible) {
-        if (!this._actors)
-            return;
         for (const entry of this._actors.values())
             entry.actor.visible = visible;
     }
 
     _isDark() {
-        try {
-            const scheme = this._interfaceSettings.get_string('color-scheme');
-            const themeName = this._interfaceSettings.get_string('gtk-theme');
-            return scheme === 'prefer-dark' || /-dark$/i.test(themeName);
-        } catch (_error) {
-            return false;
-        }
+        const scheme = this._interfaceSettings.get_string('color-scheme');
+        const themeName = this._interfaceSettings.get_string('gtk-theme');
+        return scheme === 'prefer-dark' || /-dark$/i.test(themeName);
     }
 
     _clockFormat() {
-        try {
-            return this._interfaceSettings.get_string('clock-format');
-        } catch (_error) {
-            return '24h';
+        return this._interfaceSettings.get_string('clock-format');
+    }
+
+    // Moves the existing actors after an edit that only changed positions.
+    _reposition() {
+        for (const widget of this._config.widgets) {
+            const entry = this._actors.get(widget.id);
+            if (!entry)
+                continue;
+            entry.widget = widget;
+            this._position(entry);
         }
     }
 
     _rebuild() {
-        if (!this._actors || !this._config)
+        if (!this._config)
             return;
         this._destroyActors();
-        this._backdrops?.reload();
+        this._backdrops.reload();
         const appearance = this._config.appearance;
         this._colors = palette(
             appearance.theme, appearance.accent, appearance.opacity, this._isDark());
+        const enabled = this._config.widgets.filter(widget => widget.enabled);
+        const needs = needsFor(enabled.map(widget => widget.type));
+        if ([...needs].some(field => !this._needs.has(field)))
+            this._freshNeeds = true;
+        this._needs = needs;
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
-        for (const widget of this._config.widgets) {
-            if (!widget.enabled)
-                continue;
+        for (const widget of enabled) {
             const actor = new St.DrawingArea({reactive: false});
             const entry = {actor, widget, model: null, height: 0, lastUpdate: 0};
             actor.connect('repaint', area => this._paint(entry, area));
@@ -243,10 +313,12 @@ export class Desktop {
             return;
         const cr = area.get_context();
         try {
-            const scale = this._config.appearance.scale;
-            cr.scale(scale, scale);
-            cr.translate(SHADOW, SHADOW);
-            drawCard(cr, entry.model, entry.widget.width, this._colors, this._backdropFor(entry));
+            this._time(`paint:${entry.widget.type}`, () => {
+                const scale = this._config.appearance.scale;
+                cr.scale(scale, scale);
+                cr.translate(SHADOW, SHADOW);
+                drawCard(cr, entry.model, entry.widget.width, this._colors, this._backdropFor(entry));
+            });
         } catch (error) {
             console.error(`Widgetry: could not draw ${entry.widget.type}: ${error}`);
         } finally {
@@ -260,12 +332,7 @@ export class Desktop {
         if (monitors.length === 0)
             return;
         const index = Math.min(widget.monitor, monitors.length - 1);
-        let area;
-        try {
-            area = Main.layoutManager.getWorkAreaForMonitor(index);
-        } catch (_error) {
-            area = monitors[index];
-        }
+        const area = Main.layoutManager.getWorkAreaForMonitor(index);
         const scale = this._config.appearance.scale;
         const margin = SHADOW * scale;
         const cardWidth = widget.width * scale;
@@ -286,7 +353,7 @@ export class Desktop {
     }
 
     _backdropFor(entry) {
-        if (!this._config.appearance.blur || !this._backdrops || !entry.monitor)
+        if (!this._config.appearance.blur || !entry.monitor)
             return null;
         const monitor = entry.monitor;
         const backdrop = this._backdrops.forMonitor(monitor.width, monitor.height);
@@ -302,14 +369,12 @@ export class Desktop {
     }
 
     _repaintAll() {
-        if (!this._actors)
-            return;
         for (const entry of this._actors.values())
             entry.actor.queue_repaint();
     }
 
     _refreshType(type) {
-        if (!this._actors)
+        if (this._destroyed)
             return;
         for (const entry of this._actors.values()) {
             if (entry.widget.type === type)
@@ -319,13 +384,24 @@ export class Desktop {
 
     // -- Rendering ------------------------------------------------------
     _tick() {
-        if (!this._actors)
-            return;
         const now = GLib.get_monotonic_time() / 1000;
-        if (now - this._lastSample >= 1000) {
-            // Sample once a second so sparklines cover the last minute.
-            this._history.record(this._provider.snapshot());
+        // Sample once a second so sparklines cover the last minute; only the
+        // files that enabled widgets need are read.
+        if (this._needs.size && !this._sampling && now - this._lastSample >= SAMPLE_MS) {
+            this._sampling = true;
             this._lastSample = now;
+            const needs = this._needs;
+            this._provider.sample(needs).then(snapshot => {
+                this._sampling = false;
+                if (this._destroyed)
+                    return;
+                this._history.record(snapshot, needs);
+                if (this._freshNeeds) { // show the first real values at once
+                    this._freshNeeds = false;
+                    for (const entry of this._actors.values())
+                        this._update(entry);
+                }
+            });
         }
         for (const entry of this._actors.values()) {
             if (now - entry.lastUpdate >= entry.widget.refresh * 1000) {
@@ -344,9 +420,9 @@ export class Desktop {
         case 'calendar':
             return this._calendar.data(widget);
         case 'processes':
-            return this._provider.processes(widget.options);
+            return this._provider.processes(widget.options, () => this._refreshType('processes'));
         case 'gpu':
-            return this._providers.nvidia() ?? readGpu();
+            return this._providers.nvidia() ?? this._gpu.read(widget.refresh, () => this._refreshType('gpu'));
         case 'devices':
             return this._providers.devices(widget);
         case 'updates':
@@ -358,7 +434,7 @@ export class Desktop {
 
     // Album art is local only (file:// URLs) and decoded off the main thread.
     _artSurface(path) {
-        if (!path || !this._art)
+        if (!path)
             return null;
         if (this._art.has(path))
             return this._art.get(path);
@@ -375,10 +451,10 @@ export class Desktop {
             }
             GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, 128, 128, true, cancellable,
                 (_source, loaded) => {
+                    closeStream(stream);
                     try {
                         const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(loaded);
-                        stream.close(null);
-                        if (this._art && !cancellable.is_cancelled()) {
+                        if (!this._destroyed) {
                             this._art.set(path, pixbufToSurface(pixbuf));
                             this._refreshType('now_playing');
                         }
@@ -391,32 +467,34 @@ export class Desktop {
     }
 
     _update(entry) {
-        const {actor, widget} = entry;
-        const options = widget.options;
-        const extras = {clockFormat: this._clockFormat()};
-        if (widget.type === 'disk')
-            extras.disk = this._disks.read(options.path, widget.refresh, () => this._refreshType('disk'));
-        if (widget.type === 'fact')
-            extras.fact = dailyFact(options.category);
-        if (widget.type === 'weather')
-            extras.weather = this._weather.get(widget);
-        extras.data = this._dataFor(widget);
-        if (widget.type === 'now_playing')
-            extras.artSurface = this._artSurface(extras.data?.artPath);
-        try {
-            entry.model = viewModel(widget, this._provider.snapshot(), this._history, extras);
-            const height = measure(entry.model, widget.width);
-            const scale = this._config.appearance.scale;
-            if (height !== entry.height) {
-                entry.height = height;
-                actor.set_size(
-                    Math.ceil((widget.width + SHADOW * 2) * scale),
-                    Math.ceil((height + SHADOW * 2) * scale));
+        this._time(`update:${entry.widget.type}`, () => {
+            const {actor, widget} = entry;
+            const options = widget.options;
+            const extras = {clockFormat: this._clockFormat()};
+            if (widget.type === 'disk')
+                extras.disk = this._disks.read(options.path, widget.refresh, () => this._refreshType('disk'));
+            if (widget.type === 'fact')
+                extras.fact = dailyFact(options.category);
+            if (widget.type === 'weather')
+                extras.weather = this._weather.get(widget);
+            extras.data = this._time(`data:${widget.type}`, () => this._dataFor(widget));
+            if (widget.type === 'now_playing')
+                extras.artSurface = this._artSurface(extras.data?.artPath);
+            try {
+                entry.model = viewModel(widget, this._provider.snapshot, this._history, extras);
+                const height = measure(entry.model, widget.width);
+                const scale = this._config.appearance.scale;
+                if (height !== entry.height) {
+                    entry.height = height;
+                    actor.set_size(
+                        Math.ceil((widget.width + SHADOW * 2) * scale),
+                        Math.ceil((height + SHADOW * 2) * scale));
+                }
+                this._position(entry);
+                actor.queue_repaint();
+            } catch (error) {
+                console.error(`Widgetry: could not update ${widget.type}: ${error}`);
             }
-            this._position(entry);
-            actor.queue_repaint();
-        } catch (error) {
-            console.error(`Widgetry: could not update ${widget.type}: ${error}`);
-        }
+        });
     }
 }

@@ -8,15 +8,25 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {deleteAsync, ensurePrivateDir, writePrivateAsync} from '../lib/io.js';
+
 export class ShellCalendar {
     constructor(onChanged) {
         this._onChanged = onChanged;
         this._source = null;
         this._changedId = 0;
         this._publishedText = null;
+        this._cancellable = new Gio.Cancellable();
+        this._directory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
+        this._privateDirectory = null;
+        // 0.3.x kept the copy in ~/.cache; event titles belong in the runtime
+        // directory, which is private and cleared at logout.
+        deleteAsync(GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry', 'calendar.json']),
+            this._cancellable);
     }
 
     destroy() {
+        this._cancellable.cancel();
         if (this._source && this._changedId)
             this._source.disconnect(this._changedId);
         this._source = null;
@@ -67,20 +77,21 @@ export class ShellCalendar {
         return data;
     }
 
-    // The editor cannot see the Shell's events; share a private copy (0600).
+    // The editor cannot see the Shell's events; share a private copy (0600)
+    // in $XDG_RUNTIME_DIR/widgetry/calendar.json.
     _publish(data) {
         const text = JSON.stringify({has_calendars: data.hasCalendars, events: data.events});
         if (text === this._publishedText)
             return;
         this._publishedText = text;
-        try {
-            const directory = GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry']);
-            GLib.mkdir_with_parents(directory, 0o700);
-            const file = Gio.File.new_for_path(GLib.build_filenamev([directory, 'calendar.json']));
-            file.replace_contents(new TextEncoder().encode(text), null, false,
-                Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
-        } catch (_error) {
-            // The preview copy is optional.
-        }
+        this._privateDirectory ??= ensurePrivateDir(this._directory, this._cancellable);
+        this._privateDirectory
+            .then(() => writePrivateAsync(GLib.build_filenamev([this._directory, 'calendar.json']), text,
+                this._cancellable))
+            .catch(() => {
+                // The preview copy is optional; try again on the next change.
+                this._publishedText = null;
+                this._privateDirectory = null;
+            });
     }
 }

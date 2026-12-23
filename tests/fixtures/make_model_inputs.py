@@ -199,6 +199,9 @@ case("gpu-intel-freq", "gpu", data={"vendor": "Intel", "driver": "xe", "busy": N
                                     "max_mhz": 2250, "vram_used": None, "vram_total": None, "temp": None})
 case("gpu-busy-driver-only", "gpu", data={"vendor": "GPU", "driver": "nouveau", "busy": 1.0, "freq_mhz": None,
                                           "max_mhz": None, "vram_used": None, "vram_total": None, "temp": None})
+case("gpu-amd-asleep", "gpu", data={"vendor": "AMD", "driver": "amdgpu", "busy": None, "freq_mhz": None,
+                                    "max_mhz": None, "vram_used": None, "vram_total": None, "temp": None,
+                                    "asleep": True})
 case("gpu-no-fields", "gpu", data={"vendor": "Intel", "driver": "i915", "busy": None, "freq_mhz": None,
                                    "max_mhz": None, "vram_used": None, "vram_total": None, "temp": None})
 # world clock

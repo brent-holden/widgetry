@@ -328,21 +328,43 @@ def read_devices(include_system: bool = False) -> list[dict[str, Any]]:
 
 
 # -- Calendar ------------------------------------------------------------
-def calendar_cache_path() -> Path:
+def calendar_cache_paths() -> list[Path]:
+    """Where the extension publishes its calendar copy, newest location first.
+
+    Since 0.4 the extension writes $XDG_RUNTIME_DIR/widgetry/calendar.json.
+    The 0.3.x location in the cache directory is still read, for one release,
+    while an older extension is running.
+    """
+
+    paths = []
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime:
+        paths.append(Path(runtime) / "widgetry" / "calendar.json")
     base = os.environ.get("WIDGETRY_CACHE_DIR")
     root = Path(base) if base else Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "widgetry"
-    return root / "calendar.json"
+    paths.append(root / "calendar.json")
+    return paths
+
+
+def _read_calendar_file(path: Path) -> Any:
+    if path.stat().st_size > MAX_OUTPUT:
+        raise ValueError("calendar copy is too large")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def read_calendar_cache() -> dict[str, Any] | None:
     """Events published by the extension (the editor cannot see Shell's list)."""
 
-    try:
-        path = calendar_cache_path()
-        if path.stat().st_size > MAX_OUTPUT:
+    data = None
+    for path in calendar_cache_paths():
+        try:
+            data = _read_calendar_file(path)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
             return None
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        break
+    if data is None:
         return None
     events = data.get("events") if isinstance(data, dict) else None
     if not isinstance(events, list):

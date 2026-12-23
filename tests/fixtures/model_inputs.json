@@ -5718,6 +5718,82 @@
    "env": {}
   },
   {
+   "id": "gpu-amd-asleep",
+   "type": "gpu",
+   "options": {},
+   "title": "Gpu",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "vendor": "AMD",
+    "driver": "amdgpu",
+    "busy": null,
+    "freq_mhz": null,
+    "max_mhz": null,
+    "vram_used": null,
+    "vram_total": null,
+    "temp": null,
+    "asleep": true
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
    "id": "gpu-no-fields",
    "type": "gpu",
    "options": {},

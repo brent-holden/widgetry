@@ -1,5 +1,6 @@
 // Runtime smoke test for the extension's non-Shell statistics module.
 import {
+    SNAPSHOT_FIELDS,
     StatsProvider,
     formatBytes,
     formatDuration,
@@ -8,7 +9,7 @@ import {
 } from '../gnome-extension/lib/stats.js';
 
 const provider = new StatsProvider();
-const snapshot = provider.snapshot();
+const snapshot = await provider.sample(new Set(SNAPSHOT_FIELDS));
 if (!snapshot.memory || snapshot.memory.total <= 0)
     throw new Error('memory reader returned no data');
 if (!snapshot.cpu || snapshot.cpu.cores < 1)

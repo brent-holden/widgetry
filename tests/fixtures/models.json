@@ -498,6 +498,14 @@
   "title": "Daily Discovery",
   "value": "Linux memory marked as cache or buffers can usually be reclaimed for applications."
  },
+ "gpu-amd-asleep": {
+  "fraction": null,
+  "kind": "gpu",
+  "layout": "big",
+  "primary": "AMD graphics",
+  "title": "Gpu",
+  "value": "Asleep"
+ },
  "gpu-amd-busy": {
   "fraction": 0.42,
   "history": [],

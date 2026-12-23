@@ -203,6 +203,20 @@ export function normalizeConfig(raw) {
     };
 }
 
+const POSITION_FIELDS = ['x', 'y', 'anchor', 'monitor'];
+
+// True when two normalized configurations differ only in where widgets sit
+// (same widgets, order, appearance and settings), so the desktop can move
+// its existing cards instead of rebuilding them.
+export function onlyPositionsChanged(before, after) {
+    if (!before || JSON.stringify(before.appearance) !== JSON.stringify(after.appearance) ||
+            before.widgets.length !== after.widgets.length)
+        return false;
+    const shape = widget => JSON.stringify({...widget, ...Object.fromEntries(
+        POSITION_FIELDS.map(field => [field, null]))});
+    return before.widgets.every((widget, index) => shape(widget) === shape(after.widgets[index]));
+}
+
 // -- Strict validation (mirrors widgetry/model.py Config.from_dict) ---------
 // Not used by the extension itself; tests/test_config_oracle.py keeps it in
 // agreement with the Python validator for the writers that come later.

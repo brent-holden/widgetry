@@ -183,6 +183,8 @@ def _model_gpu(widget, options, snapshot, history, now, data, clock_format):
     if not data:
         return {"layout": "big", "value": "No GPU data", "primary": "No supported graphics card found"}
     name = data.get("name") or f"{data['vendor']} graphics"
+    if data.get("asleep"):
+        return {"layout": "big", "value": "Asleep", "primary": name}
     if data.get("busy") is not None:
         fraction = data["busy"]
         detail = []
