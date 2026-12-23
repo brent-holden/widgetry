@@ -104,9 +104,11 @@ Dependencies:
 sudo dnf install python3 python3-gobject gtk4 libadwaita
 ```
 
-From this directory:
+Then:
 
 ```bash
+git clone https://github.com/brent-holden/widgetry.git
+cd widgetry
 ./install.sh
 ```
 
@@ -227,6 +229,9 @@ The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally
 parent directory.
 
 ## Development and tests
+
+Checks that need a real GNOME/Wayland session are listed in
+[docs/manual-tests.md](docs/manual-tests.md).
 
 ```bash
 python3 -m pytest

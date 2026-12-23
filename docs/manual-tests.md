@@ -1,0 +1,45 @@
+# Manual tests
+
+The automated suite runs headless. Xvfb exercises GTK's X11 backend and the
+extension is checked in a headless GNOME Shell, but neither proves behaviour on
+a real Fedora / GNOME 51 / Wayland session. Run these before calling a release
+fully verified.
+
+- [ ] Fresh user install: run `./install.sh`, log out/in once, and confirm the
+      extension enables automatically and the starter layout appears below
+      windows without Shell errors.
+- [ ] Add, remove, reorder, disable, and edit every widget type; changes appear
+      without restarting the editor or shell.
+- [ ] Drag each widget on the editor's desktop preview: the real desktop card
+      follows while dragging, lands where the preview shows it, and re-anchors
+      to the nearest corner on release.
+- [ ] Multi-monitor: each corner and display selection, monitor hotplug, and
+      different scale factors keep widgets on the intended work area.
+- [ ] Theme/accent/scale/opacity, overview transitions, lock/unlock, and
+      suspend/resume behave cleanly.
+- [ ] Disk path on a removable/network mount, missing battery, and missing
+      thermal sensor degrade without errors.
+- [ ] Weather: search an ambiguous city (e.g. Portland) and pick from the
+      list; check units in a US and a non-US locale; go offline and confirm the
+      card keeps the last reading with its age; reconnect and confirm it
+      refreshes within 15 minutes.
+- [ ] Network Performance: router, Internet, and a custom host; unplug or
+      disable Wi-Fi and confirm loss and "Offline"; a VPN with no router.
+- [ ] Now Playing with Spotify, Firefox, and a local player; pause, seek, and
+      switch tracks; local album art appears and remote art is never fetched.
+- [ ] Calendar with a real Online Accounts calendar: events and month markers
+      match GNOME's calendar menu; browsing another month in the menu.
+- [ ] Device Batteries: connect and disconnect Bluetooth headphones and a
+      mouse; low battery turns amber, then red.
+- [ ] Updates: counts match GNOME Software after `dnf-makecache.timer` runs;
+      no network traffic or metadata refresh during checks.
+- [ ] GPU on AMD and NVIDIA hardware; Top Processes under load; Disk Activity
+      while copying a large file.
+- [ ] Frosted glass: change the wallpaper, switch light/dark (different
+      wallpaper variants), and try zoom/scaled/centered/none picture options;
+      the blur behind each card must match the wallpaper under it. Toggle
+      Appearance → Frosted glass off and on.
+- [ ] CLI edits while the editor is open are picked up by the extension and do
+      not get overwritten by a stale editor save.
+- [ ] Disable/uninstall removes every actor and leaves no Shell errors; user
+      configuration is preserved unless explicitly removed.

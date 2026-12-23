@@ -1,0 +1,32 @@
+# Runs the headless suite on Fedora on every push and pull request. Tests use
+# a private Xvfb display, a private D-Bus session, and temporary HOME/XDG
+# directories, with network lookups and host access (ping, package tools,
+# system bus) disabled.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Install dependencies
+        run: |
+          dnf install -y -q \
+            python3 python3-gobject python3-cairo python3-pytest \
+            gtk4 libadwaita gjs tzdata \
+            xorg-x11-server-Xvfb dbus-daemon \
+            desktop-file-utils appstream nodejs \
+            adwaita-sans-fonts git
+      - uses: actions/checkout@v4
+      - name: Headless test suite
+        run: tests/headless.sh
+      - name: Metadata, scripts, and extension syntax
+        run: |
+          desktop-file-validate data/io.github.brent_holden.Widgetry.desktop
+          appstreamcli validate --no-net data/io.github.brent_holden.Widgetry.metainfo.xml
+          bash -n install.sh scripts/*.sh tests/headless.sh
+          for script in gnome-extension/*.js; do node --check "$script"; done

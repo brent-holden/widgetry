@@ -97,4 +97,4 @@ installer syntax and desktop/AppStream metadata when the Fedora tools are
 installed.
 
 Manual checks that require a real GNOME/Wayland session are recorded in the
-README and the repository's manual test matrix.
+README and [docs/manual-tests.md](docs/manual-tests.md).
