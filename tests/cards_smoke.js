@@ -3,8 +3,8 @@
 import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 
-import {History, drawCard, measure, palette, viewModel} from '../gnome-extension/render.js';
-import {latencySummary} from '../gnome-extension/providers.js';
+import {History, drawCard, measure, palette, viewModel} from '../gnome-extension/lib/render.js';
+import {latencySummary} from '../gnome-extension/lib/providers.js';
 
 const output = ARGV[0] || GLib.build_filenamev([GLib.get_tmp_dir(), 'widgetry-cards-smoke.png']);
 const now = new Date(2026, 11, 23, 14, 41);

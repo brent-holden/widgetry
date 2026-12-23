@@ -8,7 +8,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {readText} from './stats.js';
+import {readText} from './io.js';
 
 export const INTERNET_TARGET = '1.1.1.1';
 // dnf-makecache.timer keeps this cache current; an unprivileged dnf5 otherwise

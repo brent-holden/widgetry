@@ -39,20 +39,21 @@ def test_extension_metadata_and_files():
     metadata = json.loads((EXTENSION / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["uuid"] == EXTENSION_UUID
     assert "51" in metadata["shell-version"]
-    for name in ("extension.js", "render.js", "stats.js", "weather.js", "backdrop.js",
-                 "stylesheet.css"):
+    for name in ("extension.js", "lib/render.js", "lib/stats.js", "lib/weather.js",
+                 "lib/backdrop.js", "lib/config.js", "shell/desktop.js", "stylesheet.css"):
         assert (EXTENSION / name).is_file()
-    extension = (EXTENSION / "extension.js").read_text(encoding="utf-8")
-    assert EXTENSION_UUID not in extension  # The shell supplies the UUID.
-    assert "_backgroundGroup" in extension
-    assert "Gio.Settings" in extension
+    for path in EXTENSION.rglob("*.js"):
+        assert EXTENSION_UUID not in path.read_text(encoding="utf-8")  # The Shell supplies it.
+    desktop = (EXTENSION / "shell" / "desktop.js").read_text(encoding="utf-8")
+    assert "_backgroundGroup" in desktop
+    assert "Gio.Settings" in desktop
 
 
 def test_javascript_syntax_when_node_is_available():
     node = shutil.which("node")
     if node is None:
         return
-    for path in EXTENSION.glob("*.js"):
+    for path in EXTENSION.rglob("*.js"):
         result = subprocess.run(
             [node, "--check", str(path)], capture_output=True, text=True, check=False
         )

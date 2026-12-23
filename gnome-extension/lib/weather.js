@@ -8,12 +8,13 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {decodeText} from './io.js';
+
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const FRESH_SECONDS = 15 * 60;
 export const RETRY_SECONDS = 5 * 60;
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const FAHRENHEIT_REGIONS = ['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH'];
-const decoder = new TextDecoder();
 
 const CONDITIONS = {
     0: ['Clear', 'clear'],
@@ -171,7 +172,7 @@ export class WeatherService {
             const [ok, contents] = GLib.file_get_contents(this._path(key));
             if (!ok || contents.length > MAX_RESPONSE_BYTES)
                 return null;
-            const data = JSON.parse(decoder.decode(contents));
+            const data = JSON.parse(decodeText(contents));
             return data && typeof data.temperature === 'number' ? data : null;
         } catch (_error) {
             return null;
@@ -229,7 +230,7 @@ export class WeatherService {
                         throw new Error(`HTTP ${message.get_status()}`);
                     if (bytes.get_size() > MAX_RESPONSE_BYTES)
                         throw new Error('response too large');
-                    const payload = JSON.parse(decoder.decode(bytes.get_data()));
+                    const payload = JSON.parse(decodeText(bytes.get_data()));
                     const data = parseForecast(payload, units, this._now());
                     this._data.set(key, data);
                     this._writeCache(key, data);

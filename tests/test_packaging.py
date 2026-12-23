@@ -20,10 +20,13 @@ def test_stage_lays_out_a_system_install(tmp_path):
     assert os.access(root / "bin" / "widgetry", os.X_OK)
     assert (root / "share" / "widgetry" / "widgetry" / "cli.py").is_file()
     extension = root / "share" / "gnome-shell" / "extensions" / EXTENSION_UUID
-    shipped = {path.name for path in extension.iterdir()}
-    expected = {path.name for path in (PROJECT / "gnome-extension").iterdir()
+    shipped = {str(path.relative_to(extension)) for path in extension.rglob("*")
+               if path.is_file()}
+    source = PROJECT / "gnome-extension"
+    expected = {str(path.relative_to(source)) for path in source.rglob("*")
                 if path.suffix in (".js", ".css") or path.name == "metadata.json"}
     assert shipped == expected
+    assert {"extension.js", "lib/render.js", "lib/config.js", "shell/desktop.js"} <= shipped
     for name in ("applications/io.github.brent_holden.Widgetry.desktop",
                  "metainfo/io.github.brent_holden.Widgetry.metainfo.xml",
                  "icons/hicolor/scalable/apps/io.github.brent_holden.Widgetry.svg",

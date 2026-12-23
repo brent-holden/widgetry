@@ -29,7 +29,7 @@ jobs:
           desktop-file-validate data/io.github.brent_holden.Widgetry.desktop
           appstreamcli validate --no-net data/io.github.brent_holden.Widgetry.metainfo.xml
           bash -n install.sh scripts/*.sh tests/headless.sh
-          for script in gnome-extension/*.js; do node --check "$script"; done
+          for script in gnome-extension/*.js gnome-extension/*/*.js; do node --check "$script"; done
 
   rpm:
     runs-on: ubuntu-latest

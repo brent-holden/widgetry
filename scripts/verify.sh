@@ -7,7 +7,7 @@ cd "$ROOT"
 "$ROOT/tests/headless.sh"
 bash -n "$ROOT/install.sh" "$ROOT/scripts/widgetry-extension.sh"
 if command -v node >/dev/null 2>&1; then
-    for script in "$ROOT"/gnome-extension/*.js; do
+    for script in "$ROOT"/gnome-extension/*.js "$ROOT"/gnome-extension/*/*.js; do
         node --check "$script"
     done
 fi

@@ -5,38 +5,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const decoder = new TextDecoder();
-
-export function readText(path) {
-    try {
-        const [ok, contents] = GLib.file_get_contents(path);
-        return ok ? decoder.decode(contents) : null;
-    } catch (_error) {
-        return null;
-    }
-}
-
-export function listDirectory(path) {
-    const names = [];
-    let enumerator = null;
-    try {
-        const directory = Gio.File.new_for_path(path);
-        enumerator = directory.enumerate_children(
-            'standard::name,standard::type',
-            Gio.FileQueryInfoFlags.NONE,
-            null
-        );
-        let info;
-        while ((info = enumerator.next_file(null)) !== null)
-            names.push(info.get_name());
-    } catch (_error) {
-        return [];
-    } finally {
-        if (enumerator)
-            enumerator.close(null);
-    }
-    return names.sort();
-}
+import {listDirectory, readText} from './io.js';
 
 function cpuTimes() {
     const text = readText('/proc/stat');

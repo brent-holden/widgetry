@@ -436,8 +436,8 @@ def test_extended_cards_draw_with_data(kind, theme):
 
 # -- Python / JavaScript parity ------------------------------------------
 PARITY_SCRIPT = r"""
-import {latencySummary, defaultGateway, parsePing, parseDnfUpdates, normalizeDevice} from '../gnome-extension/providers.js';
-import {sunTimes, moonPhase} from '../gnome-extension/astro.js';
+import {latencySummary, defaultGateway, parsePing, parseDnfUpdates, normalizeDevice} from '../gnome-extension/lib/providers.js';
+import {sunTimes, moonPhase} from '../gnome-extension/lib/astro.js';
 const out = {
     latency: latencySummary([10, 14, null, 12]),
     quality: [[], [null, null], [8, 9, 8.5], [200, 210]].map(s => latencySummary(s).quality),

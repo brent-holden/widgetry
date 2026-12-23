@@ -5,7 +5,7 @@ import {
     formatDuration,
     formatRate,
     readDisk,
-} from '../gnome-extension/stats.js';
+} from '../gnome-extension/lib/stats.js';
 
 const provider = new StatsProvider();
 const snapshot = provider.snapshot();

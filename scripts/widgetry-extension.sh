@@ -68,8 +68,13 @@ require_shell_tool() {
 case "${1:-}" in
     install)
         mkdir -p "$DEST"
-        for path in "$SOURCE_DIR"/metadata.json "$SOURCE_DIR"/stylesheet.css "$SOURCE_DIR"/*.js; do
-            file="$(basename "$path")"
+        # 0.3.x installed every module flat; drop those before copying the tree.
+        rm -f -- "$DEST"/*.js
+        rm -rf -- "$DEST/lib" "$DEST/shell"
+        for path in "$SOURCE_DIR"/metadata.json "$SOURCE_DIR"/stylesheet.css "$SOURCE_DIR"/*.js \
+                "$SOURCE_DIR"/lib/*.js "$SOURCE_DIR"/shell/*.js; do
+            file="${path#"$SOURCE_DIR"/}"
+            mkdir -p "$(dirname "$DEST/$file")"
             cp "$path" "$DEST/$file"
             chmod 644 "$DEST/$file"
         done

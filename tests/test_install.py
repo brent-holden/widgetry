@@ -102,9 +102,10 @@ def test_extension_install_and_uninstall(tmp_path):
     )
     assert (destination / "metadata.json").is_file()
     assert (destination / "extension.js").is_file()
-    assert (destination / "stats.js").is_file()
-    for name in ("render.js", "weather.js", "backdrop.js"):
-        assert (destination / name).is_file()
+    for name in ("lib/stats.js", "lib/render.js", "lib/weather.js", "lib/backdrop.js",
+                 "lib/config.js", "shell/desktop.js", "shell/calendar.js"):
+        assert (destination / name).is_file(), name
+    assert not (destination / "stats.js").exists()
     assert (destination / "stylesheet.css").is_file()
     removed = subprocess.run(
         [str(script), "uninstall"],
