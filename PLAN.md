@@ -90,6 +90,38 @@ the editor can be closed after configuration.
 - [x] CI builds all three packages and install-tests each on a clean system;
       a release workflow attaches them to GitHub Releases.
 
+## Delivered in the extension core (Phase 0a)
+
+See [docs/PARITY_PLAN.md](docs/PARITY_PLAN.md) (and the review it answers,
+[docs/PARITY_PLAN_REVIEW.md](docs/PARITY_PLAN_REVIEW.md)) for the reasoning
+and for the next phases: 0b (preferences inside the extension, a GJS command
+line, packaging, retiring the Python editor) and 1 (a Command widget).
+
+- [x] The extension is split into `lib/` (no GNOME Shell imports, shareable
+      with a future preferences window) and `shell/`, with an import-boundary
+      test. Packaging and `widgetry-extension.sh` install the tree.
+- [x] `normalizeConfig` drops widgets with invalid ids (the editor's rule) and
+      duplicate ids. The schema stays at version 1. A strict `validateConfig`
+      agrees with `model.py` on a 77-config corpus.
+- [x] Golden view models: 105 cases over all 23 widget types, generated from
+      the Python editor, which the extension must match. This found and fixed
+      rounding differences (Python rounds ties to even), a different Daily
+      Discovery list, and a World Clock that ignored the given time.
+- [x] Nothing waits for the disk on GNOME Shell's main loop: asynchronous
+      reads of only the files enabled widgets need, one chosen thermal zone,
+      single-flight disk queries (safe on hung NFS mounts), batched process
+      scans, a memory-only weather lookup, and an asynchronous config reload.
+      Moving a widget no longer rebuilds the desktop, and card updates are
+      spread over ticks. `WIDGETRY_DEBUG_TIMING` reports slow callbacks.
+- [x] `disable()` kills running subprocesses and never spawns new ones;
+      `WIDGETRY_NO_HOST_ACCESS` is honoured in the extension too.
+- [x] The calendar copy for the editor moved to `$XDG_RUNTIME_DIR`; the
+      weather cache directory is private.
+- [x] A sleeping AMD GPU is reported as asleep instead of being woken.
+- [x] `scripts/make-zip.sh` builds the extensions.gnome.org zip, checked
+      against an allow-list.
+- [x] A headless GNOME Shell harness runs the extension from its zip in CI.
+
 ## Deliberately deferred
 
 - Resize handles (width is set in the form today).
@@ -103,7 +135,9 @@ the editor can be closed after configuration.
 ## Verification
 
 Run `tests/headless.sh` for the hermetic suite and GTK smoke test, or
-`python3 -m pytest` for the non-display tests. `scripts/verify.sh` also checks
+`python3 -m pytest` for the non-display tests (including the GJS unit tests
+and the golden view models). `tests/shell/run.sh` runs the extension in a
+private headless GNOME Shell. `scripts/verify.sh` runs both and also checks
 installer syntax and desktop/AppStream metadata when the Fedora tools are
 installed.
 

@@ -271,8 +271,10 @@ Checks that need a real GNOME/Wayland session are listed in
 ```bash
 python3 -m pytest
 python3 tests/gtk_smoke.py       # requires a display
+gjs -m tests/js/runner.js        # extension unit tests (also run by pytest)
 ./tests/headless.sh              # private Xvfb + D-Bus, no host session
-./scripts/verify.sh              # tests, syntax, desktop/AppStream checks
+./tests/shell/run.sh             # the extension in a private headless GNOME Shell
+./scripts/verify.sh              # all of the above, syntax, desktop/AppStream checks
 ./scripts/make-zip.sh            # extension zip in dist/ (gnome-extensions pack)
 ```
 
@@ -280,6 +282,28 @@ The test suite covers the schema and failure cases, atomic persistence, CLI
 workflows, `/proc` and `/sys` parsers with fake roots, live snapshot output,
 metadata, and JavaScript syntax. The GTK smoke test exercises the real
 libadwaita window under a private X server.
+
+The extension has its own tests:
+
+- **GJS unit tests** (`tests/js/`, a small dependency-free runner): config
+  normalization, the import boundaries between `lib/` and `shell/`, statistics
+  sampling against an in-memory `/proc` and `/sys`, subprocess cleanup on
+  cancel and `disable()`, and the asynchronous file helpers.
+- **Golden view models** (`tests/test_golden.py`): 105 cases covering all 23
+  widget types and their empty, error and data states. The extension's card
+  models must match the Python editor's (the reference implementation) for
+  every case. `tests/test_config_oracle.py` likewise checks the extension's
+  strict config validator against the editor's on 77 configs.
+- **Headless GNOME Shell** (`tests/shell/run.sh`): installs the extension zip
+  into a temporary home, starts `gnome-shell --headless` on private D-Bus
+  buses, and checks every widget type, moving a widget without rebuilding it,
+  `disable()` cleanup and re-enabling. It fails if any callback takes over
+  16 ms. CI runs it too, and reports a warning instead of a failure if the
+  container cannot start GNOME Shell.
+
+The extension's sources are split into `gnome-extension/lib/` (shared code
+with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that
+need GNOME Shell).
 
 ## Limitations and safety
 
@@ -308,8 +332,23 @@ libadwaita window under a private X server.
   increase the total. Disk usage uses the path you configure.
 - The daily-fact widget is offline and deterministic; it does not fetch web
   content or track you.
+- Widgetry runs inside GNOME Shell, so it shares the desktop's main loop.
+  Files are read in the background, and only for widgets that are on the
+  desktop. Reading statistics for the starter layout (clock, CPU, memory) costs
+  about 0.15 ms of main-loop time per second, measured on a ThinkPad P1 Gen 8;
+  0.3.1 took about 7 ms. Drawing the cards costs more, and the cost grows with
+  the number of widgets.
 - This is an early release. It does not claim feature parity with Conky or
   macOS widgets.
+
+## Roadmap
+
+- Widgetry is becoming a single GNOME Shell extension with built-in
+  preferences, so it can be installed from extensions.gnome.org.
+- A Command widget will show your own scripts' output, similar to Conky's
+  `exec` family, with approval and resource limits.
+- Interactive widgets, Conky-style text templates and stacks are planned after
+  that.
 
 ## License
 

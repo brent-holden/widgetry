@@ -1,9 +1,25 @@
 # Manual tests
 
-The automated suite runs headless. Xvfb exercises GTK's X11 backend and the
-extension is checked in a headless GNOME Shell, but neither proves behaviour on
-a real Fedora / GNOME 51 / Wayland session. Run these before calling a release
-fully verified.
+The automated suite runs headless. Xvfb exercises GTK's X11 backend, and
+`tests/shell/run.sh` runs the extension in a private headless GNOME Shell
+(below), but neither proves behaviour on a real Fedora / GNOME 51 / Wayland
+session. Run these before calling a release fully verified.
+
+## Headless GNOME Shell harness
+
+`tests/shell/run.sh` needs `gnome-shell`, `gnome-extensions` and `dbus-daemon`
+and takes about 20 seconds. It never touches your session: it uses a
+temporary HOME, a keyfile GSettings backend and private D-Bus buses, and it
+disables ping, package tools, UPower and weather lookups. Exit status 0 means
+pass, 1 failure, 77 skipped (GNOME Shell missing or not starting within 45 s).
+It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
+`timing.txt` (per-callback p95 and maximum) and `result.json` in
+`dist/phase0a/harness/`. Look at the screenshot after visual changes.
+`WIDGETRY_HARNESS_UNSHARE=1` also cuts network access (`unshare -rn`), which
+does not work on every system.
+
+## Checklist
+
 
 - [ ] Fresh user install: run `./install.sh`, log out/in once, and confirm the
       extension enables automatically and the starter layout appears below
@@ -36,6 +52,10 @@ fully verified.
 - [ ] GPU on a hybrid laptop with an AMD discrete GPU: while the dGPU is idle,
       `cat /sys/class/drm/card*/device/power/runtime_status` stays
       `suspended` with a GPU widget on the desktop.
+- [ ] X11 session (GNOME 46–48 still offer "GNOME on Xorg"): log in to it,
+      confirm the starter layout appears below windows, survives the
+      overview and a theme switch, and that disabling the extension removes
+      every card.
 - [ ] Weather: search an ambiguous city (e.g. Portland) and pick from the
       list; check units in a US and a non-US locale; go offline and confirm the
       card keeps the last reading with its age; reconnect and confirm it
