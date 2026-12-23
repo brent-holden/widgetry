@@ -204,8 +204,8 @@ be passed to `ping` as an option.
 To show calendar events in the editor's preview, the extension saves the
 upcoming event titles and times to `$XDG_RUNTIME_DIR/widgetry/calendar.json`
 (normally `/run/user/<uid>/widgetry/`), readable only by you and cleared when
-you log out. Versions before 0.4 used `~/.cache/widgetry/calendar.json`; the
-extension deletes that old copy.
+you log out. Released versions up to 0.3.1 used
+`~/.cache/widgetry/calendar.json`; the extension now deletes that old copy.
 
 ## Weather and privacy
 

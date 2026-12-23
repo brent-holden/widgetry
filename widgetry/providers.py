@@ -331,9 +331,9 @@ def read_devices(include_system: bool = False) -> list[dict[str, Any]]:
 def calendar_cache_paths() -> list[Path]:
     """Where the extension publishes its calendar copy, newest location first.
 
-    Since 0.4 the extension writes $XDG_RUNTIME_DIR/widgetry/calendar.json.
-    The 0.3.x location in the cache directory is still read, for one release,
-    while an older extension is running.
+    The extension now writes $XDG_RUNTIME_DIR/widgetry/calendar.json. The
+    location used by released versions up to 0.3.1, in the cache directory,
+    is still read for one release, while an older extension is running.
     """
 
     paths = []
