@@ -341,7 +341,7 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
             result[key] = _integer(value, key, *_INTEGER_OPTIONS[key])
         elif key == "host":
             host = _text(value, "host", maximum=253).strip()
-            if host and not _HOST_RE.match(host):
+            if host and not _HOST_RE.fullmatch(host):
                 raise ValidationError("host must be a host name or IP address")
             result[key] = host
         elif key == "zones":
@@ -415,7 +415,7 @@ class Widget:
         if not isinstance(raw, dict):
             raise SchemaError("widget must be an object")
         widget_id = raw.get("id")
-        if not isinstance(widget_id, str) or not _ID_RE.match(widget_id):
+        if not isinstance(widget_id, str) or not _ID_RE.fullmatch(widget_id):
             raise SchemaError("widget id must be 1-64 letters, digits, '_' or '-'")
         widget_type = raw.get("type")
         if widget_type not in WIDGET_TYPES:
@@ -445,7 +445,7 @@ class Widget:
             raise SchemaError(str(exc)) from exc
 
     def validate(self) -> None:
-        if not _ID_RE.match(self.id):
+        if not _ID_RE.fullmatch(self.id):
             raise ValidationError("invalid widget id")
         if self.type not in WIDGET_TYPES:
             raise ValidationError(f"unknown widget type: {self.type!r}")
