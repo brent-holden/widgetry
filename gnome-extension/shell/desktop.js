@@ -77,6 +77,9 @@ export class Desktop {
             'changed::clock-format', () => this._rebuild());
         this._monitorsId = Main.layoutManager.connect(
             'monitors-changed', () => this._rebuild());
+        // The top bar, docks and panels change the work area after start-up.
+        this._workAreasId = global.display.connect(
+            'workareas-changed', () => this._reposition());
         this._overviewShowingId = Main.overview.connect(
             'showing', () => this._setActorsVisible(false));
         this._overviewHiddenId = Main.overview.connect(
@@ -125,6 +128,7 @@ export class Desktop {
         this._interfaceSettings.disconnect(this._themeNameId);
         this._interfaceSettings.disconnect(this._clockFormatId);
         Main.layoutManager.disconnect(this._monitorsId);
+        global.display.disconnect(this._workAreasId);
         Main.overview.disconnect(this._overviewShowingId);
         Main.overview.disconnect(this._overviewHiddenId);
         this._destroyActors();
@@ -277,8 +281,11 @@ export class Desktop {
         return this._interfaceSettings.get_string('clock-format');
     }
 
-    // Moves the existing actors after an edit that only changed positions.
+    // Moves the existing actors (after an edit that only changed positions,
+    // or a work-area change).
     _reposition() {
+        if (!this._config)
+            return;
         for (const widget of this._config.widgets) {
             const entry = this._actors.get(widget.id);
             if (!entry)
