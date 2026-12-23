@@ -90,6 +90,39 @@ export function parseDnfUpdates(stdout) {
     return new Set(entries.filter(entry => entry && entry.name).map(entry => entry.name)).size;
 }
 
+export function parseAptUpdates(stdout) {
+    return new Set((stdout || '').split('\n')
+        .filter(line => line.includes('[upgradable from:'))
+        .map(line => line.split('/')[0])).size;
+}
+
+export function parsePacmanUpdates(stdout) {
+    return new Set((stdout || '').split('\n')
+        .filter(line => line.includes('->'))
+        .map(line => line.trim().split(/\s+/)[0])).size;
+}
+
+// Pending system updates from whichever package manager is installed. Each
+// check reads only local caches; a missing tool (status -1) moves on.
+export async function systemUpdates(run) {
+    const argv = ['dnf5', '--cacheonly'];
+    if (GLib.file_test(DNF_SYSTEM_CACHE, GLib.FileTest.IS_DIR))
+        argv.push(`--setopt=cachedir=${DNF_SYSTEM_CACHE}`);
+    let [status, stdout] = await run([...argv, 'check-update', '--json']);
+    if (status !== -1)
+        return [status === 0 || status === 100 ? parseDnfUpdates(stdout) : null, 'dnf'];
+    [status, stdout] = await run(['apt', 'list', '--upgradable']);
+    if (status !== -1)
+        return [status === 0 ? parseAptUpdates(stdout) : null, 'apt'];
+    [status, stdout] = await run(['pacman', '-Qu']);
+    if (status !== -1) {
+        // pacman exits 1 with no output when nothing is out of date.
+        const ok = status === 0 || (status === 1 && !stdout.trim());
+        return [ok ? parsePacmanUpdates(stdout) : null, 'pacman'];
+    }
+    return [null, null];
+}
+
 export function parseFlatpakUpdates(stdout) {
     return new Set((stdout || '').split('\n').map(line => line.trim()).filter(Boolean)).size;
 }
@@ -295,13 +328,8 @@ export class Providers {
             Math.max(UPDATE_INTERVAL, widget.refresh), async () => {
                 const result = {system: null, flatpak: null, checkedAt: GLib.get_real_time() / 1e6};
                 if (system) {
-                    const argv = ['dnf5', '--cacheonly'];
-                    if (GLib.file_test(DNF_SYSTEM_CACHE, GLib.FileTest.IS_DIR))
-                        argv.push(`--setopt=cachedir=${DNF_SYSTEM_CACHE}`);
-                    const [status, stdout] = await runCommand(
-                        [...argv, 'check-update', '--json'], 20, this._cancellable);
-                    if (status === 0 || status === 100)
-                        result.system = parseDnfUpdates(stdout);
+                    [result.system, result.systemTool] = await systemUpdates(
+                        argv => runCommand(argv, 20, this._cancellable));
                 }
                 if (flatpak) {
                     let total = 0;

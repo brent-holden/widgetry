@@ -7,8 +7,6 @@ appear on the desktop immediately; there is no separate daemon to manage.
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -648,11 +646,11 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 lambda value: self._set_option("include_system", value)))
         elif kind == "updates":
             group.set_description(
-                "Reads the package caches GNOME Software and dnf already keep. "
+                "Reads the package lists dnf, apt, or pacman already keep. "
                 "It never downloads anything or installs updates."
             )
             group.add(self._switch_row(
-                "System packages (dnf)", options["system"],
+                "System packages", options["system"],
                 lambda value: self._set_option("system", value)))
             group.add(self._switch_row(
                 "Flatpak apps", options["flatpak"],
@@ -1162,31 +1160,9 @@ class WidgetryWindow(Adw.ApplicationWindow):
 
     # -- Extension integration ------------------------------------------
     def _extension_state(self) -> str:
-        executable = shutil.which("gnome-extensions")
-        if executable is None:
-            return "missing-tool"
-        try:
-            result = subprocess.run(
-                [executable, "info", EXTENSION_UUID],
-                capture_output=True,
-                text=True,
-                timeout=3,
-                check=False,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return "unknown"
-        if result.returncode != 0:
-            return "not-installed"
-        output = result.stdout.upper()
-        if "STATE: ACTIVE" in output or "STATE:ACTIVE" in output:
-            return "active"
-        if (
-            "STATE: ENABLED" in output
-            or "STATE:ENABLED" in output
-            or "ENABLED: YES" in output
-        ):
-            return "enabled"
-        return "disabled"
+        from . import shell
+
+        return shell.state()
 
     def _update_extension_banner(self) -> None:
         state = self._extension_state()
@@ -1195,46 +1171,30 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._banner_action = ""
         if state == "active":
             return
-        if state == "disabled":
-            self.banner.set_title(
-                "Desktop integration is installed but not enabled."
-            )
-            self.banner.set_button_label("Enable")
-            self._banner_action = "enable"
-        elif state == "enabled":
-            self.banner.set_title(
-                "Desktop integration is enabled. Log out and back in to start it."
-            )
-        elif state == "not-installed":
-            self.banner.set_title(
-                "Desktop integration is not installed. Run install.sh, then log out and back in."
-            )
-            self.banner.set_button_label("Setup Help")
-            self._banner_action = "help"
-        elif state == "missing-tool":
-            self.banner.set_title(
-                "GNOME extension tools are unavailable; desktop widgets cannot run yet."
-            )
-        else:
-            self.banner.set_title(
-                "Could not determine whether desktop integration is enabled."
-            )
-            self.banner.set_button_label("Retry")
-            self._banner_action = "retry"
+        messages = {
+            "disabled": ("Desktop widgets are installed but turned off.", "Enable", "enable"),
+            "pending": ("Desktop widgets are installed. Enable them, then log out and back in once.",
+                        "Enable", "enable"),
+            "queued": ("Desktop widgets will start after you log out and back in.", "", ""),
+            "enabled": ("Desktop widgets are enabled. Log out and back in to start them.", "", ""),
+            "not-installed": ("The desktop part of Widgetry is not installed.", "Setup Help", "help"),
+            "missing-tool": ("GNOME extension tools are unavailable; desktop widgets cannot run yet.", "", ""),
+        }
+        title, label, action = messages.get(
+            state, ("Could not tell whether desktop widgets are running.", "Retry", "retry"))
+        self.banner.set_title(title)
+        self.banner.set_button_label(label)
+        self._banner_action = action
 
     def _on_banner_clicked(self, _banner: Adw.Banner) -> None:
+        from . import shell
+
         if self._banner_action == "enable":
-            executable = shutil.which("gnome-extensions")
-            if executable:
-                try:
-                    subprocess.run(
-                        [executable, "enable", EXTENSION_UUID],
-                        capture_output=True,
-                        timeout=5,
-                        check=False,
-                    )
-                except (OSError, subprocess.SubprocessError) as exc:
-                    self.toast(f"Could not enable desktop integration: {exc}")
+            result = shell.enable()
+            if result == "queued":
+                self.toast("Desktop widgets will start after you log out and back in")
+            elif result == "failed":
+                self.toast("Could not enable desktop widgets")
             self._update_extension_banner()
         elif self._banner_action == "retry":
             self._update_extension_banner()
@@ -1243,11 +1203,10 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 transient_for=self,
                 heading="Set Up Desktop Widgets",
                 body=(
-                    "From the Widgetry source folder, run ./install.sh. "
-                    "The installer enables desktop integration automatically. "
-                    "On a first install, log out and back in once so GNOME "
-                    "Shell can discover the extension; no further commands "
-                    "are needed."
+                    "Install the widgetry package for your distribution, or run "
+                    "./install.sh from a Widgetry checkout. Then log out and back "
+                    "in once so GNOME Shell can find the desktop extension, and "
+                    "choose Enable here."
                 ),
             )
             dialog.add_response("close", "Close")

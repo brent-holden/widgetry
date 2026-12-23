@@ -1,0 +1,26 @@
+# Maintainer: Brent Holden <brent.holden@gmail.com>
+#
+# Builds from the GitHub release tarball. packaging/build-arch.sh supplies a
+# tarball of the local checkout under the same name, so makepkg skips the
+# download. Before publishing (for example to the AUR), run updpkgsums.
+pkgname=widgetry
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Friendly, configurable desktop widgets for GNOME"
+arch=('any')
+url="https://github.com/brent-holden/widgetry"
+license=('MIT')
+depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita' 'glib2'
+         'gdk-pixbuf2' 'pango' 'tzdata'
+         # Arch's gnome-shell carries epoch 1; keep in step with metadata.json.
+         'gnome-shell>=1:46' 'gnome-shell<1:52')
+optdepends=('iputils: Network Performance widget'
+            'upower: Device Batteries widget'
+            'flatpak: Flatpak counts in the Updates widget')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "$pkgname-$pkgver"
+    ./packaging/stage.sh "$pkgdir"
+}

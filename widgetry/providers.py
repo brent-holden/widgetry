@@ -24,8 +24,10 @@ from typing import Any, Callable
 from .stats import (
     default_gateway,
     latency_summary,
+    parse_apt_updates,
     parse_dnf_updates,
     parse_flatpak_updates,
+    parse_pacman_updates,
     parse_nvidia_smi,
     parse_ping,
 )
@@ -127,18 +129,39 @@ class NetPerf:
 
 
 # -- Updates -------------------------------------------------------------
+def system_updates(runner: Runner = run_command) -> tuple[int | None, str | None]:
+    """Pending system updates from whichever package manager is installed.
+
+    Each check reads only what is already cached locally; none refreshes
+    metadata. A missing tool (status -1) moves on to the next one.
+    """
+
+    argv = ["dnf5", "--cacheonly"]
+    if DNF_SYSTEM_CACHE.is_dir():
+        argv.append(f"--setopt=cachedir={DNF_SYSTEM_CACHE}")
+    status, stdout = runner([*argv, "check-update", "--json"], COMMAND_TIMEOUT)
+    if status != -1:
+        # 100 means "updates available" in dnf's plain mode.
+        return (parse_dnf_updates(stdout) if status in (0, 100) else None), "dnf"
+    status, stdout = runner(["apt", "list", "--upgradable"], COMMAND_TIMEOUT)
+    if status != -1:
+        return (parse_apt_updates(stdout) if status == 0 else None), "apt"
+    status, stdout = runner(["pacman", "-Qu"], COMMAND_TIMEOUT)
+    if status != -1:
+        # pacman exits 1 with no output when nothing is out of date.
+        if status == 0 or (status == 1 and not stdout.strip()):
+            return parse_pacman_updates(stdout), "pacman"
+        return None, "pacman"
+    return None, None
+
+
 def check_updates(runner: Runner = run_command, *, system: bool = True,
                   flatpak: bool = True) -> dict[str, Any]:
     """Cache-only update counts; never refreshes metadata or downloads."""
 
     result: dict[str, Any] = {"system": None, "flatpak": None, "checked_at": time.time()}
     if system:
-        argv = ["dnf5", "--cacheonly"]
-        if DNF_SYSTEM_CACHE.is_dir():
-            argv.append(f"--setopt=cachedir={DNF_SYSTEM_CACHE}")
-        status, stdout = runner([*argv, "check-update", "--json"], COMMAND_TIMEOUT)
-        if status in (0, 100):  # 100 means "updates available" in plain mode
-            result["system"] = parse_dnf_updates(stdout)
+        result["system"], result["system_tool"] = system_updates(runner)
     if flatpak:
         total, any_ok = 0, False
         for installation in ("system", "user"):

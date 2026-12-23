@@ -96,12 +96,35 @@ other windows. Widgetry therefore installs two cooperating pieces:
 There is no background Python daemon. Close the editor and the widgets keep
 running in GNOME Shell.
 
-## Install on Fedora
+## Install
 
-Dependencies:
+### Packages (Fedora, Ubuntu, Arch Linux)
+
+Download the package for your system from the
+[releases page](https://github.com/brent-holden/widgetry/releases), then:
 
 ```bash
-sudo dnf install python3 python3-gobject gtk4 libadwaita
+sudo dnf install ./widgetry-*.noarch.rpm          # Fedora 45+
+sudo apt install ./widgetry_*_all.deb             # Ubuntu 26.04+
+sudo pacman -U widgetry-*-any.pkg.tar.zst         # Arch Linux
+```
+
+Packages install the desktop extension for every user but do not turn it on.
+**Log out and back in once**, open **Widgetry**, and choose **Enable** in the
+banner (or run `gnome-extensions enable widgetry@brent-holden.github.io`).
+Widgets start immediately if GNOME Shell already knows the extension, or at
+your next login otherwise.
+
+Packages require GNOME Shell 46–51. Network Performance uses `ping`
+(iputils), Device Batteries uses UPower, and Updates counts dnf, apt, or
+pacman updates plus Flatpak apps when those are installed.
+
+### From a checkout (per user, no root)
+
+Dependencies on Fedora:
+
+```bash
+sudo dnf install python3 python3-gobject python3-cairo gtk4 libadwaita
 ```
 
 Then:
@@ -112,15 +135,13 @@ cd widgetry
 ./install.sh
 ```
 
-The installer is user-local and does not use root. It installs the app under
-`~/.local`, the launcher at `~/.local/bin/widgetry`, and the shell extension
-under `~/.local/share/gnome-shell/extensions`.
+The installer puts the app under `~/.local`, the launcher at
+`~/.local/bin/widgetry`, and the extension under
+`~/.local/share/gnome-shell/extensions`, then turns the extension on for you.
+GNOME Shell cannot discover a newly copied extension until it restarts, so
+**on the first install only, log out and back in once**.
 
-That is the only command you need. The installer also enables the extension
-automatically. GNOME Shell cannot discover a newly copied extension until it
-restarts, so **on the first install only, log out and back in once**. Your
-widgets will then start automatically; open Widgetry from the app grid to
-configure them.
+A per-user install takes precedence over a package's system-wide extension.
 
 To install only the editor and leave the extension alone:
 
@@ -133,6 +154,18 @@ To remove the app and extension while preserving your configuration:
 ```bash
 ./install.sh --uninstall
 ```
+
+### Building the packages
+
+```bash
+packaging/build-rpm.sh      # Fedora: needs rpm-build, desktop-file-utils, libappstream-glib
+packaging/build-deb.sh      # needs dpkg-deb
+packaging/build-arch.sh     # Arch Linux: needs makepkg, run as a normal user
+```
+
+Packages are written to `dist/`. All three use `packaging/stage.sh`, so they
+install identical files. CI builds each one and checks that it installs and
+runs on a clean Fedora, Ubuntu, or Arch system.
 
 ## Visual editor
 
@@ -249,7 +282,7 @@ libadwaita window under a private X server.
 
 - The desktop renderer currently requires the companion GNOME Shell extension.
   A plain Wayland window cannot provide the same behavior reliably.
-- Calendars, custom commands, custom styling, and Conky config import are not
+- Custom commands, custom styling, and Conky config import are not
   implemented yet.
 - Frosted glass blurs the wallpaper, not whatever else is on the desktop (for
   example, desktop-icon extensions). Time-based slideshow wallpapers (`.xml`)

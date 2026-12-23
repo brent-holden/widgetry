@@ -26,7 +26,7 @@ def test_appstream_metadata_is_well_formed():
     assert root.findtext("id") == APP_ID
     assert root.findtext("name") == "Widgetry"
     assert root.findtext("launchable") == f"{APP_ID}.desktop"
-    assert root.find("releases/release").get("version") == "0.3.0"
+    assert root.find("releases/release").get("version") == "0.3.1"
 
 
 def test_svg_icon_is_well_formed():

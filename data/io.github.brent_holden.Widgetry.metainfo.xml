@@ -46,6 +46,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.3.1" date="2026-12-23">
+      <description>
+        <p>Native packages for Fedora, Ubuntu, and Arch Linux. The Updates widget reads apt and pacman caches as well as dnf, and Widgetry recognises a system-wide extension installed by a package.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-23">
       <description>
         <p>Eleven new widgets: Network Performance, Now Playing, Calendar, Top Processes, GPU, World Clock, CPU Cores, Disk Activity, Sun and Moon, Device Batteries, and Updates.</p>
