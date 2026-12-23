@@ -50,7 +50,7 @@ def test_user_local_install_and_uninstall(tmp_path):
         check=False,
     )
     assert version.returncode == 0, version.stderr
-    assert "Widgetry 0.3.0" in version.stdout
+    assert "Widgetry 0.3.1" in version.stdout
     assert (data / "applications/io.github.brent_holden.Widgetry.desktop").is_file()
     assert (data / "icons/hicolor/scalable/apps/io.github.brent_holden.Widgetry.svg").is_file()
 

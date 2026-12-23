@@ -1,0 +1,5 @@
+#!/bin/sh
+# Launcher installed as /usr/bin/widgetry by the RPM.
+PYTHONPATH=/usr/share/widgetry
+export PYTHONPATH
+exec /usr/bin/python3 -m widgetry "$@"

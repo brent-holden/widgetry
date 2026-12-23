@@ -654,5 +654,18 @@ def parse_dnf_updates(stdout: str) -> int | None:
     return len({entry.get("name") for entry in entries if isinstance(entry, dict) and entry.get("name")})
 
 
+def parse_apt_updates(stdout: str) -> int:
+    """Count packages from ``apt list --upgradable`` (reads local lists only)."""
+
+    return len({line.split("/", 1)[0] for line in stdout.splitlines()
+                if "[upgradable from:" in line})
+
+
+def parse_pacman_updates(stdout: str) -> int:
+    """Count packages from ``pacman -Qu`` (reads the local sync database only)."""
+
+    return len({line.split()[0] for line in stdout.splitlines() if "->" in line})
+
+
 def parse_flatpak_updates(stdout: str) -> int:
     return len({line.strip() for line in stdout.splitlines() if line.strip()})

@@ -79,14 +79,25 @@ the editor can be closed after configuration.
       cores layouts in both renderers; Python/JavaScript parity tests.
 - [x] Editor settings for every new widget; city search shared with weather.
 
+## Delivered in native packaging (0.3.1)
+
+- [x] RPM (Fedora), DEB (Ubuntu), and Arch packages built from one
+      `packaging/stage.sh` layout; the extension installs system-wide and is
+      never enabled by the package.
+- [x] The editor recognises a package-installed extension that GNOME Shell has
+      not loaded yet and queues it for the next login with one click.
+- [x] Updates reads apt and pacman caches as well as dnf.
+- [x] CI builds all three packages and install-tests each on a clean system;
+      a release workflow attaches them to GitHub Releases.
+
 ## Deliberately deferred
 
 - Resize handles (width is set in the form today).
 - Stocks, mail, RSS, and other network-backed widgets.
 - Arbitrary shell-command widgets (they need a careful trust/sandbox design).
 - Per-widget fonts and custom CSS.
-- Flatpak packaging of the shell extension (system extensions are outside a
-  Flatpak sandbox).
+- Flatpak packaging (a Shell extension cannot be delivered inside a Flatpak
+  sandbox) and an extensions.gnome.org listing.
 - Importing Conky configuration files.
 
 ## Verification

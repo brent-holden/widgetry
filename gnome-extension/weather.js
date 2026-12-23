@@ -214,7 +214,7 @@ export class WeatherService {
             return;
         if (!this._session) {
             this._session = new Soup.Session({
-                user_agent: 'Widgetry/0.3.0 (GNOME Shell extension)',
+                user_agent: 'Widgetry/0.3.1 (GNOME Shell extension)',
                 timeout: 15,
             });
         }
