@@ -1,0 +1,254 @@
+"""Generates tests/fixtures/model_inputs.json:
+
+    python3 tests/fixtures/make_model_inputs.py tests/fixtures/model_inputs.json
+
+Then run: python3 -m pytest tests/test_golden.py --regen-golden (and justify every
+changed case in the commit message).
+"""
+import json, sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+NY = ZoneInfo("America/New_York")
+def ts(iso):  # naive local (New York) -> epoch seconds
+    return datetime.fromisoformat(iso).replace(tzinfo=NY).timestamp()
+
+SNAP = {
+    "cpu": {"percent": 37.4, "cores": 16, "load": [1.234, 0.9, 0.7]},
+    "memory": {"total": 33000000000, "available": 12345678901, "used": 20654321099, "percent": 62.6},
+    "network": {"received": 1000, "transmitted": 2000, "received_per_second": 1234567.0,
+                "transmitted_per_second": 45678.0},
+    "battery": {"name": "BAT0", "percent": 81, "status": "Discharging", "charging": False, "full": False},
+    "temperature": {"sensor": "x86_pkg_temp", "celsius": 54.3},
+    "uptime": 200000.0,
+    "cores": [12.3, 45.6, 7.8, 99.1],
+    "disk_io": {"read_per_second": 2345678.0, "write_per_second": 345.0, "busy": 0.2, "disks": 1},
+    "system": {"hostname": "golden-host", "os": "Fedora Linux 45 (Workstation Edition)",
+               "kernel": "7.3.9-300.fc45.x86_64"},
+}
+EMPTY = {
+    "cpu": {"percent": 0, "cores": 16, "load": [0, 0, 0]},
+    "memory": {"total": 0, "available": 0, "used": 0, "percent": 0},
+    "network": {"received": 0, "transmitted": 0, "received_per_second": 0, "transmitted_per_second": 0},
+    "battery": None, "temperature": None, "uptime": 0, "cores": [],
+    "disk_io": {"read_per_second": 0, "write_per_second": 0, "busy": 0, "disks": 0},
+    "system": {"hostname": "", "os": "Linux", "kernel": ""},
+}
+NOW = "2026-12-23T14:37:05"
+CASES = []
+
+def snap(**changes):
+    s = json.loads(json.dumps(SNAP))
+    for path, value in changes.items():
+        keys = path.split("__"); target = s
+        for k in keys[:-1]: target = target[k]
+        target[keys[-1]] = value
+    return s
+
+def case(id_, type_, *, options=None, title=None, width=250, now=NOW, clock_format="24h",
+         snapshot=None, history=None, data=None, weather=None, disk=None, env=None):
+    CASES.append({
+        "id": id_, "type": type_, "options": options or {}, "title": title or type_.replace("_", " ").title(),
+        "width": width, "now": now, "clock_format": clock_format,
+        "snapshot": snapshot if snapshot is not None else SNAP,
+        "history": history or {}, "data": data, "weather": weather, "disk": disk, "env": env or {},
+    })
+
+# clock
+case("clock-24h-date", "clock")
+case("clock-auto-12h-seconds", "clock", clock_format="12h", options={"show_seconds": True})
+case("clock-12h-no-date", "clock", options={"time_format": "12-hour", "show_date": False})
+case("clock-12h-after-midnight", "clock", options={"time_format": "12-hour"}, now="2026-03-08T00:05:09")
+case("clock-12h-noon", "clock", options={"time_format": "12-hour"}, now="2026-07-04T12:00:00")
+case("clock-24h-forced", "clock", clock_format="12h", options={"time_format": "24-hour", "show_seconds": True},
+     now="2026-01-01T09:03:07")
+# cpu / memory
+hist = {"cpu": [0.1, 0.25, 0.4, 0.374], "memory": [0.6, 0.61, 0.626], "net_down": [100.0, 2000.0, 1234567.0],
+        "net_up": [10.0, 20.0, 45678.0], "disk_read": [0.0, 1000.0, 2345678.0], "disk_write": [0.0, 10.0, 345.0]}
+case("cpu-data", "cpu", history=hist)
+case("cpu-first-frame", "cpu", snapshot=EMPTY)
+case("cpu-tie-2.5", "cpu", snapshot=snap(cpu__percent=2.5, cpu__load=[0.125, 0, 0]))
+case("cpu-critical", "cpu", snapshot=snap(cpu__percent=95.2, cpu__load=[12.0, 8, 4]))
+case("memory-data", "memory", history=hist)
+case("memory-first-frame", "memory", snapshot=EMPTY)
+case("memory-small", "memory", snapshot=snap(memory__used=999, memory__available=1500, memory__percent=40.0))
+# disk
+case("disk-data", "disk", disk={"path": "/", "total": 1000000000000, "used": 400000000000,
+                                "free": 600000000000, "percent": 40.0})
+case("disk-tie-50.5", "disk", options={"path": "/home"},
+     disk={"path": "/home", "total": 200000000000, "used": 101000000000, "free": 99000000000, "percent": 50.5})
+case("disk-unavailable", "disk", options={"path": "/mnt/nfs"}, disk=None)
+# network
+case("network-data", "network", history=hist)
+case("network-first-frame", "network", snapshot=EMPTY)
+case("network-bytes", "network", snapshot=snap(network__received_per_second=999.6, network__transmitted_per_second=0.4))
+case("network-tie", "network", snapshot=snap(network__received_per_second=1250.0, network__transmitted_per_second=999950.0))
+# battery
+case("battery-discharging", "battery")
+case("battery-charging-low", "battery", snapshot=snap(battery={"name": "BAT0", "percent": 9, "status": "Charging",
+                                                               "charging": True, "full": False}))
+case("battery-full", "battery", snapshot=snap(battery={"name": "BAT1", "percent": 100, "status": "Full",
+                                                       "charging": False, "full": True}))
+case("battery-absent", "battery", snapshot=snap(battery=None))
+# temperature
+case("temperature-normal", "temperature")
+case("temperature-hot", "temperature", snapshot=snap(temperature={"sensor": "acpitz", "celsius": 91.0}))
+case("temperature-tie-70.5", "temperature", snapshot=snap(temperature={"sensor": "Package id 0", "celsius": 70.5}))
+case("temperature-absent", "temperature", snapshot=EMPTY)
+# uptime
+case("uptime-days", "uptime")
+case("uptime-hours", "uptime", snapshot=snap(uptime=7384.9))
+case("uptime-minutes", "uptime", snapshot=snap(uptime=59.9))
+# system
+case("system-full", "system")
+case("system-private", "system", options={"show_os": False, "show_host": False})
+case("system-first-frame", "system", snapshot=EMPTY)
+# note
+case("note-text", "note", options={"text": "Water the plants\nCall Sam", "align": "center"})
+case("note-empty", "note", options={"text": ""})
+# fact (text comes from the date in both implementations)
+case("fact-mixed", "fact", title="Daily Discovery")
+case("fact-fedora", "fact", options={"category": "fedora"}, now="2027-02-14T08:00:00")
+case("fact-linux", "fact", options={"category": "linux"}, now="2026-06-01T23:59:00")
+# weather
+W = {"temperature": -3.4, "apparent": -8.0, "humidity": 80, "wind": 12.0, "code": 71, "is_day": True,
+     "units": "celsius", "fetched_at": ts("2026-12-23T14:30:00"),
+     "daily": [{"date": "2026-12-23", "code": 71, "max": -1.5, "min": -6.6},
+               {"date": "2026-12-24", "code": 3, "max": 2.4, "min": -2.5},
+               {"date": "2026-12-25", "code": 0, "max": 4.0, "min": 0.4},
+               {"date": "2026-12-26", "code": 95, "max": 7.6, "min": 3.0}]}
+CITY = {"location": "Oslo", "latitude": 59.91, "longitude": 10.75}
+case("weather-no-city", "weather")
+case("weather-waiting", "weather", options=CITY)
+case("weather-fresh", "weather", options=CITY, weather=W)
+case("weather-stale-flag", "weather", options=CITY, weather={**W, "stale": True})
+case("weather-old", "weather", options=CITY, weather={**W, "fetched_at": ts("2026-12-23T11:00:00")})
+case("weather-days-old", "weather", options=CITY, weather={**W, "fetched_at": ts("2026-12-20T11:00:00")})
+case("weather-no-forecast-option", "weather", options={**CITY, "show_forecast": False}, weather=W)
+case("weather-no-daily", "weather", options={**CITY, "location": ""}, weather={**W, "daily": [], "code": 2,
+                                                                                    "is_day": False, "temperature": 0.5})
+case("weather-unknown-code", "weather", options=CITY, weather={**W, "code": 42, "temperature": 2.5})
+# netperf
+case("netperf-no-router", "netperf", data={"host": None, "last": None, "average": None, "jitter": 0,
+                                           "loss": 0, "quality": "Measuring", "samples": []})
+case("netperf-no-data", "netperf", data=None)
+case("netperf-measuring", "netperf", data={"host": "192.168.1.1", "last": None, "average": None, "jitter": 0,
+                                           "loss": 0, "quality": "Measuring", "samples": []})
+case("netperf-excellent", "netperf", data={"host": "192.168.1.1", "last": 1.67, "average": 1.8, "jitter": 0.3,
+                                           "loss": 0.0, "quality": "Excellent", "samples": [2.0, 1.7, 1.67]})
+case("netperf-fair-internet", "netperf", options={"target": "internet", "show_graph": False},
+     data={"host": "1.1.1.1", "last": 64.2, "average": 61.0, "jitter": 16.4, "loss": 0.0333,
+           "quality": "Fair", "samples": [60.0, 58.8, 64.2]})
+case("netperf-poor-custom", "netperf", options={"target": "custom", "host": "example.org"},
+     data={"host": "example.org", "last": None, "average": 180.0, "jitter": 44.0, "loss": 0.25,
+           "quality": "Poor", "samples": [170.0, None, 190.0, None]})
+case("netperf-offline", "netperf", data={"host": "192.168.1.1", "last": None, "average": None, "jitter": 0,
+                                         "loss": 1.0, "quality": "Offline", "samples": [None, None]})
+case("netperf-tie", "netperf", data={"host": "192.168.1.1", "last": 12.5, "average": 12.5, "jitter": 0.25,
+                                     "loss": 0.125, "quality": "Good", "samples": [12.5, 12.5]})
+# now playing
+case("now-playing-none", "now_playing", data=None)
+case("now-playing-playing", "now_playing", data={
+    "player": "Spotify", "status": "Playing", "title": "Clair de Lune", "artist": "Debussy", "album": "Suite",
+    "length": 300.0, "position": 61.4, "art_path": "/tmp/art.png", "fetched_at": ts("2026-12-23T14:37:00")})
+case("now-playing-paused-no-art", "now_playing", options={"show_art": False}, data={
+    "player": "Rhythmbox", "status": "Paused", "title": "", "artist": "", "album": "Album only",
+    "length": 3725.0, "position": 3600.0, "art_path": "/tmp/art.png", "fetched_at": ts("2026-12-23T14:00:00")})
+case("now-playing-stream", "now_playing", data={
+    "player": "Firefox", "status": "Playing", "title": "Live radio", "artist": "", "album": "",
+    "length": 0.0, "position": 0.0, "art_path": None, "fetched_at": ts("2026-12-23T14:37:00")})
+case("now-playing-past-end", "now_playing", data={
+    "player": "mpv", "status": "Playing", "title": "Short", "artist": "A", "album": "",
+    "length": 10.0, "position": 9.0, "art_path": None, "fetched_at": ts("2026-12-23T14:30:00")})
+# calendar
+def ev(summary, start, end):
+    return {"summary": summary, "start": ts(start), "end": ts(end)}
+EVENTS = [
+    ev("Stand-up", "2026-12-23T09:00:00", "2026-12-23T09:15:00"),  # past
+    ev("Dentist", "2026-12-23T16:30:00", "2026-12-23T17:00:00"),
+    ev("Holiday", "2026-12-24T00:00:00", "2026-12-26T00:00:00"),  # all day, two days
+    ev("", "2026-12-28T19:00:00", "2026-12-28T21:00:00"),
+    ev("Conference", "2026-12-22T09:00:00", "2026-12-24T17:00:00"),  # started yesterday
+    ev("Far away", "2027-01-20T10:00:00", "2027-01-20T11:00:00"),
+]
+case("calendar-no-extension", "calendar", data=None)
+case("calendar-no-calendars", "calendar", data={"has_calendars": False, "events": []})
+case("calendar-empty", "calendar", data={"has_calendars": True, "events": []})
+case("calendar-events", "calendar", data={"has_calendars": True, "events": EVENTS})
+case("calendar-events-12h-sunday", "calendar", clock_format="12h", env={"LC_ALL": "en_US.UTF-8"},
+     options={"days": 14, "max_events": 8}, data={"has_calendars": True, "events": EVENTS})
+case("calendar-no-month", "calendar", options={"show_month": False, "max_events": 2},
+     data={"has_calendars": True, "events": EVENTS})
+case("calendar-february", "calendar", now="2027-02-01T08:00:00", data={"has_calendars": True, "events": []})
+# processes
+ROWS = [{"name": "firefox", "cpu": 12.3, "memory": 1500000000, "count": 9},
+        {"name": "gnome-shell", "cpu": 4.0, "memory": 600000000, "count": 1},
+        {"name": "python3", "cpu": 0.25, "memory": 80000000, "count": 2}]
+case("processes-measuring", "processes", data=None)
+case("processes-empty-list", "processes", data=[])
+case("processes-cpu", "processes", data=ROWS)
+case("processes-memory-ungrouped", "processes", options={"sort": "memory", "group": False}, data=ROWS)
+# gpu
+case("gpu-none", "gpu", data=None)
+case("gpu-amd-busy", "gpu", data={"vendor": "AMD", "driver": "amdgpu", "busy": 0.42, "freq_mhz": None,
+                                  "max_mhz": None, "vram_used": 1500000000, "vram_total": 8000000000, "temp": 51.5})
+case("gpu-nvidia", "gpu", data={"vendor": "NVIDIA", "driver": "nvidia", "name": "NVIDIA RTX 5000",
+                                "busy": 0.035, "freq_mhz": None, "max_mhz": None, "vram_used": 0,
+                                "vram_total": 16000000000, "temp": 45.0})
+case("gpu-intel-freq", "gpu", data={"vendor": "Intel", "driver": "xe", "busy": None, "freq_mhz": 450,
+                                    "max_mhz": 2250, "vram_used": None, "vram_total": None, "temp": None})
+case("gpu-busy-driver-only", "gpu", data={"vendor": "GPU", "driver": "nouveau", "busy": 1.0, "freq_mhz": None,
+                                          "max_mhz": None, "vram_used": None, "vram_total": None, "temp": None})
+case("gpu-no-fields", "gpu", data={"vendor": "Intel", "driver": "i915", "busy": None, "freq_mhz": None,
+                                   "max_mhz": None, "vram_used": None, "vram_total": None, "temp": None})
+# world clock
+case("world-clock-default", "world_clock")
+case("world-clock-date-line", "world_clock", options={"zones": ["Pacific/Kiritimati", "Pacific/Pago_Pago",
+                                                                "Asia/Kolkata", "UTC"]}, now="2026-12-23T23:30:00")
+case("world-clock-dst-12h", "world_clock", options={"zones": ["Australia/Lord_Howe", "Europe/London",
+                                                              "America/New_York", "America/St_Johns"],
+                                                    "time_format": "12-hour"}, now="2026-07-01T06:15:00")
+case("world-clock-dst-gap-week", "world_clock", options={"zones": ["Europe/Berlin", "America/Los_Angeles"]},
+     now="2026-03-20T10:00:00")
+case("world-clock-bad-zone", "world_clock", options={"zones": ["Mars/Olympus", "Asia/Tokyo"]})
+case("world-clock-empty", "world_clock", options={"zones": []})
+# cores
+case("cores-data", "cores")
+case("cores-first-frame", "cores", snapshot=EMPTY)
+case("cores-many", "cores", snapshot=snap(cores=[float(i * 3 % 100) for i in range(20)]))
+# disk io
+case("disk-io-data", "disk_io", history=hist)
+case("disk-io-no-graph", "disk_io", options={"show_graph": False}, history=hist)
+case("disk-io-first-frame", "disk_io", snapshot=EMPTY)
+# sky
+case("sky-no-city", "sky")
+case("sky-oslo", "sky", options={**CITY, "location": "Oslo"})
+case("sky-new-york-12h-night", "sky", clock_format="12h",
+     options={"location": "New York", "latitude": 40.71, "longitude": -74.01, "show_moon": False},
+     now="2026-06-21T22:00:00")
+case("sky-polar-day", "sky", options={"location": "Tromsø", "latitude": 69.65, "longitude": 18.96},
+     now="2026-06-21T12:00:00")
+case("sky-polar-night", "sky", options={"location": "", "latitude": 78.22, "longitude": 15.65})
+# devices
+case("devices-looking", "devices", data=None)
+case("devices-none", "devices", data=[])
+case("devices-list", "devices", data=[
+    {"name": "MX Master 4", "kind": "Mouse", "percent": 15.0, "charging": False, "full": False},
+    {"name": "WH-1000XM5", "kind": "Headphones", "percent": 62.5, "charging": True, "full": False},
+    {"name": "Keyboard", "kind": "Keyboard", "percent": 100.0, "charging": False, "full": True}])
+# updates
+case("updates-checking", "updates", data=None)
+case("updates-zero", "updates", data={"system": 0, "flatpak": 0, "checked_at": ts("2026-12-23T14:36:00")})
+case("updates-some", "updates", data={"system": 12, "flatpak": 3, "checked_at": ts("2026-12-23T14:00:00")})
+case("updates-one-system-only", "updates", options={"flatpak": False},
+     data={"system": 1, "flatpak": None, "checked_at": ts("2026-12-23T10:00:00")})
+case("updates-unavailable", "updates", data={"system": None, "flatpak": None, "checked_at": ts("2026-12-23T14:37:00")})
+case("updates-partial", "updates", data={"system": None, "flatpak": 2, "checked_at": ts("2026-12-22T14:37:00")})
+
+types = {c["type"] for c in CASES}
+assert len(types) == 23, sorted(types)
+ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
+json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
+           "America/New_York; data uses the Python provider shapes (snake_case).",
+           "cases": CASES}, open(sys.argv[1], "w"), indent=1, ensure_ascii=False)
+print(len(CASES), "cases")

@@ -146,18 +146,41 @@ function osRelease() {
     return result;
 }
 
+// Python's f"{value:.{digits}f}": correctly rounded, ties to even. The
+// Python editor draws the same cards, so both must agree (tests/test_golden.py).
+export function formatFixed(value, digits = 0) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || Math.abs(number) >= 1e21)
+        return number.toFixed(digits);
+    // toFixed(100) is the exact decimal expansion of the double.
+    const [whole, fraction] = Math.abs(number).toFixed(100).split('.');
+    let kept = whole + fraction.slice(0, digits);
+    const rest = fraction.slice(digits);
+    const tie = rest[0] === '5' && !/[1-9]/.test(rest.slice(1));
+    if (rest[0] > '5' || (rest[0] === '5' && !tie) || (tie && Number(kept.at(-1)) % 2 === 1))
+        kept = (BigInt(kept) + 1n).toString().padStart(kept.length, '0');
+    const integer = kept.slice(0, kept.length - digits);
+    const sign = number < 0 || Object.is(number, -0) ? '-' : '';
+    return `${sign}${integer}${digits ? `.${kept.slice(kept.length - digits)}` : ''}`;
+}
+
+// Python's round(value) for floats (ties to even).
+export function roundHalfEven(value) {
+    return Number(formatFixed(value, 0)) || 0; // Python returns 0, not -0
+}
+
 export function formatBytes(value) {
     let size = Math.max(0, Number(value) || 0);
     const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
     for (let index = 0; index < units.length; index++) {
         if (size < 1000 || index === units.length - 1) {
             return index === 0
-                ? `${Math.round(size)} ${units[index]}`
-                : `${size.toFixed(1)} ${units[index]}`;
+                ? `${Math.floor(size)} ${units[index]}`
+                : `${formatFixed(size, 1)} ${units[index]}`;
         }
         size /= 1000;
     }
-    return `${size.toFixed(1)} PB`;
+    return `${formatFixed(size, 1)} PB`;
 }
 
 export function formatRate(value) {

@@ -1,0 +1,20 @@
+{
+ "comment": "Display contract for tests/test_golden.py: the model keys each layout's drawer reads. Keys are snake_case; every layout also compares 'common'. 'fraction' is in 'common' because it colours the title dot. Keys listed here but absent from both models are fine; absent from one is a mismatch.",
+ "common": ["kind", "title", "layout", "fraction"],
+ "dropped": ["art_surface", "average"],
+ "layouts": {
+  "big": ["value", "primary"],
+  "clock": ["value", "suffix", "primary"],
+  "gauge": ["value", "primary", "secondary", "history"],
+  "network": ["value", "primary", "history", "history_up", "symbols", "show_graph"],
+  "system": ["value", "primary", "secondary"],
+  "text": ["value", "secondary", "align"],
+  "weather": ["value", "primary", "secondary", "icon", "is_day", "forecast"],
+  "latency": ["value", "primary", "secondary", "history", "show_graph"],
+  "media": ["value", "primary", "secondary", "status", "elapsed", "remaining", "art_path", "show_art"],
+  "calendar": ["today", "event_days", "rows", "empty", "weeks", "show_month", "sunday_first"],
+  "list": ["rows", "empty", "headline", "headline_detail", "headline_good"],
+  "sky": ["value", "sunrise", "sunset", "primary", "sun", "moon_age", "moon", "show_moon"],
+  "cores": ["cores", "value", "primary"]
+ }
+}

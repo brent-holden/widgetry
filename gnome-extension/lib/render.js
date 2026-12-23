@@ -9,7 +9,7 @@ import PangoCairo from 'gi://PangoCairo';
 
 import GLib from 'gi://GLib';
 
-import {formatBytes, formatDuration, formatRate} from './stats.js';
+import {formatBytes, formatDuration, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {ageText, condition} from './weather.js';
 import {EXTENDED, cardHeight as extendedHeight, cardModel, drawExtended} from './cards.js';
 
@@ -200,9 +200,9 @@ export function viewModel(widget, snapshot, history, extras = {}) {
         Object.assign(model, {
             layout: 'gauge',
             fraction: snapshot.cpu.percent / 100,
-            value: `${Math.round(snapshot.cpu.percent)}%`,
+            value: `${formatFixed(snapshot.cpu.percent)}%`,
             primary: `${snapshot.cpu.cores} cores`,
-            secondary: `load ${snapshot.cpu.load[0].toFixed(2)}`,
+            secondary: `load ${formatFixed(snapshot.cpu.load[0], 2)}`,
             history: history.get('cpu'),
         });
         break;
@@ -210,7 +210,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
         Object.assign(model, {
             layout: 'gauge',
             fraction: snapshot.memory.percent / 100,
-            value: `${Math.round(snapshot.memory.percent)}%`,
+            value: `${formatFixed(snapshot.memory.percent)}%`,
             primary: `${formatBytes(snapshot.memory.used)} used`,
             secondary: `${formatBytes(snapshot.memory.available)} free`,
             history: history.get('memory'),
@@ -222,7 +222,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
             Object.assign(model, {
                 layout: 'gauge',
                 fraction: disk.percent / 100,
-                value: `${Math.round(disk.percent)}%`,
+                value: `${formatFixed(disk.percent)}%`,
                 primary: `${formatBytes(disk.free)} free`,
                 secondary: `of ${formatBytes(disk.total)} · ${options.path}`,
             });
@@ -258,7 +258,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
             Object.assign(model, {
                 layout: 'gauge',
                 fraction: Math.max(0, Math.min(1, celsius / 100)),
-                value: `${Math.round(celsius)}°`,
+                value: `${formatFixed(celsius)}°`,
                 primary: state,
                 secondary: temperature.sensor,
             });
@@ -315,7 +315,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
 function degrees(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value)))
         return '–';
-    const rounded = Math.round(Number(value));
+    const rounded = roundHalfEven(Number(value));
     // A true minus sign; ASCII hyphens leave a gap with tabular figures.
     return rounded < 0 ? `−${Math.abs(rounded)}°` : `${rounded}°`;
 }

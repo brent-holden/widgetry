@@ -4,7 +4,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
 import {moonPhase, sunTimes} from './astro.js';
-import {formatBytes, formatRate} from './stats.js';
+import {formatBytes, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {
     HISTORY, PAD, SUN, levelColor, lighten, logicalExtent, makeLayout,
     rounded, show, sparkline, sun,
@@ -47,7 +47,7 @@ export function weekStartsSunday() {
 }
 
 function duration(seconds) {
-    const minutes = Math.round(seconds / 60);
+    const minutes = roundHalfEven(seconds / 60);
     return `${Math.floor(minutes / 60)}h ${pad2(minutes % 60)}m`;
 }
 
@@ -75,9 +75,9 @@ const BUILDERS = {
         const last = data.last;
         let value = '–';
         if (last !== null && last !== undefined)
-            value = last >= 10 ? `${Math.round(last)} ms` : `${last.toFixed(1)} ms`;
+            value = last >= 10 ? `${formatFixed(last)} ms` : `${formatFixed(last, 1)} ms`;
         const detail = data.samples.length
-            ? `jitter ${data.jitter.toFixed(1)} ms · loss ${Math.round(data.loss * 100)}% · ${label}`
+            ? `jitter ${formatFixed(data.jitter, 1)} ms · loss ${formatFixed(data.loss * 100)}% · ${label}`
             : `measuring ${label}…`;
         return {
             layout: 'latency', value, primary: data.quality, secondary: detail,
@@ -165,7 +165,7 @@ const BUILDERS = {
             const memory = options.sort === 'memory';
             return {
                 label: row.name,
-                value: memory ? formatBytes(row.memory) : `${row.cpu.toFixed(1)}%`,
+                value: memory ? formatBytes(row.memory) : `${formatFixed(row.cpu, 1)}%`,
                 detail: options.group && row.count > 1 ? `${row.count} processes` : '',
                 fraction: memory ? row.memory / total : row.cpu / 100,
                 level: memory ? 'memory' : 'cpu',
@@ -186,24 +186,25 @@ const BUILDERS = {
             if (data.vram_total)
                 detail.push(`${formatBytes(data.vram_used || 0)} of ${formatBytes(data.vram_total)}`);
             if (data.temp !== null && data.temp !== undefined)
-                detail.push(`${Math.round(data.temp)}°C`);
+                detail.push(`${formatFixed(data.temp)}°C`);
             secondary = detail.join(' · ') || data.driver || '';
         } else if (data.freq_mhz !== null && data.freq_mhz !== undefined && data.max_mhz) {
             fraction = data.freq_mhz / data.max_mhz;
-            secondary = `${(data.freq_mhz / 1000).toFixed(1)} of ${(data.max_mhz / 1000).toFixed(1)} GHz`;
+            secondary = `${formatFixed(data.freq_mhz / 1000, 1)} of ${formatFixed(data.max_mhz / 1000, 1)} GHz`;
         } else {
             return {layout: 'big', value: 'No GPU data', primary: name};
         }
         fraction = Math.max(0, Math.min(1, fraction));
         return {
-            layout: 'gauge', fraction, value: `${Math.round(fraction * 100)}%`,
+            layout: 'gauge', fraction, value: `${formatFixed(fraction * 100)}%`,
             primary: name, secondary, history: [],
         };
     },
 
     world_clock(options, snapshot, history, now, data, clockFormat) {
         const twelve = isTwelve(options.time_format, clockFormat);
-        const local = GLib.DateTime.new_now_local();
+        // Local time comes from the injected now (cards.py does the same).
+        const local = GLib.DateTime.new_from_unix_local(Math.floor(now.getTime() / 1000));
         const [ly, lm, ld] = local.get_ymd();
         const rows = [];
         for (const zone of options.zones) {
@@ -240,8 +241,8 @@ const BUILDERS = {
         return {
             layout: 'cores',
             cores: cores.map(value => value / 100),
-            value: `${Math.round(average)}%`,
-            primary: `${cores.length} cores · busiest ${Math.round(Math.max(0, ...cores))}%`,
+            value: `${formatFixed(average)}%`,
+            primary: `${cores.length} cores · busiest ${formatFixed(Math.max(0, ...cores))}%`,
             fraction: average / 100,
         };
     },
@@ -284,7 +285,7 @@ const BUILDERS = {
         return {
             layout: 'sky', value: options.location || 'Sun & Moon',
             sunrise: riseText, sunset: setText, primary: summary, sun: fraction,
-            moonAge: moon.age, moon: `${moon.name} · ${Math.round(moon.illumination * 100)}% lit`,
+            moonAge: moon.age, moon: `${moon.name} · ${formatFixed(moon.illumination * 100)}% lit`,
             showMoon: options.show_moon,
         };
     },
@@ -298,7 +299,7 @@ const BUILDERS = {
                 state = 'Charged';
             return {
                 label: device.name,
-                value: `${Math.round(device.percent)}%`,
+                value: `${formatFixed(device.percent)}%`,
                 detail: [device.kind, state].filter(Boolean).join(' · '),
                 fraction: device.percent / 100,
                 level: 'battery',

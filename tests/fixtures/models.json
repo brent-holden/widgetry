@@ -1,0 +1,1498 @@
+{
+ "battery-absent": {
+  "fraction": null,
+  "kind": "battery",
+  "layout": "big",
+  "primary": "No battery detected",
+  "title": "Battery",
+  "value": "AC power"
+ },
+ "battery-charging-low": {
+  "fraction": 0.09,
+  "history": [],
+  "kind": "battery",
+  "layout": "gauge",
+  "primary": "Charging",
+  "secondary": "Plugged in",
+  "title": "Battery",
+  "value": "9%"
+ },
+ "battery-discharging": {
+  "fraction": 0.81,
+  "history": [],
+  "kind": "battery",
+  "layout": "gauge",
+  "primary": "Discharging",
+  "secondary": "On battery",
+  "title": "Battery",
+  "value": "81%"
+ },
+ "battery-full": {
+  "fraction": 1.0,
+  "history": [],
+  "kind": "battery",
+  "layout": "gauge",
+  "primary": "Full",
+  "secondary": "Plugged in",
+  "title": "Battery",
+  "value": "100%"
+ },
+ "calendar-empty": {
+  "empty": "No upcoming events",
+  "event_days": [],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [],
+  "show_month": true,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "calendar-events": {
+  "empty": "No upcoming events",
+  "event_days": [
+   "2026-12-22",
+   "2026-12-23",
+   "2026-12-24",
+   "2026-12-25",
+   "2026-12-28",
+   "2027-01-20"
+  ],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [
+   {
+    "detail": "Today · 00:00",
+    "label": "Conference"
+   },
+   {
+    "detail": "Today · 16:30",
+    "label": "Dentist"
+   },
+   {
+    "detail": "Tomorrow · All day",
+    "label": "Holiday"
+   },
+   {
+    "detail": "Mon 28 · 19:00",
+    "label": "Untitled event"
+   }
+  ],
+  "show_month": true,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "calendar-events-12h-sunday": {
+  "empty": "No upcoming events",
+  "event_days": [
+   "2026-12-22",
+   "2026-12-23",
+   "2026-12-24",
+   "2026-12-25",
+   "2026-12-28",
+   "2027-01-20"
+  ],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [
+   {
+    "detail": "Today · 12:00 AM",
+    "label": "Conference"
+   },
+   {
+    "detail": "Today · 4:30 PM",
+    "label": "Dentist"
+   },
+   {
+    "detail": "Tomorrow · All day",
+    "label": "Holiday"
+   },
+   {
+    "detail": "Mon 28 · 7:00 PM",
+    "label": "Untitled event"
+   }
+  ],
+  "show_month": true,
+  "sunday_first": true,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "calendar-february": {
+  "empty": "No upcoming events",
+  "event_days": [],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [],
+  "show_month": true,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2027-02-01",
+  "weeks": 4
+ },
+ "calendar-no-calendars": {
+  "empty": "Add a calendar in Settings → Online Accounts",
+  "event_days": [],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [],
+  "show_month": true,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "calendar-no-extension": {
+  "empty": "Events appear once the desktop extension is running",
+  "event_days": [],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [],
+  "show_month": true,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "calendar-no-month": {
+  "empty": "No upcoming events",
+  "event_days": [
+   "2026-12-22",
+   "2026-12-23",
+   "2026-12-24",
+   "2026-12-25",
+   "2026-12-28",
+   "2027-01-20"
+  ],
+  "fraction": null,
+  "kind": "calendar",
+  "layout": "calendar",
+  "rows": [
+   {
+    "detail": "Today · 00:00",
+    "label": "Conference"
+   },
+   {
+    "detail": "Today · 16:30",
+    "label": "Dentist"
+   }
+  ],
+  "show_month": false,
+  "sunday_first": false,
+  "title": "Calendar",
+  "today": "2026-12-23",
+  "weeks": 5
+ },
+ "clock-12h-after-midnight": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "Sunday, March 8",
+  "suffix": "AM",
+  "title": "Clock",
+  "value": "12:05"
+ },
+ "clock-12h-no-date": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "",
+  "suffix": "PM",
+  "title": "Clock",
+  "value": "2:37"
+ },
+ "clock-12h-noon": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "Saturday, July 4",
+  "suffix": "PM",
+  "title": "Clock",
+  "value": "12:00"
+ },
+ "clock-24h-date": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "Wednesday, December 23",
+  "suffix": "",
+  "title": "Clock",
+  "value": "14:37"
+ },
+ "clock-24h-forced": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "Thursday, January 1",
+  "suffix": "",
+  "title": "Clock",
+  "value": "09:03:07"
+ },
+ "clock-auto-12h-seconds": {
+  "fraction": null,
+  "kind": "clock",
+  "layout": "clock",
+  "primary": "Wednesday, December 23",
+  "suffix": "PM",
+  "title": "Clock",
+  "value": "2:37:05"
+ },
+ "cores-data": {
+  "cores": [
+   0.123,
+   0.456,
+   0.078,
+   0.991
+  ],
+  "fraction": 0.412,
+  "kind": "cores",
+  "layout": "cores",
+  "primary": "4 cores · busiest 99%",
+  "title": "Cores",
+  "value": "41%"
+ },
+ "cores-first-frame": {
+  "cores": [],
+  "fraction": 0.0,
+  "kind": "cores",
+  "layout": "cores",
+  "primary": "0 cores · busiest 0%",
+  "title": "Cores",
+  "value": "0%"
+ },
+ "cores-many": {
+  "cores": [
+   0.0,
+   0.03,
+   0.06,
+   0.09,
+   0.12,
+   0.15,
+   0.18,
+   0.21,
+   0.24,
+   0.27,
+   0.3,
+   0.33,
+   0.36,
+   0.39,
+   0.42,
+   0.45,
+   0.48,
+   0.51,
+   0.54,
+   0.57
+  ],
+  "fraction": 0.285,
+  "kind": "cores",
+  "layout": "cores",
+  "primary": "20 cores · busiest 57%",
+  "title": "Cores",
+  "value": "28%"
+ },
+ "cpu-critical": {
+  "fraction": 0.952,
+  "history": [],
+  "kind": "cpu",
+  "layout": "gauge",
+  "primary": "16 cores",
+  "secondary": "load 12.00",
+  "title": "Cpu",
+  "value": "95%"
+ },
+ "cpu-data": {
+  "fraction": 0.374,
+  "history": [
+   0.1,
+   0.25,
+   0.4,
+   0.374
+  ],
+  "kind": "cpu",
+  "layout": "gauge",
+  "primary": "16 cores",
+  "secondary": "load 1.23",
+  "title": "Cpu",
+  "value": "37%"
+ },
+ "cpu-first-frame": {
+  "fraction": 0.0,
+  "history": [],
+  "kind": "cpu",
+  "layout": "gauge",
+  "primary": "16 cores",
+  "secondary": "load 0.00",
+  "title": "Cpu",
+  "value": "0%"
+ },
+ "cpu-tie-2.5": {
+  "fraction": 0.025,
+  "history": [],
+  "kind": "cpu",
+  "layout": "gauge",
+  "primary": "16 cores",
+  "secondary": "load 0.12",
+  "title": "Cpu",
+  "value": "2%"
+ },
+ "devices-list": {
+  "empty": "No wireless devices with batteries",
+  "fraction": null,
+  "kind": "devices",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Mouse",
+    "fraction": 0.15,
+    "label": "MX Master 4",
+    "level": "battery",
+    "value": "15%"
+   },
+   {
+    "detail": "Headphones · Charging",
+    "fraction": 0.625,
+    "label": "WH-1000XM5",
+    "level": "battery",
+    "value": "62%"
+   },
+   {
+    "detail": "Keyboard · Charged",
+    "fraction": 1.0,
+    "label": "Keyboard",
+    "level": "battery",
+    "value": "100%"
+   }
+  ],
+  "title": "Devices"
+ },
+ "devices-looking": {
+  "empty": "Looking for devices…",
+  "fraction": null,
+  "kind": "devices",
+  "layout": "list",
+  "rows": [],
+  "title": "Devices"
+ },
+ "devices-none": {
+  "empty": "No wireless devices with batteries",
+  "fraction": null,
+  "kind": "devices",
+  "layout": "list",
+  "rows": [],
+  "title": "Devices"
+ },
+ "disk-data": {
+  "fraction": 0.4,
+  "history": [],
+  "kind": "disk",
+  "layout": "gauge",
+  "primary": "600.0 GB free",
+  "secondary": "of 1.0 TB · /",
+  "title": "Disk",
+  "value": "40%"
+ },
+ "disk-io-data": {
+  "fraction": null,
+  "history": [
+   0.0,
+   1000.0,
+   2345678.0
+  ],
+  "history_up": [
+   0.0,
+   10.0,
+   345.0
+  ],
+  "kind": "disk_io",
+  "layout": "network",
+  "primary": "345 B/s",
+  "show_graph": true,
+  "symbols": [
+   "Read",
+   "Write"
+  ],
+  "title": "Disk Io",
+  "value": "2.3 MB/s"
+ },
+ "disk-io-first-frame": {
+  "fraction": null,
+  "history": [],
+  "history_up": [],
+  "kind": "disk_io",
+  "layout": "network",
+  "primary": "0 B/s",
+  "show_graph": true,
+  "symbols": [
+   "Read",
+   "Write"
+  ],
+  "title": "Disk Io",
+  "value": "0 B/s"
+ },
+ "disk-io-no-graph": {
+  "fraction": null,
+  "history": [],
+  "history_up": [],
+  "kind": "disk_io",
+  "layout": "network",
+  "primary": "345 B/s",
+  "show_graph": false,
+  "symbols": [
+   "Read",
+   "Write"
+  ],
+  "title": "Disk Io",
+  "value": "2.3 MB/s"
+ },
+ "disk-tie-50.5": {
+  "fraction": 0.505,
+  "history": [],
+  "kind": "disk",
+  "layout": "gauge",
+  "primary": "99.0 GB free",
+  "secondary": "of 200.0 GB · /home",
+  "title": "Disk",
+  "value": "50%"
+ },
+ "disk-unavailable": {
+  "fraction": null,
+  "kind": "disk",
+  "layout": "big",
+  "primary": "/mnt/nfs",
+  "title": "Disk",
+  "value": "Unavailable"
+ },
+ "fact-fedora": {
+  "align": "left",
+  "fraction": null,
+  "kind": "fact",
+  "layout": "text",
+  "secondary": "A new discovery tomorrow",
+  "title": "Fact",
+  "value": "DNF5 is Fedora's next-generation package manager."
+ },
+ "fact-linux": {
+  "align": "left",
+  "fraction": null,
+  "kind": "fact",
+  "layout": "text",
+  "secondary": "A new discovery tomorrow",
+  "title": "Fact",
+  "value": "Linux supports control groups, commonly called cgroups, for resource management."
+ },
+ "fact-mixed": {
+  "align": "left",
+  "fraction": null,
+  "kind": "fact",
+  "layout": "text",
+  "secondary": "A new discovery tomorrow",
+  "title": "Daily Discovery",
+  "value": "Linux memory marked as cache or buffers can usually be reclaimed for applications."
+ },
+ "gpu-amd-busy": {
+  "fraction": 0.42,
+  "history": [],
+  "kind": "gpu",
+  "layout": "gauge",
+  "primary": "AMD graphics",
+  "secondary": "1.5 GB of 8.0 GB · 52°C",
+  "title": "Gpu",
+  "value": "42%"
+ },
+ "gpu-busy-driver-only": {
+  "fraction": 1.0,
+  "history": [],
+  "kind": "gpu",
+  "layout": "gauge",
+  "primary": "GPU graphics",
+  "secondary": "nouveau",
+  "title": "Gpu",
+  "value": "100%"
+ },
+ "gpu-intel-freq": {
+  "fraction": 0.2,
+  "history": [],
+  "kind": "gpu",
+  "layout": "gauge",
+  "primary": "Intel graphics",
+  "secondary": "0.5 of 2.2 GHz",
+  "title": "Gpu",
+  "value": "20%"
+ },
+ "gpu-no-fields": {
+  "fraction": null,
+  "kind": "gpu",
+  "layout": "big",
+  "primary": "Intel graphics",
+  "title": "Gpu",
+  "value": "No GPU data"
+ },
+ "gpu-none": {
+  "fraction": null,
+  "kind": "gpu",
+  "layout": "big",
+  "primary": "No supported graphics card found",
+  "title": "Gpu",
+  "value": "No GPU data"
+ },
+ "gpu-nvidia": {
+  "fraction": 0.035,
+  "history": [],
+  "kind": "gpu",
+  "layout": "gauge",
+  "primary": "NVIDIA RTX 5000",
+  "secondary": "0 B of 16.0 GB · 45°C",
+  "title": "Gpu",
+  "value": "4%"
+ },
+ "memory-data": {
+  "fraction": 0.626,
+  "history": [
+   0.6,
+   0.61,
+   0.626
+  ],
+  "kind": "memory",
+  "layout": "gauge",
+  "primary": "20.7 GB used",
+  "secondary": "12.3 GB free",
+  "title": "Memory",
+  "value": "63%"
+ },
+ "memory-first-frame": {
+  "fraction": 0.0,
+  "history": [],
+  "kind": "memory",
+  "layout": "gauge",
+  "primary": "0 B used",
+  "secondary": "0 B free",
+  "title": "Memory",
+  "value": "0%"
+ },
+ "memory-small": {
+  "fraction": 0.4,
+  "history": [],
+  "kind": "memory",
+  "layout": "gauge",
+  "primary": "999 B used",
+  "secondary": "1.5 KB free",
+  "title": "Memory",
+  "value": "40%"
+ },
+ "netperf-excellent": {
+  "fraction": null,
+  "history": [
+   2.0,
+   1.7,
+   1.67
+  ],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Excellent",
+  "secondary": "jitter 0.3 ms · loss 0% · router",
+  "show_graph": true,
+  "title": "Netperf",
+  "value": "1.7 ms"
+ },
+ "netperf-fair-internet": {
+  "fraction": null,
+  "history": [
+   60.0,
+   58.8,
+   64.2
+  ],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Fair",
+  "secondary": "jitter 16.4 ms · loss 3% · internet",
+  "show_graph": false,
+  "title": "Netperf",
+  "value": "64 ms"
+ },
+ "netperf-measuring": {
+  "fraction": null,
+  "history": [],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Measuring",
+  "secondary": "measuring router…",
+  "show_graph": true,
+  "title": "Netperf",
+  "value": "–"
+ },
+ "netperf-no-data": {
+  "fraction": null,
+  "kind": "netperf",
+  "layout": "big",
+  "primary": "Choose Internet or a host in Widgetry",
+  "title": "Netperf",
+  "value": "No router"
+ },
+ "netperf-no-router": {
+  "fraction": null,
+  "kind": "netperf",
+  "layout": "big",
+  "primary": "Choose Internet or a host in Widgetry",
+  "title": "Netperf",
+  "value": "No router"
+ },
+ "netperf-offline": {
+  "fraction": null,
+  "history": [
+   null,
+   null
+  ],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Offline",
+  "secondary": "jitter 0.0 ms · loss 100% · router",
+  "show_graph": true,
+  "title": "Netperf",
+  "value": "–"
+ },
+ "netperf-poor-custom": {
+  "fraction": null,
+  "history": [
+   170.0,
+   null,
+   190.0,
+   null
+  ],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Poor",
+  "secondary": "jitter 44.0 ms · loss 25% · example.org",
+  "show_graph": true,
+  "title": "Netperf",
+  "value": "–"
+ },
+ "netperf-tie": {
+  "fraction": null,
+  "history": [
+   12.5,
+   12.5
+  ],
+  "kind": "netperf",
+  "layout": "latency",
+  "primary": "Good",
+  "secondary": "jitter 0.2 ms · loss 12% · router",
+  "show_graph": true,
+  "title": "Netperf",
+  "value": "12 ms"
+ },
+ "network-bytes": {
+  "fraction": null,
+  "history": [],
+  "history_up": [],
+  "kind": "network",
+  "layout": "network",
+  "primary": "0 B/s",
+  "title": "Network",
+  "value": "999 B/s"
+ },
+ "network-data": {
+  "fraction": null,
+  "history": [
+   100.0,
+   2000.0,
+   1234567.0
+  ],
+  "history_up": [
+   10.0,
+   20.0,
+   45678.0
+  ],
+  "kind": "network",
+  "layout": "network",
+  "primary": "45.7 KB/s",
+  "title": "Network",
+  "value": "1.2 MB/s"
+ },
+ "network-first-frame": {
+  "fraction": null,
+  "history": [],
+  "history_up": [],
+  "kind": "network",
+  "layout": "network",
+  "primary": "0 B/s",
+  "title": "Network",
+  "value": "0 B/s"
+ },
+ "network-tie": {
+  "fraction": null,
+  "history": [],
+  "history_up": [],
+  "kind": "network",
+  "layout": "network",
+  "primary": "1000.0 KB/s",
+  "title": "Network",
+  "value": "1.2 KB/s"
+ },
+ "note-empty": {
+  "align": "left",
+  "fraction": null,
+  "kind": "note",
+  "layout": "text",
+  "secondary": "",
+  "title": "Note",
+  "value": "Empty note"
+ },
+ "note-text": {
+  "align": "center",
+  "fraction": null,
+  "kind": "note",
+  "layout": "text",
+  "secondary": "",
+  "title": "Note",
+  "value": "Water the plants\nCall Sam"
+ },
+ "now-playing-none": {
+  "fraction": null,
+  "kind": "now_playing",
+  "layout": "big",
+  "primary": "Play something in any media app",
+  "title": "Now Playing",
+  "value": "Nothing playing"
+ },
+ "now-playing-past-end": {
+  "art_path": null,
+  "elapsed": "0:10",
+  "fraction": 1.0,
+  "kind": "now_playing",
+  "layout": "media",
+  "primary": "A",
+  "remaining": "−0:00",
+  "secondary": "mpv",
+  "show_art": true,
+  "status": "Playing",
+  "title": "Now Playing",
+  "value": "Short"
+ },
+ "now-playing-paused-no-art": {
+  "art_path": null,
+  "elapsed": "1:00:00",
+  "fraction": 0.9664,
+  "kind": "now_playing",
+  "layout": "media",
+  "primary": "Album only",
+  "remaining": "−2:05",
+  "secondary": "Rhythmbox",
+  "show_art": false,
+  "status": "Paused",
+  "title": "Now Playing",
+  "value": "Unknown title"
+ },
+ "now-playing-playing": {
+  "art_path": "/tmp/art.png",
+  "elapsed": "1:06",
+  "fraction": 0.2213,
+  "kind": "now_playing",
+  "layout": "media",
+  "primary": "Debussy",
+  "remaining": "−3:53",
+  "secondary": "Spotify",
+  "show_art": true,
+  "status": "Playing",
+  "title": "Now Playing",
+  "value": "Clair de Lune"
+ },
+ "now-playing-stream": {
+  "art_path": null,
+  "elapsed": "",
+  "fraction": null,
+  "kind": "now_playing",
+  "layout": "media",
+  "primary": "Firefox",
+  "remaining": "",
+  "secondary": "Firefox",
+  "show_art": true,
+  "status": "Playing",
+  "title": "Now Playing",
+  "value": "Live radio"
+ },
+ "processes-cpu": {
+  "empty": "Measuring…",
+  "fraction": null,
+  "kind": "processes",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "9 processes",
+    "fraction": 0.123,
+    "label": "firefox",
+    "level": "cpu",
+    "value": "12.3%"
+   },
+   {
+    "detail": "",
+    "fraction": 0.04,
+    "label": "gnome-shell",
+    "level": "cpu",
+    "value": "4.0%"
+   },
+   {
+    "detail": "2 processes",
+    "fraction": 0.0025,
+    "label": "python3",
+    "level": "cpu",
+    "value": "0.2%"
+   }
+  ],
+  "title": "Processes"
+ },
+ "processes-empty-list": {
+  "empty": "Measuring…",
+  "fraction": null,
+  "kind": "processes",
+  "layout": "list",
+  "rows": [],
+  "title": "Processes"
+ },
+ "processes-measuring": {
+  "empty": "Measuring…",
+  "fraction": null,
+  "kind": "processes",
+  "layout": "list",
+  "rows": [],
+  "title": "Processes"
+ },
+ "processes-memory-ungrouped": {
+  "empty": "Measuring…",
+  "fraction": null,
+  "kind": "processes",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "fraction": 0.0455,
+    "label": "firefox",
+    "level": "memory",
+    "value": "1.5 GB"
+   },
+   {
+    "detail": "",
+    "fraction": 0.0182,
+    "label": "gnome-shell",
+    "level": "memory",
+    "value": "600.0 MB"
+   },
+   {
+    "detail": "",
+    "fraction": 0.0024,
+    "label": "python3",
+    "level": "memory",
+    "value": "80.0 MB"
+   }
+  ],
+  "title": "Processes"
+ },
+ "sky-new-york-12h-night": {
+  "fraction": null,
+  "kind": "sky",
+  "layout": "sky",
+  "moon": "First quarter · 46% lit",
+  "moon_age": 0.2364,
+  "primary": "Daylight 15h 06m",
+  "show_moon": false,
+  "sun": null,
+  "sunrise": "5:24 AM",
+  "sunset": "8:30 PM",
+  "title": "Sky",
+  "value": "New York"
+ },
+ "sky-no-city": {
+  "fraction": null,
+  "kind": "sky",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "title": "Sky",
+  "value": "Pick a city"
+ },
+ "sky-oslo": {
+  "fraction": null,
+  "kind": "sky",
+  "layout": "sky",
+  "moon": "Full moon · 100% lit",
+  "moon_age": 0.4921,
+  "primary": "Daylight 5h 54m",
+  "show_moon": true,
+  "sun": null,
+  "sunrise": "03:18",
+  "sunset": "09:12",
+  "title": "Sky",
+  "value": "Oslo"
+ },
+ "sky-polar-day": {
+  "fraction": null,
+  "kind": "sky",
+  "layout": "sky",
+  "moon": "First quarter · 41% lit",
+  "moon_age": 0.2223,
+  "primary": "Midnight sun",
+  "show_moon": true,
+  "sun": 0.5,
+  "sunrise": "—",
+  "sunset": "—",
+  "title": "Sky",
+  "value": "Tromsø"
+ },
+ "sky-polar-night": {
+  "fraction": null,
+  "kind": "sky",
+  "layout": "sky",
+  "moon": "Full moon · 100% lit",
+  "moon_age": 0.4921,
+  "primary": "Polar night",
+  "show_moon": true,
+  "sun": null,
+  "sunrise": "—",
+  "sunset": "—",
+  "title": "Sky",
+  "value": "Sun & Moon"
+ },
+ "system-first-frame": {
+  "fraction": null,
+  "kind": "system",
+  "layout": "system",
+  "primary": "",
+  "secondary": "Kernel ",
+  "title": "System",
+  "value": "Linux"
+ },
+ "system-full": {
+  "fraction": null,
+  "kind": "system",
+  "layout": "system",
+  "primary": "golden-host",
+  "secondary": "Kernel 7.3.9-300.fc45.x86_64",
+  "title": "System",
+  "value": "Fedora Linux 45 (Workstation Edition)"
+ },
+ "system-private": {
+  "fraction": null,
+  "kind": "system",
+  "layout": "system",
+  "primary": "",
+  "secondary": "Kernel 7.3.9-300.fc45.x86_64",
+  "title": "System",
+  "value": "Linux"
+ },
+ "temperature-absent": {
+  "fraction": null,
+  "kind": "temperature",
+  "layout": "big",
+  "primary": "Thermal zones unavailable",
+  "title": "Temperature",
+  "value": "No sensor"
+ },
+ "temperature-hot": {
+  "fraction": 0.91,
+  "history": [],
+  "kind": "temperature",
+  "layout": "gauge",
+  "primary": "Hot",
+  "secondary": "acpitz",
+  "title": "Temperature",
+  "value": "91°"
+ },
+ "temperature-normal": {
+  "fraction": 0.543,
+  "history": [],
+  "kind": "temperature",
+  "layout": "gauge",
+  "primary": "Normal",
+  "secondary": "x86_pkg_temp",
+  "title": "Temperature",
+  "value": "54°"
+ },
+ "temperature-tie-70.5": {
+  "fraction": 0.705,
+  "history": [],
+  "kind": "temperature",
+  "layout": "gauge",
+  "primary": "Warm",
+  "secondary": "Package id 0",
+  "title": "Temperature",
+  "value": "70°"
+ },
+ "updates-checking": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "checking…",
+  "kind": "updates",
+  "layout": "list",
+  "rows": [],
+  "title": "Updates"
+ },
+ "updates-one-system-only": {
+  "empty": "",
+  "fraction": null,
+  "headline": "1",
+  "headline_detail": "update available · checked 4 h ago",
+  "headline_good": false,
+  "kind": "updates",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "System packages",
+    "value": "1"
+   }
+  ],
+  "title": "Updates"
+ },
+ "updates-partial": {
+  "empty": "",
+  "fraction": null,
+  "headline": "2",
+  "headline_detail": "updates available · checked 24 h ago",
+  "headline_good": false,
+  "kind": "updates",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Not available",
+    "label": "System packages",
+    "value": "–"
+   },
+   {
+    "detail": "",
+    "label": "Flatpak apps",
+    "value": "2"
+   }
+  ],
+  "title": "Updates"
+ },
+ "updates-some": {
+  "empty": "",
+  "fraction": null,
+  "headline": "15",
+  "headline_detail": "updates available · checked 37 min ago",
+  "headline_good": false,
+  "kind": "updates",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "System packages",
+    "value": "12"
+   },
+   {
+    "detail": "",
+    "label": "Flatpak apps",
+    "value": "3"
+   }
+  ],
+  "title": "Updates"
+ },
+ "updates-unavailable": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "Up to date · checked just now",
+  "headline_good": false,
+  "kind": "updates",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Not available",
+    "label": "System packages",
+    "value": "–"
+   },
+   {
+    "detail": "Not available",
+    "label": "Flatpak apps",
+    "value": "–"
+   }
+  ],
+  "title": "Updates"
+ },
+ "updates-zero": {
+  "empty": "",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "Up to date · checked just now",
+  "headline_good": true,
+  "kind": "updates",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "System packages",
+    "value": "0"
+   },
+   {
+    "detail": "",
+    "label": "Flatpak apps",
+    "value": "0"
+   }
+  ],
+  "title": "Updates"
+ },
+ "uptime-days": {
+  "fraction": null,
+  "kind": "uptime",
+  "layout": "big",
+  "primary": "since the system started",
+  "title": "Uptime",
+  "value": "2d 7h"
+ },
+ "uptime-hours": {
+  "fraction": null,
+  "kind": "uptime",
+  "layout": "big",
+  "primary": "since the system started",
+  "title": "Uptime",
+  "value": "2h 3m"
+ },
+ "uptime-minutes": {
+  "fraction": null,
+  "kind": "uptime",
+  "layout": "big",
+  "primary": "since the system started",
+  "title": "Uptime",
+  "value": "0m"
+ },
+ "weather-days-old": {
+  "forecast": [
+   {
+    "day": "Thu",
+    "high": "2°",
+    "icon": "cloudy",
+    "low": "−2°"
+   },
+   {
+    "day": "Fri",
+    "high": "4°",
+    "icon": "clear",
+    "low": "0°"
+   },
+   {
+    "day": "Sat",
+    "high": "8°",
+    "icon": "thunder",
+    "low": "3°"
+   }
+  ],
+  "fraction": null,
+  "icon": "snow",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Light snow",
+  "secondary": "Oslo · updated 3 d ago",
+  "title": "Weather",
+  "value": "−3°"
+ },
+ "weather-fresh": {
+  "forecast": [
+   {
+    "day": "Thu",
+    "high": "2°",
+    "icon": "cloudy",
+    "low": "−2°"
+   },
+   {
+    "day": "Fri",
+    "high": "4°",
+    "icon": "clear",
+    "low": "0°"
+   },
+   {
+    "day": "Sat",
+    "high": "8°",
+    "icon": "thunder",
+    "low": "3°"
+   }
+  ],
+  "fraction": null,
+  "icon": "snow",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Light snow",
+  "secondary": "Oslo · H −2°  L −7°",
+  "title": "Weather",
+  "value": "−3°"
+ },
+ "weather-no-city": {
+  "fraction": null,
+  "kind": "weather",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "title": "Weather",
+  "value": "Pick a city"
+ },
+ "weather-no-daily": {
+  "forecast": [],
+  "fraction": null,
+  "icon": "partly",
+  "is_day": false,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Partly cloudy",
+  "secondary": "Weather",
+  "title": "Weather",
+  "value": "0°"
+ },
+ "weather-no-forecast-option": {
+  "forecast": [],
+  "fraction": null,
+  "icon": "snow",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Light snow",
+  "secondary": "Oslo · H −2°  L −7°",
+  "title": "Weather",
+  "value": "−3°"
+ },
+ "weather-old": {
+  "forecast": [
+   {
+    "day": "Thu",
+    "high": "2°",
+    "icon": "cloudy",
+    "low": "−2°"
+   },
+   {
+    "day": "Fri",
+    "high": "4°",
+    "icon": "clear",
+    "low": "0°"
+   },
+   {
+    "day": "Sat",
+    "high": "8°",
+    "icon": "thunder",
+    "low": "3°"
+   }
+  ],
+  "fraction": null,
+  "icon": "snow",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Light snow",
+  "secondary": "Oslo · updated 3 h ago",
+  "title": "Weather",
+  "value": "−3°"
+ },
+ "weather-stale-flag": {
+  "forecast": [
+   {
+    "day": "Thu",
+    "high": "2°",
+    "icon": "cloudy",
+    "low": "−2°"
+   },
+   {
+    "day": "Fri",
+    "high": "4°",
+    "icon": "clear",
+    "low": "0°"
+   },
+   {
+    "day": "Sat",
+    "high": "8°",
+    "icon": "thunder",
+    "low": "3°"
+   }
+  ],
+  "fraction": null,
+  "icon": "snow",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Light snow",
+  "secondary": "Oslo · updated 7 min ago",
+  "title": "Weather",
+  "value": "−3°"
+ },
+ "weather-unknown-code": {
+  "forecast": [
+   {
+    "day": "Thu",
+    "high": "2°",
+    "icon": "cloudy",
+    "low": "−2°"
+   },
+   {
+    "day": "Fri",
+    "high": "4°",
+    "icon": "clear",
+    "low": "0°"
+   },
+   {
+    "day": "Sat",
+    "high": "8°",
+    "icon": "thunder",
+    "low": "3°"
+   }
+  ],
+  "fraction": null,
+  "icon": "cloudy",
+  "is_day": true,
+  "kind": "weather",
+  "layout": "weather",
+  "primary": "Unknown",
+  "secondary": "Oslo · H −2°  L −7°",
+  "title": "Weather",
+  "value": "2°"
+ },
+ "weather-waiting": {
+  "fraction": null,
+  "kind": "weather",
+  "layout": "big",
+  "primary": "Oslo · waiting for data",
+  "title": "Weather",
+  "value": "–"
+ },
+ "world-clock-bad-zone": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Tomorrow · +14h",
+    "dot": "night",
+    "label": "Tokyo",
+    "value": "04:37"
+   }
+  ],
+  "title": "World Clock"
+ },
+ "world-clock-date-line": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Tomorrow · +19h",
+    "dot": "night",
+    "label": "Kiritimati",
+    "value": "18:30"
+   },
+   {
+    "detail": "Today · −6h",
+    "dot": "day",
+    "label": "Pago Pago",
+    "value": "17:30"
+   },
+   {
+    "detail": "Tomorrow · +10.5h",
+    "dot": "day",
+    "label": "Kolkata",
+    "value": "10:00"
+   },
+   {
+    "detail": "Tomorrow · +5h",
+    "dot": "night",
+    "label": "UTC",
+    "value": "04:30"
+   }
+  ],
+  "title": "World Clock"
+ },
+ "world-clock-default": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Today · same time",
+    "dot": "day",
+    "label": "New York",
+    "value": "14:37"
+   },
+   {
+    "detail": "Today · +5h",
+    "dot": "night",
+    "label": "London",
+    "value": "19:37"
+   },
+   {
+    "detail": "Tomorrow · +14h",
+    "dot": "night",
+    "label": "Tokyo",
+    "value": "04:37"
+   }
+  ],
+  "title": "World Clock"
+ },
+ "world-clock-dst-12h": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Today · +14.5h",
+    "dot": "night",
+    "label": "Lord Howe",
+    "value": "8:45 PM"
+   },
+   {
+    "detail": "Today · +5h",
+    "dot": "day",
+    "label": "London",
+    "value": "11:15 AM"
+   },
+   {
+    "detail": "Today · same time",
+    "dot": "day",
+    "label": "New York",
+    "value": "6:15 AM"
+   },
+   {
+    "detail": "Today · +1.5h",
+    "dot": "day",
+    "label": "St Johns",
+    "value": "7:45 AM"
+   }
+  ],
+  "title": "World Clock"
+ },
+ "world-clock-dst-gap-week": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Today · +5h",
+    "dot": "day",
+    "label": "Berlin",
+    "value": "15:00"
+   },
+   {
+    "detail": "Today · −3h",
+    "dot": "day",
+    "label": "Los Angeles",
+    "value": "07:00"
+   }
+  ],
+  "title": "World Clock"
+ },
+ "world-clock-empty": {
+  "empty": "Add a city in Widgetry",
+  "fraction": null,
+  "kind": "world_clock",
+  "layout": "list",
+  "rows": [],
+  "title": "World Clock"
+ }
+}
