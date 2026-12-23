@@ -58,7 +58,6 @@ async function main() {
             for (const test of suite.tests) {
                 const name = `${file.replace(/\.test\.js$/, '')} > ${suite.name} > ${test.name}`;
                 try {
-                    // eslint-disable-next-line no-await-in-loop
                     await withTimeout(Promise.resolve().then(() => test.body()), name);
                     passed++;
                     print(`ok - ${name}`);

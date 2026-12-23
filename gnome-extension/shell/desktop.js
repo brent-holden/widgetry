@@ -14,13 +14,15 @@ import {dailyFact} from '../lib/facts.js';
 import {readText} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
 import {History, SHADOW, drawCard, measure, palette, viewModel} from '../lib/render.js';
-import {StatsProvider, readDisk, readGpu} from '../lib/stats.js';
+import {DiskReader, StatsProvider, readGpu} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
 
 export class Desktop {
     constructor() {
+        this._destroyed = false;
         this._provider = new StatsProvider();
+        this._disks = new DiskReader();
         this._history = new History();
         this._lastSample = 0;
         this._colors = null;
@@ -72,6 +74,7 @@ export class Desktop {
     }
 
     destroy() {
+        this._destroyed = true;
         if (this._tickId) {
             GLib.source_remove(this._tickId);
             this._tickId = 0;
@@ -119,7 +122,10 @@ export class Desktop {
         this._providers?.destroy();
         this._providers = null;
         this._artCancellable?.cancel();
+        this._artCancellable = null;
         this._art = null;
+        this._disks?.destroy();
+        this._disks = null;
         this._calendar?.destroy();
         this._calendar = null;
         this._backdrops?.destroy();
@@ -128,6 +134,9 @@ export class Desktop {
         this._history = null;
         this._colors = null;
         this._interfaceSettings = null;
+        this._config = null;
+        this._configText = null;
+        this._configPath = null;
     }
 
     // -- Configuration --------------------------------------------------
@@ -386,7 +395,7 @@ export class Desktop {
         const options = widget.options;
         const extras = {clockFormat: this._clockFormat()};
         if (widget.type === 'disk')
-            extras.disk = readDisk(options.path);
+            extras.disk = this._disks.read(options.path, widget.refresh, () => this._refreshType('disk'));
         if (widget.type === 'fact')
             extras.fact = dailyFact(options.category);
         if (widget.type === 'weather')

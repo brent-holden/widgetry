@@ -115,24 +115,68 @@ function temperatureInfo() {
     };
 }
 
-export function readDisk(path) {
-    try {
-        const info = Gio.File.new_for_path(path).query_filesystem_info(
-            'filesystem::size,filesystem::free',
-            null
-        );
-        const total = info.get_attribute_uint64('filesystem::size');
-        const free = info.get_attribute_uint64('filesystem::free');
-        const used = Math.max(0, total - free);
-        return {
-            path,
-            total,
-            free,
-            used,
-            percent: total ? Math.round(used * 1000 / total) / 10 : 0,
-        };
-    } catch (_error) {
-        return null;
+function diskUsage(path, info) {
+    const total = info.get_attribute_uint64('filesystem::size');
+    const free = info.get_attribute_uint64('filesystem::free');
+    const used = Math.max(0, total - free);
+    return {
+        path,
+        total,
+        free,
+        used,
+        percent: total ? Math.round(used * 1000 / total) / 10 : 0,
+    };
+}
+
+// Filesystem usage without blocking the caller (resolves null on failure).
+export function queryDisk(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).query_filesystem_info_async(
+            'filesystem::size,filesystem::free', GLib.PRIORITY_LOW, cancellable, (file, result) => {
+                try {
+                    resolve(diskUsage(path, file.query_filesystem_info_finish(result)));
+                } catch (_error) {
+                    resolve(null);
+                }
+            });
+    });
+}
+
+// Disk usage per path, refreshed in the background. A query on a hung
+// network mount ties up a GLib worker thread until the mount answers, so
+// there is never more than one query per path in flight.
+export class DiskReader {
+    constructor(query = queryDisk) {
+        this._query = query;
+        this._values = new Map();
+        this._started = new Map();
+        this._pending = new Set();
+        this._cancellable = new Gio.Cancellable();
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        this._values.clear();
+    }
+
+    // The last usage (null: unavailable, undefined: not known yet). Starts a
+    // refresh when the value is older than maxAge seconds and no query is
+    // pending; onDone runs when it completes.
+    read(path, maxAge, onDone) {
+        const now = GLib.get_monotonic_time() / 1e6;
+        if (!this._pending.has(path) && !this._cancellable.is_cancelled() &&
+                now - (this._started.get(path) ?? -Infinity) >= maxAge) {
+            this._pending.add(path);
+            this._started.set(path, now);
+            this._query(path, this._cancellable).then(value => {
+                this._pending.delete(path);
+                if (this._cancellable.is_cancelled())
+                    return;
+                this._values.set(path, value);
+                onDone?.();
+            });
+        }
+        return this._values.get(path);
     }
 }
 

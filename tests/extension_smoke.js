@@ -4,7 +4,7 @@ import {
     formatBytes,
     formatDuration,
     formatRate,
-    readDisk,
+    queryDisk,
 } from '../gnome-extension/lib/stats.js';
 
 const provider = new StatsProvider();
@@ -17,7 +17,7 @@ if (!Array.isArray(snapshot.cpu.load) || snapshot.cpu.load.length !== 3)
     throw new Error('load average is malformed');
 if (!snapshot.system || !snapshot.system.os)
     throw new Error('system information is missing');
-const disk = readDisk('/');
+const disk = await queryDisk('/');
 if (!disk || disk.total <= 0)
     throw new Error('filesystem reader returned no data');
 if (formatBytes(1500) !== '1.5 KB')

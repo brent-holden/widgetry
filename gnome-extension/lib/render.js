@@ -227,7 +227,11 @@ export function viewModel(widget, snapshot, history, extras = {}) {
                 secondary: `of ${formatBytes(disk.total)} · ${options.path}`,
             });
         } else {
-            Object.assign(model, {value: 'Unavailable', primary: String(options.path)});
+            // undefined: the first background query has not answered yet.
+            Object.assign(model, {
+                value: disk === undefined ? 'Checking…' : 'Unavailable',
+                primary: String(options.path),
+            });
         }
         break;
     }
