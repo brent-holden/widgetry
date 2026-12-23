@@ -183,3 +183,38 @@ export function deleteAsync(path, cancellable = null) {
         });
     });
 }
+
+// Serialises writes per path. GIO writes started one after another can finish
+// out of order, which could leave older text in the file; here a write waits
+// for the one in flight, and of several queued only the newest is written.
+export class LatestWriter {
+    constructor(write = writePrivateAsync) {
+        this._write = write;
+        this._paths = new Map();
+    }
+
+    // Resolves when `path` holds this text or a newer one; rejects if a write fails.
+    write(path, text, cancellable = null) {
+        let entry = this._paths.get(path);
+        if (entry) {
+            entry.pending = text;
+            return entry.done;
+        }
+        entry = {pending: text};
+        this._paths.set(path, entry);
+        entry.done = this._drain(path, entry, cancellable);
+        return entry.done;
+    }
+
+    async _drain(path, entry, cancellable) {
+        try {
+            while (entry.pending !== null) {
+                const text = entry.pending;
+                entry.pending = null;
+                await this._write(path, text, cancellable);
+            }
+        } finally {
+            this._paths.delete(path);
+        }
+    }
+}

@@ -10,7 +10,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
-import {decodeText, ensurePrivateDir, listDirAsync, readTextAsync, writePrivateAsync} from './io.js';
+import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const FRESH_SECONDS = 15 * 60;
@@ -152,12 +152,16 @@ function parseCache(text) {
     }
 }
 
+// `read` is injectable for tests (readTextAsync).
 export class WeatherService {
-    constructor(onUpdate) {
+    constructor(onUpdate, {read = readTextAsync} = {}) {
         this._onUpdate = onUpdate;
+        this._read = read;
+        this._writer = new LatestWriter();
         this._data = new Map();
         this._loaded = new Set();
         this._loading = new Set();
+        this._stale = new Set(); // changed while being read: read again
         this._inflight = new Set();
         this._retryAt = new Map();
         this._cancellable = new Gio.Cancellable();
@@ -213,13 +217,19 @@ export class WeatherService {
     }
 
     _load(key) {
-        if (this._loading.has(key) || this._cancellable.is_cancelled())
+        if (this._cancellable.is_cancelled())
             return;
+        if (this._loading.has(key)) {
+            this._stale.add(key);
+            return;
+        }
         this._loading.add(key);
-        readTextAsync(this._path(key), this._cancellable).then(text => {
+        this._read(this._path(key), this._cancellable).then(text => {
             this._loading.delete(key);
             if (this._cancellable.is_cancelled())
                 return;
+            if (this._stale.delete(key))
+                this._load(key);
             this._loaded.add(key);
             const cached = parseCache(text);
             const data = this._data.get(key);
@@ -233,7 +243,7 @@ export class WeatherService {
     _writeCache(key, data) {
         this._privateDirectory ??= ensurePrivateDir(this._directory, this._cancellable);
         this._privateDirectory
-            .then(() => writePrivateAsync(this._path(key), `${JSON.stringify(data)}\n`, this._cancellable))
+            .then(() => this._writer.write(this._path(key), `${JSON.stringify(data)}\n`, this._cancellable))
             .catch(error => {
                 this._privateDirectory = null;
                 if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))

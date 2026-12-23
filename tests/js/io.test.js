@@ -2,10 +2,12 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {ensurePrivateDir, listDirAsync, readTextAsync, writePrivateAsync} from '../../gnome-extension/lib/io.js';
+import {
+    LatestWriter, ensurePrivateDir, listDirAsync, readTextAsync, writePrivateAsync,
+} from '../../gnome-extension/lib/io.js';
 import {WeatherService, cacheKey} from '../../gnome-extension/lib/weather.js';
 import {assert, assertEqual, describe, it} from './harness.js';
-import {sleep, withEnv} from './helpers.js';
+import {settle, sleep, withEnv} from './helpers.js';
 
 function mode(path) {
     return Gio.File.new_for_path(path).query_info('unix::mode', Gio.FileQueryInfoFlags.NONE, null)
@@ -89,3 +91,74 @@ describe('WeatherService', () => {
         }
     }));
 });
+
+describe('LatestWriter', () => {
+    it('never overlaps writes and ends with the newest text', async () => {
+        const started = [];
+        const finish = [];
+        let active = 0;
+        let overlap = false;
+        const writer = new LatestWriter((path, text) => {
+            started.push(text);
+            active++;
+            overlap ||= active > 1;
+            return new Promise(resolve => finish.push(() => {
+                active--;
+                resolve();
+            }));
+        });
+        const first = writer.write('/c', 'one');
+        writer.write('/c', 'two');
+        const last = writer.write('/c', 'three');
+        await settle();
+        assertEqual(started, ['one']);
+        finish.shift()();
+        await settle();
+        assertEqual(started, ['one', 'three']); // 'two' was superseded
+        finish.shift()();
+        await Promise.all([first, last]);
+        assert(!overlap, 'writes overlapped');
+    });
+
+    it('writes the newest text to disk', async () => {
+        const root = scratch();
+        try {
+            const writer = new LatestWriter();
+            await Promise.all(['a', 'b', 'c', 'd'].map(text => writer.write(`${root}/x`, text)));
+            assertEqual(await readTextAsync(`${root}/x`), 'd');
+        } finally {
+            remove(root);
+        }
+    });
+});
+
+describe('WeatherService cache reload', () => {
+    it('reads a file again when it changes during a read', () => withEnv('WIDGETRY_WEATHER_OFFLINE', '1', async () => {
+        const root = scratch(); // keeps the service away from the real cache directory
+        await withEnv('WIDGETRY_CACHE_DIR', root, () => reloadCheck());
+        remove(root);
+    }));
+});
+
+async function reloadCheck() {
+    {
+        const pending = [];
+        const service = new WeatherService(() => {}, {
+            read: () => new Promise(resolve => pending.push(resolve)),
+        });
+        const key = cacheKey(59.91, 10.75, 'celsius');
+        await settle();
+        pending.splice(0); // the initial directory listing may have queued reads
+        service._loading.clear();
+        service._load(key);
+        service._load(key); // the editor replaced the file while it was being read
+        assertEqual(pending.length, 1);
+        pending.shift()(JSON.stringify({temperature: 1, fetched_at: 100}));
+        await settle();
+        assertEqual(pending.length, 1, 'the changed file is read again');
+        pending.shift()(JSON.stringify({temperature: 2, fetched_at: 200}));
+        await settle();
+        assertEqual(service._data.get(key).temperature, 2);
+        service.destroy();
+    }
+}

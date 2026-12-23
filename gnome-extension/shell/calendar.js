@@ -8,7 +8,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {deleteAsync, ensurePrivateDir, writePrivateAsync} from '../lib/io.js';
+import {LatestWriter, deleteAsync, ensurePrivateDir} from '../lib/io.js';
 
 export class ShellCalendar {
     constructor(onChanged) {
@@ -19,6 +19,7 @@ export class ShellCalendar {
         this._cancellable = new Gio.Cancellable();
         this._directory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
         this._privateDirectory = null;
+        this._writer = new LatestWriter();
         // 0.3.x kept the copy in ~/.cache; event titles belong in the runtime
         // directory, which is private and cleared at logout.
         const cache = GLib.getenv('WIDGETRY_CACHE_DIR') ||
@@ -87,7 +88,7 @@ export class ShellCalendar {
         this._publishedText = text;
         this._privateDirectory ??= ensurePrivateDir(this._directory, this._cancellable);
         this._privateDirectory
-            .then(() => writePrivateAsync(GLib.build_filenamev([this._directory, 'calendar.json']), text,
+            .then(() => this._writer.write(GLib.build_filenamev([this._directory, 'calendar.json']), text,
                 this._cancellable))
             .catch(() => {
                 // The preview copy is optional; try again on the next change.
