@@ -126,6 +126,12 @@ async function waitForStartup() {
     log('overview hidden');
 }
 
+// Waits (up to 5 s) for cards still showing a loading state.
+function settled() {
+    return until(() => entries().every(entry =>
+        !/Checking|waiting|Reading/.test(`${entry.model?.value} ${entry.model?.primary}`)), 5000);
+}
+
 function checkEntries(stage) {
     const background = Main.layoutManager._backgroundGroup;
     for (const entry of entries()) {
@@ -156,8 +162,7 @@ async function run() {
     // Models for every widget; data-dependent ones (disk, weather) settle.
     check(await until(() => entries().length === enabled.length && entries().every(entry => entry.model), 10000),
         `expected ${enabled.length} widgets with models, have ${entries().length}`);
-    await until(() => entries().every(entry => !/Checking|waiting/.test(`${entry.model.value} ${entry.model.primary}`)),
-        5000);
+    await settled();
     checkEntries('initial');
     steps.push('models');
 
@@ -208,6 +213,7 @@ async function run() {
     Main.extensionManager.enableExtension(UUID);
     check(await until(() => entries().length === enabled.length + 1 && entries().every(entry => entry.model), 5000),
         `after re-enabling: ${entries().length} widgets`);
+    await settled();
     checkEntries('re-enabled');
     steps.push('re-enable');
 }
@@ -219,6 +225,7 @@ export default class Helper {
         if (started) // re-enabled by the Shell while it disables Widgetry
             return;
         started = true;
+        log('loaded'); // run.sh: the Shell can load extensions here
         run().catch(error => {
             failures.push(`helper crashed: ${error}\n${error.stack}`);
         }).finally(() => {

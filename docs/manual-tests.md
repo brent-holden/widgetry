@@ -11,7 +11,10 @@ session. Run these before calling a release fully verified.
 and takes about 20 seconds. It never touches your session: it uses a
 temporary HOME, a keyfile GSettings backend and private D-Bus buses, and it
 disables ping, package tools, UPower and weather lookups. Exit status 0 means
-pass, 1 failure, 77 skipped (GNOME Shell missing or not starting within 45 s).
+pass, 1 failure, 77 skipped. It skips only when `gnome-shell` is missing or
+exits before loading any extension; a Shell that runs but never lets the test
+helper start is a failure. `scripts/verify.sh` treats a skip as a failure
+unless `WIDGETRY_ALLOW_HARNESS_SKIP=1` is set.
 It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
 `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.

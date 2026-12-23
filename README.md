@@ -297,9 +297,12 @@ The extension has its own tests:
 - **Headless GNOME Shell** (`tests/shell/run.sh`): installs the extension zip
   into a temporary home, starts `gnome-shell --headless` on private D-Bus
   buses, and checks every widget type, moving a widget without rebuilding it,
-  `disable()` cleanup and re-enabling. It fails if any callback takes over
-  16 ms. CI runs it too, and reports a warning instead of a failure if the
-  container cannot start GNOME Shell.
+  `disable()` cleanup and re-enabling. It fails on any JavaScript error or
+  unhandled promise rejection in the Shell log, and if any callback takes
+  over 16 ms during a 10-second steady-state window (start-up, rebuilds and
+  re-enabling are reported but not held to that limit). CI runs it too, and
+  reports a warning instead of a failure only if GNOME Shell cannot start in
+  the container at all.
 
 The extension's sources are split into `gnome-extension/lib/` (shared code
 with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that

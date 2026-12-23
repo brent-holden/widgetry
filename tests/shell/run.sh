@@ -4,7 +4,8 @@
 # buses, and lets tests/shell/helper@widgetry.test check every widget,
 # reposition-without-rebuild, and disable/re-enable cleanup.
 #
-#   tests/shell/run.sh        exit 0 pass, 1 failure, 77 skipped
+#   tests/shell/run.sh        exit 0 pass, 1 failure, 77 skipped (GNOME Shell
+#                             exited before loading any extension)
 #
 # Nothing touches the real session: HOME and XDG directories are temporary,
 # GSettings uses a keyfile there, the session and system buses are private
@@ -19,7 +20,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 UUID="widgetry@brent-holden.github.io"
 HELPER="helper@widgetry.test"
 ARTEFACTS="${WIDGETRY_HARNESS_OUT:-$ROOT/dist/phase0a/harness}"
-STARTUP_SECONDS=45
+STARTUP_SECONDS="${WIDGETRY_HARNESS_STARTUP_SECONDS:-45}"
 CEILING_MS=16
 
 skip() {
@@ -116,6 +117,9 @@ LOG="$WORK/shell.log"
 "${command[@]}" >"$LOG" 2>&1 &
 SHELL_PID=$!
 
+# Exit 77 only when GNOME Shell itself cannot run here: it exits before the
+# helper extension is even loaded. A Shell that is alive, or a helper that
+# loaded but never saw startup complete, is a real failure.
 started=0
 for _ in $(seq 1 $((STARTUP_SECONDS * 10))); do
     if grep -q "HELPER startup-complete" "$LOG"; then
@@ -126,9 +130,16 @@ for _ in $(seq 1 $((STARTUP_SECONDS * 10))); do
     sleep 0.1
 done
 if [[ "$started" != 1 ]]; then
-    echo "GNOME Shell did not reach startup-complete within ${STARTUP_SECONDS}s. First 50 log lines:" >&2
+    alive=0
+    kill -0 "$SHELL_PID" 2>/dev/null && alive=1
+    echo "GNOME Shell did not reach startup-complete within ${STARTUP_SECONDS}s" \
+        "(running: $alive). First 50 log lines:" >&2
     head -n 50 "$LOG" >&2
-    skip "headless GNOME Shell did not start"
+    if [[ "$alive" == 0 ]] && ! grep -q "HELPER loaded" "$LOG"; then
+        skip "headless GNOME Shell could not start in this environment"
+    fi
+    echo "FAIL: the Shell ran, but the helper never reported startup" >&2
+    exit 1
 fi
 wait "$SHELL_PID"
 SHELL_PID=""
@@ -156,7 +167,8 @@ else:
     if not result["ok"]:
         problems.extend(f"helper: {failure}" for failure in result["failures"])
 
-for pattern in ("JS ERROR", "Widgetry: could not update", "Widgetry: could not draw"):
+for pattern in ("JS ERROR", "Unhandled promise rejection", "Widgetry: could not update",
+                "Widgetry: could not draw"):
     hits = [line for line in log if pattern in line]
     problems.extend(f"log: {line.strip()}" for line in hits[:10])
 

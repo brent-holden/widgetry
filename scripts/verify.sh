@@ -5,10 +5,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 "$ROOT/tests/headless.sh"
+# A skipped harness (exit 77) fails here unless WIDGETRY_ALLOW_HARNESS_SKIP=1:
+# locally the Shell should always start.
 "$ROOT/tests/shell/run.sh" || {
     status=$?
-    [[ "$status" == 77 ]] || exit "$status"
-    echo "headless GNOME Shell harness skipped" >&2
+    if [[ "$status" != 77 || "${WIDGETRY_ALLOW_HARNESS_SKIP:-}" != 1 ]]; then
+        exit "$status"
+    fi
+    echo "headless GNOME Shell harness skipped (WIDGETRY_ALLOW_HARNESS_SKIP=1)" >&2
 }
 for script in "$ROOT/install.sh" "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/tests/shell/*.sh; do
     bash -n "$script"   # bash -n checks only its first file argument
