@@ -177,3 +177,61 @@ def test_enable_auto_queues_once_for_next_login(tmp_path):
         check=True,
     ).stdout.splitlines()
     assert values.count("widgetry@brent-holden.github.io") == 1
+
+def _script_copy(tmp_path):
+    """A throwaway checkout: the script finds gnome-extension/ next to itself."""
+    import shutil
+
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT / "scripts" / "widgetry-extension.sh", repo / "scripts")
+    shutil.copytree(PROJECT / "gnome-extension", repo / "gnome-extension")
+    return repo
+
+
+def _run_install(repo, data):
+    env = {**os.environ, "HOME": str(data.parent / "home"), "XDG_DATA_HOME": str(data)}
+    return subprocess.run([str(repo / "scripts" / "widgetry-extension.sh"), "install"], env=env,
+                          capture_output=True, text=True, timeout=20, check=False)
+
+
+def test_install_through_a_symlink_to_the_checkout_keeps_the_source(tmp_path):
+    repo = _script_copy(tmp_path)
+    before = sorted(str(p.relative_to(repo)) for p in (repo / "gnome-extension").rglob("*"))
+    data = tmp_path / "data"
+    extensions = data / "gnome-shell" / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "widgetry@brent-holden.github.io").symlink_to(repo / "gnome-extension")
+    result = _run_install(repo, data)
+    assert result.returncode == 0, result.stderr
+    assert "already points at" in result.stdout
+    after = sorted(str(p.relative_to(repo)) for p in (repo / "gnome-extension").rglob("*"))
+    assert after == before and (repo / "gnome-extension" / "lib" / "stats.js").is_file()
+
+
+def test_install_refuses_a_symlink_elsewhere(tmp_path):
+    repo = _script_copy(tmp_path)
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "keep.js").write_text("// keep\n")
+    data = tmp_path / "data"
+    extensions = data / "gnome-shell" / "extensions"
+    extensions.mkdir(parents=True)
+    (extensions / "widgetry@brent-holden.github.io").symlink_to(other)
+    result = _run_install(repo, data)
+    assert result.returncode == 1 and "Refusing" in result.stderr
+    assert (other / "keep.js").read_text() == "// keep\n"
+
+
+def test_install_replaces_a_0_3_flat_install(tmp_path):
+    repo = _script_copy(tmp_path)
+    data = tmp_path / "data"
+    dest = data / "gnome-shell" / "extensions" / "widgetry@brent-holden.github.io"
+    dest.mkdir(parents=True)
+    for name in ("metadata.json", "extension.js", "stats.js", "render.js"):
+        (dest / name).write_text("old")
+    result = _run_install(repo, data)
+    assert result.returncode == 0, result.stderr
+    assert not (dest / "stats.js").exists() and (dest / "lib" / "stats.js").is_file()
+    assert (dest / "extension.js").read_text() == (repo / "gnome-extension" / "extension.js").read_text()
+    assert not [p for p in dest.parent.iterdir() if p.name.startswith(".")]

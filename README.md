@@ -303,7 +303,10 @@ The extension has its own tests:
 
 The extension's sources are split into `gnome-extension/lib/` (shared code
 with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that
-need GNOME Shell).
+need GNOME Shell). If your installed extension directory
+(`~/.local/share/gnome-shell/extensions/widgetry@brent-holden.github.io`) is a
+symbolic link to the checkout's `gnome-extension/`, `./install.sh` leaves it as
+it is.
 
 ## Limitations and safety
 
