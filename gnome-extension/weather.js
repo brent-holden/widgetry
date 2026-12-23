@@ -1,0 +1,248 @@
+// Weather from Open-Meteo for the Widgetry extension (mirrors widgetry/weather.py).
+//
+// Only the coordinates of the city the user picked are sent. Results are
+// cached in $XDG_CACHE_HOME/widgetry/weather, shared with the editor, so the
+// service is asked at most once per location every 15 minutes.
+
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Soup from 'gi://Soup?version=3.0';
+
+export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+export const FRESH_SECONDS = 15 * 60;
+export const RETRY_SECONDS = 5 * 60;
+const MAX_RESPONSE_BYTES = 512 * 1024;
+const FAHRENHEIT_REGIONS = ['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH'];
+const decoder = new TextDecoder();
+
+const CONDITIONS = {
+    0: ['Clear', 'clear'],
+    1: ['Mainly clear', 'partly'],
+    2: ['Partly cloudy', 'partly'],
+    3: ['Overcast', 'cloudy'],
+    45: ['Fog', 'fog'],
+    48: ['Freezing fog', 'fog'],
+    51: ['Light drizzle', 'drizzle'],
+    53: ['Drizzle', 'drizzle'],
+    55: ['Heavy drizzle', 'drizzle'],
+    56: ['Freezing drizzle', 'drizzle'],
+    57: ['Freezing drizzle', 'drizzle'],
+    61: ['Light rain', 'rain'],
+    63: ['Rain', 'rain'],
+    65: ['Heavy rain', 'rain'],
+    66: ['Freezing rain', 'rain'],
+    67: ['Freezing rain', 'rain'],
+    71: ['Light snow', 'snow'],
+    73: ['Snow', 'snow'],
+    75: ['Heavy snow', 'snow'],
+    77: ['Snow grains', 'snow'],
+    80: ['Rain showers', 'rain'],
+    81: ['Rain showers', 'rain'],
+    82: ['Violent showers', 'rain'],
+    85: ['Snow showers', 'snow'],
+    86: ['Snow showers', 'snow'],
+    95: ['Thunderstorm', 'thunder'],
+    96: ['Thunderstorm, hail', 'thunder'],
+    99: ['Thunderstorm, hail', 'thunder'],
+};
+
+export function condition(code) {
+    return CONDITIONS[Number.parseInt(code, 10)] || ['Unknown', 'cloudy'];
+}
+
+export function resolveUnits(units) {
+    if (units === 'celsius' || units === 'fahrenheit')
+        return units;
+    for (const variable of ['LC_ALL', 'LC_MEASUREMENT', 'LANG']) {
+        const value = GLib.getenv(variable);
+        if (value) {
+            const region = value.split('.')[0].split('@')[0];
+            const country = region.includes('_') ? region.split('_').pop().toUpperCase() : '';
+            return FAHRENHEIT_REGIONS.includes(country) ? 'fahrenheit' : 'celsius';
+        }
+    }
+    return 'celsius';
+}
+
+export function ageText(fetchedAt, now) {
+    const seconds = Math.max(0, Math.floor(now - fetchedAt));
+    if (seconds < 90)
+        return 'just now';
+    if (seconds < 3600)
+        return `${Math.floor(seconds / 60)} min ago`;
+    if (seconds < 86400)
+        return `${Math.floor(seconds / 3600)} h ago`;
+    return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+export function cacheKey(latitude, longitude, units) {
+    return `${latitude.toFixed(3)}_${longitude.toFixed(3)}_${units}`.replace(/-/g, 'm');
+}
+
+export function forecastUrl(latitude, longitude, units) {
+    const query = {
+        latitude: latitude.toFixed(4),
+        longitude: longitude.toFixed(4),
+        current: 'temperature_2m,apparent_temperature,relative_humidity_2m,' +
+            'weather_code,is_day,wind_speed_10m',
+        daily: 'weather_code,temperature_2m_max,temperature_2m_min',
+        timezone: 'auto',
+        forecast_days: '4',
+        temperature_unit: units,
+        wind_speed_unit: units === 'fahrenheit' ? 'mph' : 'kmh',
+    };
+    const encoded = Object.entries(query)
+        .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+        .join('&');
+    return `${FORECAST_URL}?${encoded}`;
+}
+
+function number(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+export function parseForecast(payload, units, fetchedAt) {
+    if (!payload || typeof payload !== 'object' || typeof payload.current !== 'object')
+        throw new Error('unexpected response from the weather service');
+    const current = payload.current;
+    const temperature = number(current.temperature_2m);
+    if (temperature === null)
+        throw new Error('the weather service returned no temperature');
+    const daily = payload.daily && typeof payload.daily === 'object' ? payload.daily : {};
+    const days = [];
+    const dates = Array.isArray(daily.time) ? daily.time : [];
+    for (let index = 0; index < Math.min(4, dates.length); index++) {
+        const code = daily.weather_code?.[index];
+        const high = number(daily.temperature_2m_max?.[index]);
+        const low = number(daily.temperature_2m_min?.[index]);
+        if (code === undefined || high === null || low === null)
+            break;
+        days.push({date: String(dates[index]), code: Number(code), max: high, min: low});
+    }
+    return {
+        temperature,
+        apparent: number(current.apparent_temperature),
+        humidity: number(current.relative_humidity_2m),
+        wind: number(current.wind_speed_10m),
+        code: Number(current.weather_code) || 0,
+        is_day: current.is_day !== 0,
+        units,
+        daily: days,
+        fetched_at: fetchedAt,
+    };
+}
+
+function cacheDirectory() {
+    const override = GLib.getenv('WIDGETRY_CACHE_DIR');
+    const base = override || GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry']);
+    return GLib.build_filenamev([base, 'weather']);
+}
+
+export class WeatherService {
+    constructor(onUpdate) {
+        this._onUpdate = onUpdate;
+        this._data = new Map();
+        this._inflight = new Set();
+        this._retryAt = new Map();
+        this._cancellable = new Gio.Cancellable();
+        this._session = null;
+        this._offline = Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE'));
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        if (this._session)
+            this._session.abort();
+        this._session = null;
+        this._onUpdate = null;
+        this._data.clear();
+    }
+
+    _now() {
+        return GLib.get_real_time() / 1e6;
+    }
+
+    _path(key) {
+        return GLib.build_filenamev([cacheDirectory(), `${key}.json`]);
+    }
+
+    _readCache(key) {
+        try {
+            const [ok, contents] = GLib.file_get_contents(this._path(key));
+            if (!ok || contents.length > MAX_RESPONSE_BYTES)
+                return null;
+            const data = JSON.parse(decoder.decode(contents));
+            return data && typeof data.temperature === 'number' ? data : null;
+        } catch (_error) {
+            return null;
+        }
+    }
+
+    _writeCache(key, data) {
+        try {
+            GLib.mkdir_with_parents(cacheDirectory(), 0o755);
+            GLib.file_set_contents(this._path(key), `${JSON.stringify(data)}\n`);
+        } catch (_error) {
+            // The cache is an optimisation only.
+        }
+    }
+
+    // Return the best data available now and refresh it in the background.
+    get(widget) {
+        const {latitude, longitude} = widget.options;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number')
+            return null;
+        const units = resolveUnits(widget.options.units);
+        const key = cacheKey(latitude, longitude, units);
+        let data = this._data.get(key);
+        // The editor may have fetched more recently; prefer the newer copy.
+        const cached = this._readCache(key);
+        if (cached && (!data || cached.fetched_at > data.fetched_at)) {
+            data = cached;
+            this._data.set(key, data);
+        }
+        const interval = Math.max(FRESH_SECONDS, widget.refresh);
+        const now = this._now();
+        if ((!data || now - data.fetched_at >= interval) &&
+                !this._inflight.has(key) && now >= (this._retryAt.get(key) || 0))
+            this._fetch(key, latitude, longitude, units);
+        return data || null;
+    }
+
+    _fetch(key, latitude, longitude, units) {
+        if (this._offline)
+            return;
+        if (!this._session) {
+            this._session = new Soup.Session({
+                user_agent: 'Widgetry/0.3.0 (GNOME Shell extension)',
+                timeout: 15,
+            });
+        }
+        this._inflight.add(key);
+        const message = Soup.Message.new('GET', forecastUrl(latitude, longitude, units));
+        this._session.send_and_read_async(
+            message, GLib.PRIORITY_LOW, this._cancellable, (session, result) => {
+                this._inflight.delete(key);
+                try {
+                    const bytes = session.send_and_read_finish(result);
+                    if (message.get_status() !== Soup.Status.OK)
+                        throw new Error(`HTTP ${message.get_status()}`);
+                    if (bytes.get_size() > MAX_RESPONSE_BYTES)
+                        throw new Error('response too large');
+                    const payload = JSON.parse(decoder.decode(bytes.get_data()));
+                    const data = parseForecast(payload, units, this._now());
+                    this._data.set(key, data);
+                    this._writeCache(key, data);
+                } catch (error) {
+                    if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        return;
+                    this._retryAt.set(key, this._now() + RETRY_SECONDS);
+                    const stale = this._data.get(key);
+                    if (stale)
+                        stale.stale = true;
+                    console.warn(`Widgetry: weather lookup failed: ${error.message}`);
+                }
+                this._onUpdate?.();
+            });
+    }
+}

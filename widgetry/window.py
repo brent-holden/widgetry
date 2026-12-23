@@ -1,0 +1,1301 @@
+"""Widgetry's visual editor.
+
+The editor writes the same JSON file the shell extension watches.  Changes
+appear on the desktop immediately; there is no separate daemon to manage.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+
+from gi.repository import Adw, Gio, GLib, Gtk, Pango
+
+from . import __version__
+from .model import (
+    ACCENTS,
+    ANCHORS,
+    APP_NAME,
+    EXTENSION_UUID,
+    THEMES,
+    WIDGET_TYPES,
+    ConfigError,
+    ConfigStore,
+    Widget,
+)
+from .canvas import DesktopCanvas
+
+ANCHOR_LABELS = {
+    "top-left": "Top left",
+    "top-right": "Top right",
+    "bottom-left": "Bottom left",
+    "bottom-right": "Bottom right",
+}
+
+PREVIEW_CSS = b"""
+.widgetry-row { padding: 6px 8px; }
+.widgetry-canvas-hint { font-size: 0.9em; }
+"""
+
+
+class WidgetryWindow(Adw.ApplicationWindow):
+    def __init__(self, *, application: Adw.Application, store: ConfigStore):
+        super().__init__(application=application)
+        self.store = store
+        self.config = store.config
+        self.selected_id: str | None = None
+        self._loading = False
+        self._banner_action = ""
+        self._preview_source = 0
+        self._drag_save_source = 0
+        self._config_monitor: Gio.FileMonitor | None = None
+        self._config_poll_source = 0
+        self._config_reload_source = 0
+        self._last_disk_signature = self._file_signature()
+
+        self.set_title(APP_NAME)
+        self.set_default_size(1120, 860)
+        self._install_css()
+        self._build_actions()
+        self._build_ui()
+        self._refresh_list()
+        self._update_extension_banner()
+        self._preview_source = GLib.timeout_add_seconds(1, self._refresh_preview)
+        self._start_config_watch()
+        self.connect("close-request", self._on_close_request)
+        if self.store.load_error is not None:
+            self.toast(str(self.store.load_error))
+
+    # -- UI construction -------------------------------------------------
+    def _install_css(self) -> None:
+        display = self.get_display()
+        if display is None:
+            return
+        provider = Gtk.CssProvider()
+        if hasattr(provider, "load_from_string"):
+            provider.load_from_string(PREVIEW_CSS.decode("utf-8"))
+        else:
+            provider.load_from_data(PREVIEW_CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+    def _build_actions(self) -> None:
+        def add(name: str, callback: Callable, parameter: str | None = None):
+            action = Gio.SimpleAction.new(
+                name, GLib.VariantType.new(parameter) if parameter else None
+            )
+            action.connect(
+                "activate",
+                lambda _action, value: callback(value.get_string() if value else None),
+            )
+            self.add_action(action)
+
+        add("add-widget", lambda _value: self.show_add_dialog())
+        add("remove-widget", lambda _value: self.remove_selected())
+        add("move-up", lambda _value: self.move_selected(-1))
+        add("move-down", lambda _value: self.move_selected(1))
+        add("appearance", lambda _value: self.show_appearance())
+        add("open-config", lambda _value: self.open_config_folder())
+        add("about", lambda _value: self.show_about())
+        add("preset", self.apply_preset, "s")
+
+    def _build_ui(self) -> None:
+        self.toast_overlay = Adw.ToastOverlay()
+        self.set_content(self.toast_overlay)
+        self.split = Adw.NavigationSplitView()
+        self.split.set_min_sidebar_width(230)
+        self.split.set_max_sidebar_width(330)
+        self.split.set_sidebar_width_fraction(0.30)
+        self.toast_overlay.set_child(self.split)
+
+        # Sidebar: the user's current layout.
+        sidebar_toolbar = Adw.ToolbarView()
+        sidebar_header = Adw.HeaderBar()
+        sidebar_header.set_title_widget(
+            Adw.WindowTitle(title=APP_NAME, subtitle="Desktop widgets")
+        )
+        add_button = Gtk.Button.new_from_icon_name("list-add-symbolic")
+        add_button.set_tooltip_text("Add Widget")
+        add_button.update_property([Gtk.AccessibleProperty.LABEL], ["Add widget"])
+        add_button.connect("clicked", lambda _button: self.show_add_dialog())
+        sidebar_header.pack_start(add_button)
+        sidebar_toolbar.add_top_bar(sidebar_header)
+
+        self.widget_list = Gtk.ListBox()
+        self.widget_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        self.widget_list.set_activate_on_single_click(True)
+        self.widget_list.add_css_class("navigation-sidebar")
+        self.widget_list.connect("row-selected", self._on_row_selected)
+        sidebar_scroll = Gtk.ScrolledWindow()
+        sidebar_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sidebar_scroll.set_child(self.widget_list)
+        sidebar_toolbar.set_content(sidebar_scroll)
+        self.split.set_sidebar(
+            Adw.NavigationPage(child=sidebar_toolbar, title="Widgets")
+        )
+
+        # Content: live preview and a form for the selected widget.
+        content_toolbar = Adw.ToolbarView()
+        self.content_header = Adw.HeaderBar()
+        self.window_title = Adw.WindowTitle(title="Your desktop", subtitle="")
+        self.content_header.set_title_widget(self.window_title)
+        self.menu_button = Gtk.MenuButton()
+        self.menu_button.set_icon_name("open-menu-symbolic")
+        self.menu_button.set_tooltip_text("Main Menu")
+        self.menu_button.update_property(
+            [Gtk.AccessibleProperty.LABEL], ["Main menu"]
+        )
+        self.content_header.pack_end(self.menu_button)
+        content_toolbar.add_top_bar(self.content_header)
+
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        content.set_margin_top(14)
+        content.set_margin_bottom(14)
+        content.set_margin_start(14)
+        content.set_margin_end(14)
+
+        self.banner = Adw.Banner()
+        self.banner.set_revealed(False)
+        self.banner.connect("button-clicked", self._on_banner_clicked)
+        content.append(self.banner)
+
+        self.canvas = DesktopCanvas(
+            lambda: self.config, self._on_canvas_select, self._on_canvas_moved
+        )
+        canvas_frame = Gtk.Frame()
+        canvas_frame.add_css_class("view")
+        canvas_frame.set_child(self.canvas)
+        content.append(canvas_frame)
+        hint = Gtk.Label(
+            label="Drag widgets to place them. Your desktop updates as you move them.",
+            xalign=0.5,
+        )
+        hint.add_css_class("dim-label")
+        hint.add_css_class("widgetry-canvas-hint")
+        content.append(hint)
+
+        self.editor_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        self.editor_box.set_margin_top(4)
+        self.editor_box.set_margin_bottom(20)
+        self.editor_scroll = Gtk.ScrolledWindow()
+        self.editor_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.editor_scroll.set_vexpand(True)
+        self.editor_scroll.set_child(self.editor_box)
+        content.append(self.editor_scroll)
+
+        content_toolbar.set_content(content)
+        self.split.set_content(
+            Adw.NavigationPage(child=content_toolbar, title="Widget")
+        )
+        self._build_menu()
+
+    def _build_menu(self) -> None:
+        menu = Gio.Menu()
+        section = Gio.Menu()
+        section.append("Add Widget…", "win.add-widget")
+        section.append("Appearance…", "win.appearance")
+        menu.append_section(None, section)
+
+        presets = Gio.Menu()
+        for preset in ("starter", "minimal", "system"):
+            presets.append(preset.title(), f"win.preset::{preset}")
+        menu.append_section("Layout Presets", presets)
+
+        section = Gio.Menu()
+        section.append("Open Config Folder", "win.open-config")
+        section.append("About Widgetry", "win.about")
+        menu.append_section(None, section)
+        self.menu_button.set_menu_model(menu)
+
+    # -- Sidebar ---------------------------------------------------------
+    def _make_row(self, widget: Widget) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        row.widget_id = widget.id
+        row.add_css_class("widgetry-row")
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        icon = Gtk.Image.new_from_icon_name(
+            WIDGET_TYPES[widget.type]["icon"]
+        )
+        box.append(icon)
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        labels.set_hexpand(True)
+        title = Gtk.Label(label=widget.title, xalign=0)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        labels.append(title)
+        subtitle = Gtk.Label(label=self._row_subtitle(widget), xalign=0)
+        subtitle.add_css_class("dim-label")
+        subtitle.add_css_class("caption")
+        labels.append(subtitle)
+        box.append(labels)
+        toggle = Gtk.Switch()
+        toggle.set_valign(Gtk.Align.CENTER)
+        toggle.set_active(widget.enabled)
+        toggle.update_property(
+            [Gtk.AccessibleProperty.LABEL], [f"Enable {widget.title}"]
+        )
+        toggle.connect("state-set", self._on_row_toggle, widget.id)
+        box.append(toggle)
+        row.set_child(box)
+        row._widget_title = title
+        row._widget_subtitle = subtitle
+        return row
+
+    @staticmethod
+    def _row_subtitle(widget: Widget) -> str:
+        corner = ANCHOR_LABELS[widget.anchor]
+        kind = WIDGET_TYPES[widget.type]["name"]
+        if widget.title != kind:
+            return f"{kind} · {corner}"
+        return corner
+
+    def _refresh_list(self, select_id: str | None = None) -> None:
+        wanted = select_id or self.selected_id
+        self._loading = True
+        self.widget_list.remove_all()
+        selected_row = None
+        for widget in self.config.widgets:
+            row = self._make_row(widget)
+            self.widget_list.append(row)
+            if widget.id == wanted:
+                selected_row = row
+        if selected_row is None:
+            selected_row = self.widget_list.get_row_at_index(0)
+        if selected_row is not None:
+            self.widget_list.select_row(selected_row)
+            self.selected_id = selected_row.widget_id
+        else:
+            self.selected_id = None
+        self._loading = False
+        self._show_selected_widget()
+        self._update_window_title()
+
+    def _on_row_selected(
+        self, _listbox: Gtk.ListBox, row: Gtk.ListBoxRow | None
+    ) -> None:
+        if self._loading or row is None:
+            return
+        self.selected_id = row.widget_id
+        self._show_selected_widget()
+        self._update_window_title()
+
+    def _on_row_toggle(
+        self, _switch: Gtk.Switch, state: bool, widget_id: str
+    ) -> bool:
+        try:
+            widget = self.config.get(widget_id)
+        except Exception:
+            return False
+        widget.enabled = bool(state)
+        self._commit()
+        return False
+
+    def _update_window_title(self) -> None:
+        count = len(self.config.widgets)
+        self.window_title.set_title(APP_NAME)
+        self.window_title.set_subtitle(
+            f"{count} widget{'s' if count != 1 else ''} · changes apply live"
+        )
+
+    # -- Editor ----------------------------------------------------------
+    def _clear_editor(self) -> None:
+        child = self.editor_box.get_first_child()
+        while child is not None:
+            following = child.get_next_sibling()
+            self.editor_box.remove(child)
+            child = following
+
+    def selected_widget(self) -> Widget | None:
+        if self.selected_id is None:
+            return None
+        try:
+            return self.config.get(self.selected_id)
+        except Exception:
+            return None
+
+    def _show_selected_widget(self) -> None:
+        self._clear_editor()
+        widget = self.selected_widget()
+        self.canvas.set_selected(self.selected_id)
+        if widget is None:
+            status = Adw.StatusPage(
+                title="No widgets yet",
+                description="Add a widget or choose a layout preset from the menu.",
+                icon_name="view-grid-symbolic",
+            )
+            button = Gtk.Button(label="Add Widget")
+            button.add_css_class("pill")
+            button.add_css_class("suggested-action")
+            button.set_halign(Gtk.Align.CENTER)
+            button.connect("clicked", lambda _button: self.show_add_dialog())
+            status.set_child(button)
+            self.editor_box.append(status)
+            return
+        self._build_editor(widget)
+        self._refresh_preview()
+
+    def _group(self, title: str, description: str = "") -> Adw.PreferencesGroup:
+        return Adw.PreferencesGroup(title=title, description=description)
+
+    def _combo_row(
+        self,
+        title: str,
+        labels: list[str],
+        selected: int,
+        callback: Callable[[int], None],
+    ) -> Adw.ComboRow:
+        row = Adw.ComboRow(title=title)
+        row.set_model(Gtk.StringList.new(labels))
+        row.set_selected(max(0, selected))
+        row.connect("notify::selected", lambda obj, _pspec: callback(obj.get_selected()))
+        return row
+
+    def _spin_row(
+        self,
+        title: str,
+        low: float,
+        high: float,
+        step: float,
+        value: float,
+        callback: Callable[[float], None],
+        *,
+        digits: int = 0,
+    ) -> Adw.SpinRow:
+        row = Adw.SpinRow.new_with_range(low, high, step)
+        row.set_title(title)
+        row.set_digits(digits)
+        row.set_value(value)
+        row.connect("notify::value", lambda obj, _pspec: callback(obj.get_value()))
+        return row
+
+    def _switch_row(
+        self, title: str, active: bool, callback: Callable[[bool], None]
+    ) -> Adw.SwitchRow:
+        row = Adw.SwitchRow(title=title)
+        row.set_active(active)
+        row.connect("notify::active", lambda obj, _pspec: callback(obj.get_active()))
+        return row
+
+    def _build_editor(self, widget: Widget) -> None:
+        identity = self._group("Widget")
+        title_row = Adw.EntryRow(title="Title")
+        title_row.set_text(widget.title)
+        title_row.connect("changed", self._on_title_changed)
+        identity.add(title_row)
+        identity.add(
+            self._switch_row("Show on desktop", widget.enabled, self._set_enabled)
+        )
+        self.editor_box.append(identity)
+
+        placement = self._group(
+            "Placement",
+            "Margins are measured from the selected corner of the display.",
+        )
+        monitor_labels = [f"Display {index + 1}" for index in range(8)]
+        if widget.monitor >= len(monitor_labels):
+            monitor_labels.extend(
+                f"Display {index + 1}"
+                for index in range(len(monitor_labels), widget.monitor + 1)
+            )
+        placement.add(
+            self._combo_row(
+                "Display",
+                monitor_labels,
+                widget.monitor,
+                lambda index: self._set_field("monitor", index),
+            )
+        )
+        placement.add(
+            self._combo_row(
+                "Corner",
+                [ANCHOR_LABELS[anchor] for anchor in ANCHORS],
+                ANCHORS.index(widget.anchor),
+                lambda index: self._set_field("anchor", ANCHORS[index]),
+            )
+        )
+        placement.add(
+            self._spin_row(
+                "Horizontal margin", 0, 4096, 4, widget.x,
+                lambda value: self._set_field("x", int(value)),
+            )
+        )
+        placement.add(
+            self._spin_row(
+                "Vertical margin", 0, 4096, 4, widget.y,
+                lambda value: self._set_field("y", int(value)),
+            )
+        )
+        placement.add(
+            self._spin_row(
+                "Width", 140, 640, 10, widget.width,
+                lambda value: self._set_field("width", int(value)),
+            )
+        )
+        placement.add(
+            self._spin_row(
+                "Refresh interval (seconds)", 0.25, 3600, 0.25, widget.refresh,
+                lambda value: self._set_field("refresh", float(value)),
+                digits=2,
+            )
+        )
+        self.editor_box.append(placement)
+
+        options = self._option_group(widget)
+        if options is not None:
+            self.editor_box.append(options)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        up_button = Gtk.Button(label="Move Up")
+        up_button.connect("clicked", lambda _button: self.move_selected(-1))
+        down_button = Gtk.Button(label="Move Down")
+        down_button.connect("clicked", lambda _button: self.move_selected(1))
+        remove_button = Gtk.Button(label="Remove Widget")
+        remove_button.add_css_class("destructive-action")
+        remove_button.connect("clicked", lambda _button: self.remove_selected())
+        actions.append(up_button)
+        actions.append(down_button)
+        spacer = Gtk.Box()
+        spacer.set_hexpand(True)
+        actions.append(spacer)
+        actions.append(remove_button)
+        self.editor_box.append(actions)
+
+    def _option_group(self, widget: Widget) -> Adw.PreferencesGroup | None:
+        kind = widget.type
+        options = widget.options
+        group = self._group("Options")
+        if kind == "clock":
+            group.add(
+                self._switch_row(
+                    "Show date", options["show_date"],
+                    lambda value: self._set_option("show_date", value),
+                )
+            )
+            group.add(
+                self._switch_row(
+                    "Show seconds", options["show_seconds"],
+                    lambda value: self._set_option("show_seconds", value),
+                )
+            )
+            formats = ["auto", "12-hour", "24-hour"]
+            group.add(
+                self._combo_row(
+                    "Time format",
+                    ["Automatic", "12-hour", "24-hour"],
+                    formats.index(options["time_format"]),
+                    lambda index: self._set_option("time_format", formats[index]),
+                )
+            )
+        elif kind in ("cpu", "memory", "disk", "battery", "temperature"):
+            if kind == "disk":
+                path_row = Adw.EntryRow(title="Folder or mount point")
+                path_row.set_text(options["path"])
+                path_row.connect("changed", self._on_disk_path_changed)
+                group.add(path_row)
+            group.add(
+                self._switch_row(
+                    "Show usage bar", options["show_bar"],
+                    lambda value: self._set_option("show_bar", value),
+                )
+            )
+        elif kind == "system":
+            group.add(
+                self._switch_row(
+                    "Show Fedora release", options["show_os"],
+                    lambda value: self._set_option("show_os", value),
+                )
+            )
+            group.add(
+                self._switch_row(
+                    "Show host name", options["show_host"],
+                    lambda value: self._set_option("show_host", value),
+                )
+            )
+        elif kind == "note":
+            text_row = Adw.EntryRow(title="Note text")
+            text_row.set_text(options["text"])
+            text_row.connect(
+                "changed", lambda row: self._set_option("text", row.get_text())
+            )
+            group.add(text_row)
+            alignments = ["left", "center", "right"]
+            group.add(
+                self._combo_row(
+                    "Alignment",
+                    ["Left", "Center", "Right"],
+                    alignments.index(options["align"]),
+                    lambda index: self._set_option("align", alignments[index]),
+                )
+            )
+        elif kind == "fact":
+            categories = ["mixed", "fedora", "linux"]
+            group.add(
+                self._combo_row(
+                    "Topics",
+                    ["Fedora and Linux", "Fedora", "Linux"],
+                    categories.index(options["category"]),
+                    lambda index: self._set_option("category", categories[index]),
+                )
+            )
+        elif kind == "weather":
+            group.set_description(
+                "Weather comes from Open-Meteo. Only the coordinates of the city "
+                "you choose are sent; no account or key is needed."
+            )
+            group.add(self._city_row_for(options))
+            units = ["auto", "celsius", "fahrenheit"]
+            group.add(
+                self._combo_row(
+                    "Units",
+                    ["Automatic", "Celsius", "Fahrenheit"],
+                    units.index(options["units"]),
+                    lambda index: self._set_option("units", units[index]),
+                )
+            )
+            group.add(
+                self._switch_row(
+                    "Three-day forecast", options["show_forecast"],
+                    lambda value: self._set_option("show_forecast", value),
+                )
+            )
+        elif kind == "sky":
+            group.set_description(
+                "Sunrise, sunset, and the moon are calculated on this computer. "
+                "Only the city search contacts Open-Meteo."
+            )
+            group.add(self._city_row_for(options))
+            group.add(self._switch_row(
+                "Moon phase", options["show_moon"],
+                lambda value: self._set_option("show_moon", value)))
+        elif kind == "netperf":
+            group.set_description(
+                "Pings once per refresh. The router stays on your network; "
+                "Internet pings Cloudflare's 1.1.1.1."
+            )
+            targets = ["gateway", "internet", "custom"]
+            group.add(self._combo_row(
+                "Measure to", ["Your router", "Internet (1.1.1.1)", "A host you choose"],
+                targets.index(options["target"]), self._on_netperf_target))
+            host = Adw.EntryRow(title="Host name or IP address")
+            host.set_text(options["host"])
+            host.set_show_apply_button(True)
+            host.set_sensitive(options["target"] == "custom")
+            host.connect("apply", self._on_netperf_host)
+            self._netperf_host_row = host
+            group.add(host)
+            group.add(self._switch_row(
+                "Latency graph", options["show_graph"],
+                lambda value: self._set_option("show_graph", value)))
+        elif kind == "now_playing":
+            group.set_description("Works with any app that supports MPRIS media controls.")
+            group.add(self._switch_row(
+                "Album art", options["show_art"],
+                lambda value: self._set_option("show_art", value)))
+        elif kind == "calendar":
+            group.set_description(
+                "Shows the calendars you added in Settings → Online Accounts, "
+                "as listed in GNOME's own calendar menu."
+            )
+            group.add(self._switch_row(
+                "Month view", options["show_month"],
+                lambda value: self._set_option("show_month", value)))
+            group.add(self._spin_row(
+                "Days ahead", 1, 31, 1, options["days"],
+                lambda value: self._set_option("days", int(value))))
+            group.add(self._spin_row(
+                "Events to show", 1, 8, 1, options["max_events"],
+                lambda value: self._set_option("max_events", int(value))))
+        elif kind == "processes":
+            sorts = ["cpu", "memory"]
+            group.add(self._combo_row(
+                "Sort by", ["CPU", "Memory"], sorts.index(options["sort"]),
+                lambda index: self._set_option("sort", sorts[index])))
+            group.add(self._spin_row(
+                "Processes to show", 1, 10, 1, options["count"],
+                lambda value: self._set_option("count", int(value))))
+            group.add(self._switch_row(
+                "Group by app", options["group"],
+                lambda value: self._set_option("group", value)))
+        elif kind == "world_clock":
+            zones = Adw.EntryRow(title="Cities or time zones, separated by commas")
+            zones.set_text(", ".join(zone.rsplit("/", 1)[-1].replace("_", " ")
+                                     for zone in options["zones"]))
+            zones.set_show_apply_button(True)
+            zones.connect("apply", self._on_zones_apply)
+            group.add(zones)
+            formats = ["auto", "12-hour", "24-hour"]
+            group.add(self._combo_row(
+                "Time format", ["Automatic", "12-hour", "24-hour"],
+                formats.index(options["time_format"]),
+                lambda index: self._set_option("time_format", formats[index])))
+        elif kind == "disk_io":
+            group.add(self._switch_row(
+                "Activity graph", options["show_graph"],
+                lambda value: self._set_option("show_graph", value)))
+        elif kind == "devices":
+            group.set_description("Wireless mice, keyboards, headphones, and controllers.")
+            group.add(self._switch_row(
+                "Include this computer's battery", options["include_system"],
+                lambda value: self._set_option("include_system", value)))
+        elif kind == "updates":
+            group.set_description(
+                "Reads the package caches GNOME Software and dnf already keep. "
+                "It never downloads anything or installs updates."
+            )
+            group.add(self._switch_row(
+                "System packages (dnf)", options["system"],
+                lambda value: self._set_option("system", value)))
+            group.add(self._switch_row(
+                "Flatpak apps", options["flatpak"],
+                lambda value: self._set_option("flatpak", value)))
+        else:
+            return None
+        return group
+
+    # -- Extended widget settings ----------------------------------------
+    def _on_netperf_target(self, index: int) -> None:
+        target = ("gateway", "internet", "custom")[index]
+        widget = self.selected_widget()
+        row = getattr(self, "_netperf_host_row", None)
+        if row is not None:
+            row.set_sensitive(target == "custom")
+        if widget is None:
+            return
+        if target == "custom" and not widget.options["host"]:
+            self.toast("Enter a host name, then press Enter")
+            return  # wait until a host is entered
+        self._set_option("target", target)
+
+    def _on_netperf_host(self, row: Adw.EntryRow) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        host = row.get_text().strip()
+        previous = dict(widget.options)
+        widget.options.update(host=host, target="custom")
+        try:
+            widget.validate()
+        except ConfigError as exc:
+            widget.options = previous
+            self.toast(str(exc))
+            return
+        self._commit()
+
+    def _on_zones_apply(self, row: Adw.EntryRow) -> None:
+        from .model import MAX_ZONES, resolve_zone
+
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        zones, unknown = [], []
+        for part in row.get_text().split(","):
+            if not part.strip():
+                continue
+            zone = resolve_zone(part)
+            (zones if zone else unknown).append(zone or part.strip())
+        if unknown:
+            self.toast(f"Unknown city or time zone: {', '.join(unknown)}")
+            return
+        if not zones:
+            self.toast("Add at least one city")
+            return
+        if len(zones) > MAX_ZONES:
+            self.toast(f"Up to {MAX_ZONES} cities fit on one card")
+            return
+        self._set_option("zones", zones)
+
+    def _city_row_for(self, options: dict) -> Adw.EntryRow:
+        city = Adw.EntryRow(title="City")
+        city.set_text(options["location"])
+        city.set_show_apply_button(True)
+        city.connect("apply", self._on_city_apply)
+        self._city_row = city
+        return city
+
+    # -- Weather location ------------------------------------------------
+    def _on_city_apply(self, row: Adw.EntryRow) -> None:
+        import threading
+
+        from .weather import WeatherError, search
+
+        query = row.get_text().strip()
+        widget_id = self.selected_id
+        if not query or widget_id is None:
+            return
+        row.set_sensitive(False)
+
+        def worker() -> None:
+            try:
+                result: list | str = search(query)
+            except WeatherError as exc:
+                result = str(exc)
+            GLib.idle_add(self._on_city_results, widget_id, query, result)
+
+        threading.Thread(target=worker, name="widgetry-geocode", daemon=True).start()
+
+    def _on_city_results(self, widget_id: str, query: str, result) -> bool:
+        row = getattr(self, "_city_row", None)
+        if row is not None:
+            row.set_sensitive(True)
+        if isinstance(result, str):
+            self.toast(f"Could not look up “{query}”: {result}")
+        elif not result:
+            self.toast(f"No place called “{query}” was found")
+        elif len(result) == 1:
+            self.set_weather_place(widget_id, result[0])
+        else:
+            self._choose_place(widget_id, result)
+        return GLib.SOURCE_REMOVE
+
+    def _choose_place(self, widget_id: str, places: list[dict]) -> None:
+        dialog = Adw.MessageDialog(
+            transient_for=self, heading="Which one?",
+            body="Several places match. Pick the one you mean.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("use", "Use Place")
+        dialog.set_response_appearance("use", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("use")
+        dialog.set_close_response("cancel")
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("boxed-list")
+        for place in places:
+            row = Adw.ActionRow(title=place["name"], subtitle=place["region"])
+            row.set_activatable(True)
+            row.place = place
+            listbox.append(row)
+        listbox.select_row(listbox.get_row_at_index(0))
+        dialog.set_extra_child(listbox)
+
+        def on_response(_dialog, response: str) -> None:
+            selected = listbox.get_selected_row()
+            if response == "use" and selected is not None:
+                self.set_weather_place(widget_id, selected.place)
+            dialog.destroy()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def set_weather_place(self, widget_id: str, place: dict) -> None:
+        try:
+            widget = self.config.get(widget_id)
+        except ConfigError:
+            return
+        widget.options.update(
+            location=place["name"][:120],
+            latitude=round(float(place["latitude"]), 4),
+            longitude=round(float(place["longitude"]), 4),
+        )
+        self._commit()
+        if widget_id == self.selected_id:
+            self._show_selected_widget()
+        self.toast(f"Location set to {place.get('label', place['name'])}")
+
+    def _on_title_changed(self, row: Adw.EntryRow) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        title = row.get_text().strip()
+        if not title:
+            return
+        widget.title = title[:80]
+        self.window_title.set_title(widget.title)
+        for index in range(len(self.config.widgets)):
+            list_row = self.widget_list.get_row_at_index(index)
+            if list_row is not None and list_row.widget_id == widget.id:
+                list_row._widget_title.set_text(widget.title)
+                break
+        self._commit(refresh_preview=False)
+
+    def _on_disk_path_changed(self, row: Adw.EntryRow) -> None:
+        path = row.get_text().strip()
+        if path.startswith("/"):
+            self._set_option("path", path)
+
+    def _set_enabled(self, enabled: bool) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        widget.enabled = enabled
+        for index in range(len(self.config.widgets)):
+            row = self.widget_list.get_row_at_index(index)
+            if row is not None and row.widget_id == widget.id:
+                switch = row.get_child().get_last_child()
+                if isinstance(switch, Gtk.Switch) and switch.get_active() != enabled:
+                    switch.set_active(enabled)
+                break
+        self._commit()
+
+    def _set_field(self, field: str, value: Any) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        setattr(widget, field, value)
+        self._commit()
+
+    def _set_option(self, key: str, value: Any) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        widget.options[key] = value
+        self._commit()
+
+    def _save_store(self) -> None:
+        self.store.save()
+        self._last_disk_signature = self._file_signature()
+
+    def _commit(self, *, refresh_preview: bool = True) -> None:
+        try:
+            self._save_store()
+        except ConfigError as exc:
+            self.toast(str(exc))
+            return
+        if refresh_preview:
+            self.canvas.queue_draw()
+
+    # -- External configuration changes ---------------------------------
+    def _file_signature(self) -> tuple[int, int, int, int] | None:
+        try:
+            info = self.store.path.stat()
+        except OSError:
+            return None
+        return (
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+        )
+
+    def _start_config_watch(self) -> None:
+        try:
+            self.store.path.parent.mkdir(parents=True, exist_ok=True)
+            self._config_monitor = Gio.File.new_for_path(
+                str(self.store.path)
+            ).monitor_file(Gio.FileMonitorFlags.NONE, None)
+            self._config_monitor.connect(
+                "changed", lambda *_args: self._schedule_config_reload()
+            )
+        except (OSError, GLib.Error):
+            self._config_monitor = None
+        self._config_poll_source = GLib.timeout_add_seconds(
+            2, self._poll_config_file
+        )
+
+    def _schedule_config_reload(self) -> None:
+        if self._config_reload_source:
+            GLib.source_remove(self._config_reload_source)
+        self._config_reload_source = GLib.timeout_add(
+            180, self._run_scheduled_config_reload
+        )
+
+    def _run_scheduled_config_reload(self) -> bool:
+        self._config_reload_source = 0
+        self._reload_external_config()
+        return GLib.SOURCE_REMOVE
+
+    def _poll_config_file(self) -> bool:
+        signature = self._file_signature()
+        if signature != self._last_disk_signature:
+            self._reload_external_config()
+        return GLib.SOURCE_CONTINUE
+
+    def _reload_external_config(self) -> None:
+        signature = self._file_signature()
+        if signature == self._last_disk_signature:
+            return
+        self._last_disk_signature = signature
+        loaded = ConfigStore(self.store.path, use_starter=False).load()
+        if loaded.load_error is not None:
+            self.store.read_only = True
+            self.store.load_error = loaded.load_error
+            self.toast(
+                "The configuration changed on disk but is invalid; "
+                "saving is disabled to protect it"
+            )
+            return
+        current = json.dumps(self.config.to_dict(), sort_keys=True)
+        incoming = json.dumps(loaded.config.to_dict(), sort_keys=True)
+        self.store.read_only = False
+        self.store.load_error = None
+        self.store.loaded_from_disk = loaded.loaded_from_disk
+        if current == incoming:
+            return
+        self.store.config = loaded.config
+        self.config = self.store.config
+        self.selected_id = None
+        self._refresh_list()
+        self.toast("Configuration reloaded after an external change")
+
+    # -- Live desktop canvas ---------------------------------------------
+    def _refresh_preview(self) -> bool:
+        self.canvas.tick()
+        return GLib.SOURCE_CONTINUE
+
+    def _select_row_for(self, widget_id: str) -> None:
+        self._loading = True
+        index = 0
+        while (row := self.widget_list.get_row_at_index(index)) is not None:
+            if row.widget_id == widget_id:
+                self.widget_list.select_row(row)
+                break
+            index += 1
+        self._loading = False
+
+    def _on_canvas_select(self, widget_id: str) -> None:
+        if widget_id == self.selected_id:
+            return
+        self.selected_id = widget_id
+        self._select_row_for(widget_id)
+        self._show_selected_widget()
+
+    def _on_canvas_moved(self, widget_id: str, final: bool) -> None:
+        if final:
+            if self._drag_save_source:
+                GLib.source_remove(self._drag_save_source)
+                self._drag_save_source = 0
+            self._commit()
+            # Refresh the placement controls and sidebar with the new corner.
+            self._refresh_list(widget_id)
+            return
+        if not self._drag_save_source:
+            # Throttle saves while dragging so the desktop follows smoothly.
+            self._drag_save_source = GLib.timeout_add(120, self._flush_drag_save)
+
+    def _flush_drag_save(self) -> bool:
+        self._drag_save_source = 0
+        self._commit(refresh_preview=False)
+        return GLib.SOURCE_REMOVE
+
+    # -- Widget operations ----------------------------------------------
+    def show_add_dialog(self) -> None:
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Add a Widget",
+            body="Pick something useful, interesting, or both.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("add", "Add Widget")
+        dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("add")
+        dialog.set_close_response("cancel")
+
+        listbox = Gtk.ListBox()
+        listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        listbox.add_css_class("boxed-list")
+        for kind, info in WIDGET_TYPES.items():
+            row = Adw.ActionRow(title=info["name"], subtitle=info["description"])
+            row.set_activatable(True)
+            row.add_prefix(Gtk.Image.new_from_icon_name(info["icon"]))
+            row.widget_type = kind
+            listbox.append(row)
+        listbox.select_row(listbox.get_row_at_index(0))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(330)
+        scroll.set_child(listbox)
+        dialog.set_extra_child(scroll)
+
+        def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
+            if response == "add":
+                row = listbox.get_selected_row()
+                if row is not None:
+                    self.add_widget(row.widget_type)
+            dialog.destroy()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def add_widget(self, kind: str) -> None:
+        if self.store.read_only:
+            self.toast("The configuration is read-only; fix it before adding widgets")
+            return
+        try:
+            offset = (len(self.config.widgets) % 6) * 24
+            widget = Widget.create(kind, x=32 + offset, y=32 + offset)
+            self.config.add(widget)
+            self._save_store()
+        except ConfigError as exc:
+            self.toast(str(exc))
+            return
+        self.selected_id = widget.id
+        self._refresh_list(widget.id)
+        self.toast(f"Added {widget.title}")
+
+    def remove_selected(self) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Remove Widget?",
+            body=f"“{widget.title}” will be removed from your desktop.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("remove", "Remove")
+        dialog.set_response_appearance(
+            "remove", Adw.ResponseAppearance.DESTRUCTIVE
+        )
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
+            if response == "remove":
+                self.config.remove(widget.id)
+                self.selected_id = None
+                try:
+                    self._save_store()
+                except ConfigError as exc:
+                    self.toast(str(exc))
+                self._refresh_list()
+            dialog.destroy()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    def move_selected(self, offset: int) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        self.config.move(widget.id, offset)
+        try:
+            self._save_store()
+        except ConfigError as exc:
+            self.toast(str(exc))
+            return
+        self._refresh_list(widget.id)
+
+    def apply_preset(self, name: str) -> None:
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading=f"Apply the {name.title()} preset?",
+            body="This replaces the current widget layout. Your appearance settings stay the same.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("apply", "Apply Preset")
+        dialog.set_response_appearance("apply", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+
+        def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
+            if response == "apply":
+                try:
+                    self.store.replace_with_preset(name)
+                    self._last_disk_signature = self._file_signature()
+                except ConfigError as exc:
+                    self.toast(str(exc))
+                else:
+                    self.config = self.store.config
+                    self.selected_id = None
+                    self._refresh_list()
+                    self.toast(f"Applied the {name} preset")
+            dialog.destroy()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
+    # -- Appearance ------------------------------------------------------
+    def show_appearance(self) -> None:
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Appearance",
+            body="These settings apply to every widget on the desktop.",
+        )
+        dialog.add_response("close", "Done")
+        dialog.set_default_response("close")
+        dialog.set_close_response("close")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        group = Adw.PreferencesGroup()
+        appearance = self.config.appearance
+        group.add(
+            self._combo_row(
+                "Theme",
+                ["Follow system", "Light", "Dark", "Transparent"],
+                THEMES.index(appearance.theme),
+                lambda index: self._set_appearance("theme", THEMES[index]),
+            )
+        )
+        group.add(
+            self._combo_row(
+                "Accent",
+                [accent.title() for accent in ACCENTS],
+                ACCENTS.index(appearance.accent),
+                lambda index: self._set_appearance("accent", ACCENTS[index]),
+            )
+        )
+        group.add(
+            self._spin_row(
+                "Scale", 0.75, 2.0, 0.05, appearance.scale,
+                lambda value: self._set_appearance("scale", round(value, 2)),
+                digits=2,
+            )
+        )
+        group.add(
+            self._spin_row(
+                "Opacity", 0.25, 1.0, 0.05, appearance.opacity,
+                lambda value: self._set_appearance("opacity", round(value, 2)),
+                digits=2,
+            )
+        )
+        group.add(
+            self._switch_row(
+                "Frosted glass", appearance.blur,
+                lambda value: self._set_appearance("blur", value),
+            )
+        )
+        box.append(group)
+        dialog.set_extra_child(box)
+        dialog.connect("response", lambda d, _r: d.destroy())
+        dialog.present()
+
+    def _set_appearance(self, key: str, value: Any) -> None:
+        setattr(self.config.appearance, key, value)
+        self._commit()
+
+    # -- Extension integration ------------------------------------------
+    def _extension_state(self) -> str:
+        executable = shutil.which("gnome-extensions")
+        if executable is None:
+            return "missing-tool"
+        try:
+            result = subprocess.run(
+                [executable, "info", EXTENSION_UUID],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return "unknown"
+        if result.returncode != 0:
+            return "not-installed"
+        output = result.stdout.upper()
+        if "STATE: ACTIVE" in output or "STATE:ACTIVE" in output:
+            return "active"
+        if (
+            "STATE: ENABLED" in output
+            or "STATE:ENABLED" in output
+            or "ENABLED: YES" in output
+        ):
+            return "enabled"
+        return "disabled"
+
+    def _update_extension_banner(self) -> None:
+        state = self._extension_state()
+        self.banner.set_revealed(state != "active")
+        self.banner.set_button_label("")
+        self._banner_action = ""
+        if state == "active":
+            return
+        if state == "disabled":
+            self.banner.set_title(
+                "Desktop integration is installed but not enabled."
+            )
+            self.banner.set_button_label("Enable")
+            self._banner_action = "enable"
+        elif state == "enabled":
+            self.banner.set_title(
+                "Desktop integration is enabled. Log out and back in to start it."
+            )
+        elif state == "not-installed":
+            self.banner.set_title(
+                "Desktop integration is not installed. Run install.sh, then log out and back in."
+            )
+            self.banner.set_button_label("Setup Help")
+            self._banner_action = "help"
+        elif state == "missing-tool":
+            self.banner.set_title(
+                "GNOME extension tools are unavailable; desktop widgets cannot run yet."
+            )
+        else:
+            self.banner.set_title(
+                "Could not determine whether desktop integration is enabled."
+            )
+            self.banner.set_button_label("Retry")
+            self._banner_action = "retry"
+
+    def _on_banner_clicked(self, _banner: Adw.Banner) -> None:
+        if self._banner_action == "enable":
+            executable = shutil.which("gnome-extensions")
+            if executable:
+                try:
+                    subprocess.run(
+                        [executable, "enable", EXTENSION_UUID],
+                        capture_output=True,
+                        timeout=5,
+                        check=False,
+                    )
+                except (OSError, subprocess.SubprocessError) as exc:
+                    self.toast(f"Could not enable desktop integration: {exc}")
+            self._update_extension_banner()
+        elif self._banner_action == "retry":
+            self._update_extension_banner()
+        elif self._banner_action == "help":
+            dialog = Adw.MessageDialog(
+                transient_for=self,
+                heading="Set Up Desktop Widgets",
+                body=(
+                    "From the Widgetry source folder, run ./install.sh. "
+                    "The installer enables desktop integration automatically. "
+                    "On a first install, log out and back in once so GNOME "
+                    "Shell can discover the extension; no further commands "
+                    "are needed."
+                ),
+            )
+            dialog.add_response("close", "Close")
+            dialog.set_close_response("close")
+            dialog.connect("response", lambda d, _r: d.destroy())
+            dialog.present()
+
+    # -- Miscellaneous ---------------------------------------------------
+    def open_config_folder(self) -> None:
+        folder = self.store.path.parent
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            Gio.AppInfo.launch_default_for_uri(folder.as_uri(), None)
+        except (OSError, GLib.Error) as exc:
+            self.toast(f"Could not open the config folder: {exc}")
+
+    def show_about(self) -> None:
+        about = Adw.AboutWindow(
+            transient_for=self,
+            application_name=APP_NAME,
+            application_icon="io.github.brent_holden.Widgetry",
+            version=__version__,
+            developer_name="Widgetry contributors",
+            comments="Friendly, configurable desktop widgets for Fedora and GNOME.",
+            website="https://github.com/brent-holden/widgetry",
+            issue_url="https://github.com/brent-holden/widgetry/issues",
+            license_type=Gtk.License.MIT,
+        )
+        about.present()
+
+    def toast(self, message: str) -> None:
+        self.toast_overlay.add_toast(Adw.Toast.new(message))
+
+    def _on_close_request(self, _window: Gtk.Window) -> bool:
+        if self._preview_source:
+            GLib.source_remove(self._preview_source)
+            self._preview_source = 0
+        if self._drag_save_source:
+            GLib.source_remove(self._drag_save_source)
+            self._drag_save_source = 0
+            self._commit(refresh_preview=False)
+        if self._config_poll_source:
+            GLib.source_remove(self._config_poll_source)
+            self._config_poll_source = 0
+        if self._config_reload_source:
+            GLib.source_remove(self._config_reload_source)
+            self._config_reload_source = 0
+        if self._config_monitor is not None:
+            self._config_monitor.cancel()
+            self._config_monitor = None
+        return False

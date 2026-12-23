@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Widgetry
+Comment=Friendly desktop widgets for Fedora and GNOME
+Exec=widgetry
+Icon=io.github.brent_holden.Widgetry
+Terminal=false
+Type=Application
+Categories=System;
+Keywords=widget;widgets;clock;system monitor;cpu;memory;network;conky;fedora;
+StartupNotify=true
+X-GNOME-UsesNotifications=true

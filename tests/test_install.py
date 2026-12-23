@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def test_user_local_install_and_uninstall(tmp_path):
+    home = tmp_path / "home"
+    data = tmp_path / "data"
+    config = tmp_path / "config"
+    fake_bin = tmp_path / "bin"
+    for directory in (home, data, config, fake_bin):
+        directory.mkdir(parents=True)
+    # Keep the test away from the real session's extension manager.
+    fake_extensions = fake_bin / "gnome-extensions"
+    fake_extensions.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_extensions.chmod(0o755)
+    env = os.environ.copy()
+    env.update(
+        {
+            "HOME": str(home),
+            "XDG_DATA_HOME": str(data),
+            "XDG_CONFIG_HOME": str(config),
+            "PATH": f"{fake_bin}:{env.get('PATH', '')}",
+        }
+    )
+
+    installed = subprocess.run(
+        [str(PROJECT / "install.sh"), "--no-extension"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert installed.returncode == 0, installed.stderr
+    launcher = home / ".local" / "bin" / "widgetry"
+    assert launcher.is_file()
+    version = subprocess.run(
+        [str(launcher), "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert version.returncode == 0, version.stderr
+    assert "Widgetry 0.3.0" in version.stdout
+    assert (data / "applications/io.github.brent_holden.Widgetry.desktop").is_file()
+    assert (data / "icons/hicolor/scalable/apps/io.github.brent_holden.Widgetry.svg").is_file()
+
+    config_file = config / "widgetry" / "config.json"
+    config_file.parent.mkdir(parents=True)
+    config_file.write_text('{"keep": true}\n', encoding="utf-8")
+    removed = subprocess.run(
+        [str(PROJECT / "install.sh"), "--uninstall"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert removed.returncode == 0, removed.stderr
+    assert not launcher.exists()
+    assert config_file.read_text(encoding="utf-8") == '{"keep": true}\n'
+
+
+def test_extension_install_and_uninstall(tmp_path):
+    data = tmp_path / "data"
+    fake_bin = tmp_path / "bin"
+    data.mkdir()
+    fake_bin.mkdir()
+    fake_extensions = fake_bin / "gnome-extensions"
+    fake_extensions.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    fake_extensions.chmod(0o755)
+    env = os.environ.copy()
+    env.update(
+        {
+            "HOME": str(tmp_path / "home"),
+            "XDG_DATA_HOME": str(data),
+            "PATH": f"{fake_bin}:{env.get('PATH', '')}",
+        }
+    )
+    (tmp_path / "home").mkdir()
+    script = PROJECT / "scripts" / "widgetry-extension.sh"
+    installed = subprocess.run(
+        [str(script), "install"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert installed.returncode == 0, installed.stderr
+    destination = (
+        data / "gnome-shell" / "extensions" / "widgetry@brent-holden.github.io"
+    )
+    assert (destination / "metadata.json").is_file()
+    assert (destination / "extension.js").is_file()
+    assert (destination / "stats.js").is_file()
+    for name in ("render.js", "weather.js", "backdrop.js"):
+        assert (destination / name).is_file()
+    assert (destination / "stylesheet.css").is_file()
+    removed = subprocess.run(
+        [str(script), "uninstall"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert removed.returncode == 0, removed.stderr
+    assert not destination.exists()
+
+
+def test_enable_auto_queues_once_for_next_login(tmp_path):
+    home = tmp_path / "home"
+    config = tmp_path / "config"
+    fake_bin = tmp_path / "bin"
+    for directory in (home, config, fake_bin):
+        directory.mkdir(parents=True)
+    # Simulate a running shell that has not discovered the new extension yet.
+    fake_extensions = fake_bin / "gnome-extensions"
+    fake_extensions.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    fake_extensions.chmod(0o755)
+    env = os.environ.copy()
+    env.update(
+        {
+            "HOME": str(home),
+            "XDG_CONFIG_HOME": str(config),
+            "GSETTINGS_BACKEND": "keyfile",
+            "PATH": f"{fake_bin}:{env.get('PATH', '')}",
+        }
+    )
+    script = PROJECT / "scripts" / "widgetry-extension.sh"
+    for _ in range(2):
+        result = subprocess.run(
+            [str(script), "enable-auto"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        assert "log out and back in" in result.stdout
+
+    read_settings = (
+        "import gi; gi.require_version('Gio', '2.0');"
+        "from gi.repository import Gio;"
+        "print('\\n'.join(Gio.Settings.new('org.gnome.shell')"
+        ".get_strv('enabled-extensions')))"
+    )
+    values = subprocess.run(
+        ["python3", "-c", read_settings],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=True,
+    ).stdout.splitlines()
+    assert values.count("widgetry@brent-holden.github.io") == 1

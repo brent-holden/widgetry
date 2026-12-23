@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.brent_holden.Widgetry</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Widgetry</name>
+  <summary>Friendly, configurable desktop widgets for Fedora and GNOME</summary>
+  <description>
+    <p>
+      Widgetry puts clocks, system statistics, notes, and small daily discoveries
+      directly on the GNOME desktop. A visual editor makes it easy to add
+      widgets, choose a display corner, adjust their size, and control how often
+      they refresh. No configuration-file editing is required.
+    </p>
+    <p>
+      Twenty-three widgets include a clock, world clock, calendar, weather,
+      sunrise and moon phase, CPU and per-core load, GPU, memory, top
+      processes, disk space and activity, network speed and performance
+      (latency, jitter, and packet loss), battery and wireless-device
+      batteries, temperature, pending updates, the song now playing, notes,
+      and an offline daily fact. Cards are frosted glass, with ring gauges and
+      live history charts, and you place them by dragging on a live preview of
+      your desktop. Layouts can
+      be saved as a starter, minimal, or system-monitoring preset. A command-line
+      interface supports scripting and headless system snapshots.
+    </p>
+    <p>
+      A companion GNOME Shell extension draws widgets beneath normal windows on
+      Wayland. Configuration stays local and no account is required. Only
+      weather (the coordinates of the city you choose, sent to Open-Meteo) and
+      an optional internet ping use the network.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.brent_holden.Widgetry.desktop</launchable>
+  <provides>
+    <binary>widgetry</binary>
+  </provides>
+  <url type="homepage">https://github.com/brent-holden/widgetry</url>
+  <developer id="io.github.brent_holden">
+    <name>Widgetry contributors</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+    <category>Utility</category>
+  </categories>
+  <releases>
+    <release version="0.3.0" date="2026-12-23">
+      <description>
+        <p>Eleven new widgets: Network Performance, Now Playing, Calendar, Top Processes, GPU, World Clock, CPU Cores, Disk Activity, Sun and Moon, Device Batteries, and Updates.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-12-23">
+      <description>
+        <p>Weather widget, frosted-glass cards, drag-to-place editor, and redrawn widgets.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-23"/>
+  </releases>
+</component>

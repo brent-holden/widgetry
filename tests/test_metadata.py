@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from widgetry.model import APP_ID, EXTENSION_UUID
+
+PROJECT = Path(__file__).resolve().parents[1]
+DATA = PROJECT / "data"
+EXTENSION = PROJECT / "gnome-extension"
+
+
+def test_desktop_entry_matches_app_id():
+    desktop = (DATA / f"{APP_ID}.desktop").read_text(encoding="utf-8")
+    assert "Name=Widgetry" in desktop
+    assert "Exec=widgetry" in desktop
+    assert f"Icon={APP_ID}" in desktop
+    assert "Terminal=false" in desktop
+
+
+def test_appstream_metadata_is_well_formed():
+    root = ET.parse(DATA / f"{APP_ID}.metainfo.xml").getroot()
+    assert root.findtext("id") == APP_ID
+    assert root.findtext("name") == "Widgetry"
+    assert root.findtext("launchable") == f"{APP_ID}.desktop"
+    assert root.find("releases/release").get("version") == "0.3.0"
+
+
+def test_svg_icon_is_well_formed():
+    root = ET.parse(DATA / f"{APP_ID}.svg").getroot()
+    assert root.tag.endswith("svg")
+    assert root.get("viewBox") == "0 0 128 128"
+
+
+def test_extension_metadata_and_files():
+    metadata = json.loads((EXTENSION / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["uuid"] == EXTENSION_UUID
+    assert "51" in metadata["shell-version"]
+    for name in ("extension.js", "render.js", "stats.js", "weather.js", "backdrop.js",
+                 "stylesheet.css"):
+        assert (EXTENSION / name).is_file()
+    extension = (EXTENSION / "extension.js").read_text(encoding="utf-8")
+    assert EXTENSION_UUID not in extension  # The shell supplies the UUID.
+    assert "_backgroundGroup" in extension
+    assert "Gio.Settings" in extension
+
+
+def test_javascript_syntax_when_node_is_available():
+    node = shutil.which("node")
+    if node is None:
+        return
+    for path in EXTENSION.glob("*.js"):
+        result = subprocess.run(
+            [node, "--check", str(path)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, f"{path.name}: {result.stderr}"
+
+
+def test_gjs_statistics_runtime_when_available():
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        return
+    result = subprocess.run(
+        [gjs, "-m", "tests/extension_smoke.js"],
+        cwd=PROJECT,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "EXTENSION_STATS_OK" in result.stdout
+
+
+def test_shell_scripts_have_valid_syntax():
+    for path in (PROJECT / "install.sh", PROJECT / "scripts/widgetry-extension.sh"):
+        result = subprocess.run(
+            ["bash", "-n", str(path)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 0, f"{path}: {result.stderr}"

@@ -1,0 +1,414 @@
+"""Live, draggable picture of the desktop for the Widgetry editor.
+
+The canvas shows the selected display with your real wallpaper and draws
+every enabled widget with the same renderer the GNOME Shell extension uses.
+Drag a widget to move it; on release it is re-anchored to the nearest screen
+corner so it stays put when the resolution changes.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Callable
+from urllib.parse import unquote, urlparse
+
+import cairo
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+from . import backdrop as backdrops
+from .model import Config, Widget
+from .render import History, SHADOW, draw_card, measure, palette, view_model
+from .stats import StatsCollector
+from .providers import Providers
+from .stats import read_gpu
+from .weather import WeatherCache
+
+PANEL_HEIGHT = 32  # GNOME's top bar, in logical pixels.
+SNAP = 4
+DEFAULT_MONITOR = (1920, 1080)
+
+
+@dataclass
+class Placement:
+    widget: Widget
+    x: float  # card top-left in monitor coordinates
+    y: float
+    width: float
+    height: float
+
+
+def _settings(schema: str) -> Gio.Settings | None:
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup(schema, True) is None:
+        return None
+    try:
+        return Gio.Settings.new(schema)
+    except Exception:  # noqa: BLE001 - optional desktop integration
+        return None
+
+
+def card_origin(widget: Widget, card_w: float, card_h: float, area: tuple[float, float, float, float]):
+    """Top-left of a card, mirroring the extension's placement maths."""
+
+    ax, ay, aw, ah = area
+    x = ax + aw - card_w - widget.x if widget.anchor.endswith("right") else ax + widget.x
+    y = ay + ah - card_h - widget.y if widget.anchor.startswith("bottom") else ay + widget.y
+    return x, y
+
+
+def margins_for(anchor: str, x: float, y: float, card_w: float, card_h: float,
+                area: tuple[float, float, float, float]) -> tuple[int, int]:
+    """Inverse of :func:`card_origin` for a given anchor."""
+
+    ax, ay, aw, ah = area
+    margin_x = ax + aw - card_w - x if anchor.endswith("right") else x - ax
+    margin_y = ay + ah - card_h - y if anchor.startswith("bottom") else y - ay
+    return max(0, int(round(margin_x))), max(0, int(round(margin_y)))
+
+
+def nearest_anchor(x: float, y: float, card_w: float, card_h: float,
+                   area: tuple[float, float, float, float]) -> str:
+    ax, ay, aw, ah = area
+    vertical = "bottom" if y + card_h / 2 > ay + ah / 2 else "top"
+    horizontal = "right" if x + card_w / 2 > ax + aw / 2 else "left"
+    return f"{vertical}-{horizontal}"
+
+
+class DesktopCanvas(Gtk.DrawingArea):
+    def __init__(
+        self,
+        get_config: Callable[[], Config],
+        on_select: Callable[[str], None],
+        on_moved: Callable[[str, bool], None],
+    ):
+        super().__init__()
+        self._get_config = get_config
+        self._on_select = on_select
+        self._on_moved = on_moved
+        self.selected_id: str | None = None
+        self.collector = StatsCollector()
+        self.history = History()
+        self.snapshot: dict[str, Any] = self.collector.snapshot()
+        self._placements: list[Placement] = []
+        self._frame = (0.0, 0.0, 1.0)  # x offset, y offset, scale
+        self._drag: dict[str, Any] | None = None
+        self._wallpaper_uri: str | None = None
+        self._wallpaper: GdkPixbuf.Pixbuf | None = None
+        self._backdrop_key: tuple | None = None
+        self._backdrop: backdrops.Backdrop | None = None
+        self.weather = WeatherCache(self.queue_draw, GLib.idle_add)
+        self.providers = Providers(self.queue_draw, GLib.idle_add)
+        self._interface = _settings("org.gnome.desktop.interface")
+        self._background = _settings("org.gnome.desktop.background")
+
+        self.set_hexpand(True)
+        self.set_content_height(340)
+        self.set_draw_func(self._draw)
+        self.set_focusable(True)
+        self.update_property(
+            [Gtk.AccessibleProperty.LABEL],
+            ["Desktop preview. Drag widgets to move them."],
+        )
+
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._on_drag_begin)
+        drag.connect("drag-update", self._on_drag_update)
+        drag.connect("drag-end", self._on_drag_end)
+        self.add_controller(drag)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self._on_motion)
+        self.add_controller(motion)
+
+    # -- data ------------------------------------------------------------
+    def tick(self) -> None:
+        try:
+            self.snapshot = self.collector.snapshot()
+            self.history.record(self.snapshot)
+        except (OSError, ValueError):
+            pass
+        self.queue_draw()
+
+    def set_selected(self, widget_id: str | None) -> None:
+        self.selected_id = widget_id
+        self.queue_draw()
+
+    def _dark(self) -> bool:
+        try:
+            return Adw.StyleManager.get_default().get_dark()
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _clock_format(self) -> str | None:
+        if self._interface is None:
+            return None
+        try:
+            return self._interface.get_string("clock-format")
+        except Exception:  # noqa: BLE001
+            return None
+
+    def monitor_size(self, index: int) -> tuple[int, int]:
+        display = self.get_display() or Gdk.Display.get_default()
+        if display is not None:
+            monitors = display.get_monitors()
+            count = monitors.get_n_items()
+            if count:
+                monitor = monitors.get_item(min(index, count - 1))
+                geometry = monitor.get_geometry()
+                if geometry.width > 0 and geometry.height > 0:
+                    return geometry.width, geometry.height
+        return DEFAULT_MONITOR
+
+    def current_monitor(self) -> int:
+        config = self._get_config()
+        for widget in config.widgets:
+            if widget.id == self.selected_id:
+                return widget.monitor
+        return 0
+
+    def work_area(self, index: int) -> tuple[float, float, float, float]:
+        width, height = self.monitor_size(index)
+        return (0.0, float(PANEL_HEIGHT), float(width), float(height - PANEL_HEIGHT))
+
+    def placements(self) -> list[Placement]:
+        config = self._get_config()
+        monitor = self.current_monitor()
+        area = self.work_area(monitor)
+        scale = config.appearance.scale
+        result = []
+        for widget in config.widgets:
+            if not widget.enabled or widget.monitor != monitor:
+                continue
+            model = self._model(widget)
+            card_w = widget.width * scale
+            card_h = measure(model, widget.width) * scale
+            x, y = card_origin(widget, card_w, card_h, area)
+            result.append(Placement(widget, x, y, card_w, card_h))
+        return result
+
+    def _model(self, widget: Widget) -> dict[str, Any]:
+        return view_model(
+            widget, self.snapshot, self.history, datetime.now(),
+            clock_format=self._clock_format(),
+            weather=self.weather.get(widget) if widget.type == "weather" else None,
+            data=self._data(widget),
+        )
+
+    def _data(self, widget: Widget) -> Any:
+        kind = widget.type
+        if kind == "netperf":
+            return self.providers.netperf.get(widget)
+        if kind == "now_playing":
+            return self.providers.now_playing(widget)
+        if kind == "calendar":
+            return self.providers.calendar(widget)
+        if kind == "processes":
+            return self.collector.processes(**{key: widget.options[key] for key in ("sort", "count", "group")})
+        if kind == "gpu":
+            return self.providers.nvidia() or read_gpu()
+        if kind == "devices":
+            return self.providers.devices(widget)
+        if kind == "updates":
+            return self.providers.updates(widget)
+        return None
+
+    def _wallpaper_settings(self) -> tuple[str, str, str]:
+        if self._background is None:
+            return "", "zoom", "#000000"
+        key = "picture-uri-dark" if self._dark() else "picture-uri"
+        try:
+            uri = self._background.get_string(key) or self._background.get_string("picture-uri")
+            return (uri, self._background.get_string("picture-options"),
+                    self._background.get_string("primary-color"))
+        except Exception:  # noqa: BLE001
+            return "", "zoom", "#000000"
+
+    def backdrop(self, monitor_w: float, monitor_h: float) -> backdrops.Backdrop | None:
+        uri, option, color = self._wallpaper_settings()
+        key = (uri, option, color, monitor_w, monitor_h)
+        if key != self._backdrop_key:
+            self._backdrop_key = key
+            self._backdrop = backdrops.load(uri, option, color, monitor_w, monitor_h)
+        return self._backdrop
+
+    # -- drawing ---------------------------------------------------------
+    def _load_wallpaper(self) -> GdkPixbuf.Pixbuf | None:
+        if self._background is None:
+            return None
+        key = "picture-uri-dark" if self._dark() else "picture-uri"
+        try:
+            uri = self._background.get_string(key) or self._background.get_string("picture-uri")
+        except Exception:  # noqa: BLE001
+            return None
+        if uri == self._wallpaper_uri:
+            return self._wallpaper
+        self._wallpaper_uri = uri
+        self._wallpaper = None
+        parsed = urlparse(uri)
+        path = unquote(parsed.path) if parsed.scheme in ("file", "") else ""
+        if path and not path.endswith(".xml"):
+            try:
+                self._wallpaper = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 1600, -1, True)
+            except GLib.Error:
+                self._wallpaper = None
+        return self._wallpaper
+
+    def _draw(self, _area: Gtk.DrawingArea, cr: cairo.Context, width: int, height: int) -> None:
+        config = self._get_config()
+        monitor = self.current_monitor()
+        mon_w, mon_h = self.monitor_size(monitor)
+        margin = 6
+        scale = min((width - margin * 2) / mon_w, (height - margin * 2) / mon_h)
+        offset_x = (width - mon_w * scale) / 2
+        offset_y = (height - mon_h * scale) / 2
+        self._frame = (offset_x, offset_y, scale)
+
+        # Screen with rounded corners.
+        cr.save()
+        radius = 12
+        w, h = mon_w * scale, mon_h * scale
+        cr.new_sub_path()
+        cr.arc(offset_x + w - radius, offset_y + radius, radius, -1.5708, 0)
+        cr.arc(offset_x + w - radius, offset_y + h - radius, radius, 0, 1.5708)
+        cr.arc(offset_x + radius, offset_y + h - radius, radius, 1.5708, 3.1416)
+        cr.arc(offset_x + radius, offset_y + radius, radius, 3.1416, 4.7124)
+        cr.close_path()
+        cr.clip()
+        wallpaper = self._load_wallpaper()
+        if wallpaper is not None:
+            cover = max(w / wallpaper.get_width(), h / wallpaper.get_height())
+            cr.save()
+            cr.translate(
+                offset_x + (w - wallpaper.get_width() * cover) / 2,
+                offset_y + (h - wallpaper.get_height() * cover) / 2,
+            )
+            cr.scale(cover, cover)
+            Gdk.cairo_set_source_pixbuf(cr, wallpaper, 0, 0)
+            cr.paint()
+            cr.restore()
+        else:
+            gradient = cairo.LinearGradient(offset_x, offset_y, offset_x + w, offset_y + h)
+            gradient.add_color_stop_rgb(0, 0.14, 0.20, 0.40)
+            gradient.add_color_stop_rgb(1, 0.42, 0.24, 0.44)
+            cr.set_source(gradient)
+            cr.paint()
+
+        # GNOME top bar.
+        cr.set_source_rgba(0, 0, 0, 0.92)
+        cr.rectangle(offset_x, offset_y, w, PANEL_HEIGHT * scale)
+        cr.fill()
+
+        colors = palette(
+            config.appearance.theme, config.appearance.accent,
+            config.appearance.opacity, self._dark(),
+        )
+        self._placements = self.placements()
+        backdrop = self.backdrop(mon_w, mon_h) if config.appearance.blur else None
+        for placement in self._placements:
+            cr.save()
+            cr.translate(offset_x + placement.x * scale, offset_y + placement.y * scale)
+            factor = scale * config.appearance.scale
+            cr.scale(factor, factor)
+            draw_card(
+                cr, self._model(placement.widget), placement.widget.width, colors,
+                selected=placement.widget.id == self.selected_id,
+                backdrop=backdrop.for_card(placement.x, placement.y, config.appearance.scale)
+                if backdrop else None,
+            )
+            cr.restore()
+        cr.restore()
+
+    # -- interaction -----------------------------------------------------
+    def _to_monitor(self, x: float, y: float) -> tuple[float, float]:
+        offset_x, offset_y, scale = self._frame
+        return (x - offset_x) / scale, (y - offset_y) / scale
+
+    def hit_test(self, x: float, y: float) -> Placement | None:
+        mx, my = self._to_monitor(x, y)
+        for placement in reversed(self._placements):
+            if (placement.x <= mx <= placement.x + placement.width
+                    and placement.y <= my <= placement.y + placement.height):
+                return placement
+        return None
+
+    def _on_motion(self, _controller, x: float, y: float) -> None:
+        if self._drag is not None:
+            return
+        self.set_cursor_from_name("grab" if self.hit_test(x, y) else None)
+
+    def _on_drag_begin(self, _gesture, x: float, y: float) -> None:
+        self.grab_focus()
+        placement = self.hit_test(x, y)
+        if placement is None:
+            self._drag = None
+            return
+        self._drag = {
+            "id": placement.widget.id,
+            "x": placement.x,
+            "y": placement.y,
+            "w": placement.width,
+            "h": placement.height,
+            "moved": False,
+        }
+        self.set_cursor_from_name("grabbing")
+        self._on_select(placement.widget.id)
+
+    def move_by(self, widget: Widget, start_x: float, start_y: float, card_w: float,
+                card_h: float, dx: float, dy: float) -> tuple[float, float]:
+        """Move a card by a monitor-space delta, keeping it on screen."""
+
+        area = self.work_area(widget.monitor)
+        ax, ay, aw, ah = area
+        # Snap first, then clamp, so a card dropped at an edge stays on screen.
+        x = round((start_x + dx) / SNAP) * SNAP
+        y = round((start_y + dy) / SNAP) * SNAP
+        x = min(max(x, ax), ax + aw - card_w)
+        y = min(max(y, ay), ay + ah - card_h)
+        widget.x, widget.y = margins_for(widget.anchor, x, y, card_w, card_h, area)
+        return x, y
+
+    def _on_drag_update(self, _gesture, dx: float, dy: float) -> None:
+        if self._drag is None:
+            return
+        widget = self._widget(self._drag["id"])
+        if widget is None:
+            return
+        scale = self._frame[2]
+        if abs(dx) + abs(dy) > 2:
+            self._drag["moved"] = True
+        self.move_by(widget, self._drag["x"], self._drag["y"], self._drag["w"],
+                     self._drag["h"], dx / scale, dy / scale)
+        self.queue_draw()
+        self._on_moved(widget.id, False)
+
+    def _on_drag_end(self, _gesture, dx: float, dy: float) -> None:
+        drag, self._drag = self._drag, None
+        self.set_cursor_from_name(None)
+        if drag is None or not drag["moved"]:
+            return
+        widget = self._widget(drag["id"])
+        if widget is None:
+            return
+        scale = self._frame[2]
+        x, y = self.move_by(widget, drag["x"], drag["y"], drag["w"], drag["h"],
+                            dx / scale, dy / scale)
+        self.reanchor(widget, x, y, drag["w"], drag["h"])
+        self.queue_draw()
+        self._on_moved(widget.id, True)
+
+    def reanchor(self, widget: Widget, x: float, y: float, card_w: float, card_h: float) -> None:
+        area = self.work_area(widget.monitor)
+        widget.anchor = nearest_anchor(x, y, card_w, card_h, area)
+        widget.x, widget.y = margins_for(widget.anchor, x, y, card_w, card_h, area)
+
+    def _widget(self, widget_id: str) -> Widget | None:
+        for widget in self._get_config().widgets:
+            if widget.id == widget_id:
+                return widget
+        return None

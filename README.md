@@ -1,0 +1,274 @@
+# Widgetry
+
+**Friendly, configurable desktop widgets for Fedora and GNOME.**
+
+Widgetry is a new take on the old Conky/gDesklets idea: useful information on
+the desktop, but with a normal GNOME app instead of a configuration language.
+Add a widget, drag it where you want it on a live picture of your desktop, and
+watch it move on the real desktop as you drag.
+
+![Widgetry on a GNOME 51 desktop, dark style](docs/desktop-dark.jpg)
+
+It is not a Conky skin or a port. It is a separate, smaller project with a
+visual-first design.
+
+## Why not just Conky?
+
+Conky is far more flexible, and it remains the better choice if you want to
+script arbitrary output. Widgetry aims to be better at the common case:
+
+| | Conky | Widgetry |
+|---|---|---|
+| Setup | Write a Lua/text config, restart to test | Pick widgets from a catalog |
+| Placement | Pixel offsets in a file | Drag on a live preview of your desktop |
+| Looks out of the box | Plain text unless you find or write a theme | Frosted-glass cards, ring gauges, history sparklines, drawn weather icons, GNOME light/dark |
+| Wayland/GNOME | Runs as a separate window; desktop placement varies by compositor | Drawn by GNOME Shell below your windows |
+| Changes | Edit, save, reload | Apply instantly |
+
+Every screenshot here comes from GNOME Shell 51 itself (headless session), not a
+mockup.
+
+| Light style | Editor |
+|---|---|
+| ![Light style](docs/desktop-light.jpg) | ![Editor with draggable desktop preview](docs/editor.jpg) |
+
+## What it can show
+
+Twenty-three widgets:
+
+![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
+
+**Time and place**
+
+- Clock and date
+- World clock: several cities with day/night markers and offsets
+- Calendar: a month view with event markers, plus your upcoming events
+- Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
+- Weather: current conditions, today's high and low, and a three-day forecast
+
+**System**
+
+- CPU usage, core count, and load average
+- CPU cores: a bar for every core
+- Memory use and availability
+- GPU: load (clock speed on Intel), video memory, and temperature
+- Top processes: the apps using the most CPU or memory, grouped by app
+- Disk use for any folder or mount point
+- Disk activity: read and write speed with a history graph
+- Download and upload rates
+- Network performance: latency, jitter, packet loss, and a quality rating
+- Battery charge and status
+- Device batteries: wireless mice, keyboards, headphones, and controllers
+- Thermal-sensor temperature
+- System uptime
+- Updates: pending dnf and Flatpak updates
+- Fedora release, host name, and kernel
+
+**Personal**
+
+- Now Playing: the song or video in any media app, with album art and progress
+- A note
+- An offline Linux/Fedora "Daily Discovery"
+
+Cards are frosted glass: the wallpaper behind each card shows through,
+softly blurred, with rounded corners. Turn it off under **Appearance →
+Frosted glass** for plain translucent cards.
+
+Gauges change color as they approach their limits (amber at 75%, red at 90%;
+inverted for battery). CPU, memory, and network cards show the last minute of
+history.
+
+Widgets support drag-to-place, per-display placement, corner anchoring,
+margins, width, refresh interval, enable/disable, and type-specific options. Global appearance
+settings include system/light/dark/transparent themes, accent color, scale,
+and opacity.
+
+## How it works
+
+GNOME on Wayland does not allow an ordinary app window to pin itself below
+other windows. Widgetry therefore installs two cooperating pieces:
+
+1. `widgetry` — the GTK4/libadwaita editor and CLI. It writes
+   `~/.config/widgetry/config.json` atomically.
+2. `widgetry@brent-holden.github.io` — a GNOME Shell extension that reads that
+   file, watches it, and renders widgets in the desktop background layer.
+
+There is no background Python daemon. Close the editor and the widgets keep
+running in GNOME Shell.
+
+## Install on Fedora
+
+Dependencies:
+
+```bash
+sudo dnf install python3 python3-gobject gtk4 libadwaita
+```
+
+From this directory:
+
+```bash
+./install.sh
+```
+
+The installer is user-local and does not use root. It installs the app under
+`~/.local`, the launcher at `~/.local/bin/widgetry`, and the shell extension
+under `~/.local/share/gnome-shell/extensions`.
+
+That is the only command you need. The installer also enables the extension
+automatically. GNOME Shell cannot discover a newly copied extension until it
+restarts, so **on the first install only, log out and back in once**. Your
+widgets will then start automatically; open Widgetry from the app grid to
+configure them.
+
+To install only the editor and leave the extension alone:
+
+```bash
+./install.sh --no-extension
+```
+
+To remove the app and extension while preserving your configuration:
+
+```bash
+./install.sh --uninstall
+```
+
+## Visual editor
+
+- **Add Widget** opens a catalog with descriptions.
+- The top of the window is a live preview of your display, with your real
+  wallpaper. **Drag any widget** to move it. On release it attaches to the
+  nearest screen corner, so it stays in place if your resolution changes.
+- Select a widget to fine-tune its title, display, corner, margins, width,
+  refresh interval, and options.
+- The menu contains Starter, Minimal, and System layout presets plus global
+  appearance settings.
+- Changes are saved immediately; there is no Apply button.
+- If the CLI or another editor changes the JSON file, the open editor notices
+  and reloads it instead of overwriting it with stale state.
+
+## Where the data comes from
+
+Everything except weather, the city search, and an optional internet ping is
+read on this computer.
+
+| Widget | Source | Leaves your computer? |
+|---|---|---|
+| Network Performance | One `ping` per refresh to your router (default), Cloudflare's `1.1.1.1`, or a host you choose | Only if you pick Internet or an outside host |
+| Now Playing | MPRIS over D-Bus: Spotify, Firefox, Chromium, Rhythmbox, and other players | No. Only local (`file://`) album art is shown; remote art is never downloaded |
+| Calendar | The event list GNOME Shell already keeps for its calendar menu (your Online Accounts calendars) | No |
+| Updates | `dnf5 --cacheonly` (using the system cache kept current by `dnf-makecache.timer`) and `flatpak remote-ls --cached`, checked every 30 minutes | No. It never refreshes metadata, downloads, or installs |
+| Device Batteries | UPower | No |
+| GPU | `/sys` for Intel and AMD, `nvidia-smi` for NVIDIA | No |
+| Top Processes, CPU Cores, Disk Activity | `/proc` | No |
+| Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
+
+Commands run without a shell, with a time limit and capped output. Hosts for
+Network Performance are validated, so an entry such as `-oSomething` can never
+be passed to `ping` as an option.
+
+To show calendar events in the editor's preview, the extension saves the
+upcoming event titles and times to `~/.cache/widgetry/calendar.json`, readable
+only by you.
+
+## Weather and privacy
+
+Weather comes from [Open-Meteo](https://open-meteo.com), which is free for
+non-commercial use and needs no account or API key.
+
+- You choose the city by name in Widgetry (or with `--city` on the command
+  line). The name is sent once to Open-Meteo's geocoding service to find its
+  coordinates.
+- After that, only those coordinates and your unit choice are sent, at most
+  once every 15 minutes per city. Widgetry never looks up your location from
+  your IP address, and sends no identifiers beyond a generic
+  `Widgetry/<version>` user agent.
+- Results are cached in `~/.cache/widgetry/weather`, shared by the editor and
+  the desktop. If you're offline, the card keeps showing the last reading and
+  says how old it is.
+- **Automatic** units follow your locale (Fahrenheit for US-style regions,
+  Celsius elsewhere).
+
+## Command line
+
+The CLI works without a display for configuration and system snapshots:
+
+```bash
+widgetry list
+widgetry add clock --title "Studio clock" --anchor top-right --x 40 --y 40
+widgetry add cpu
+widgetry set <id> option.show_seconds true
+widgetry set <id> refresh 1.5
+widgetry set <id> enabled false
+widgetry move <id> up
+widgetry remove <id>
+widgetry preset system --replace
+widgetry validate
+widgetry path
+widgetry snapshot
+widgetry snapshot --json cpu memory network
+widgetry weather search Portland
+widgetry add weather --city "Portland, Oregon"
+widgetry weather show <id>
+widgetry add world_clock
+widgetry set <id> option.target internet      # Network Performance
+widgetry set <id> option.sort memory          # Top Processes
+```
+
+Use `--config PATH` before a command to operate on a different file. Widget
+IDs can be abbreviated as long as the prefix is unique.
+
+## Configuration
+
+The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally
+`~/.config/widgetry/config.json`). Writes are atomic and the file is private
+(`0600`). A malformed or newer configuration is never silently replaced.
+
+`WIDGETRY_CONFIG` overrides the file path; `WIDGETRY_CONFIG_DIR` overrides its
+parent directory.
+
+## Development and tests
+
+```bash
+python3 -m pytest
+python3 tests/gtk_smoke.py       # requires a display
+./tests/headless.sh              # private Xvfb + D-Bus, no host session
+./scripts/verify.sh              # tests, syntax, desktop/AppStream checks
+```
+
+The test suite covers the schema and failure cases, atomic persistence, CLI
+workflows, `/proc` and `/sys` parsers with fake roots, live snapshot output,
+metadata, and JavaScript syntax. The GTK smoke test exercises the real
+libadwaita window under a private X server.
+
+## Limitations and safety
+
+- The desktop renderer currently requires the companion GNOME Shell extension.
+  A plain Wayland window cannot provide the same behavior reliably.
+- Calendars, custom commands, custom styling, and Conky config import are not
+  implemented yet.
+- Frosted glass blurs the wallpaper, not whatever else is on the desktop (for
+  example, desktop-icon extensions). Time-based slideshow wallpapers (`.xml`)
+  fall back to plain translucent cards. "Stretched" wallpapers are blurred
+  with an approximate placement.
+- The Calendar widget reads GNOME Shell's own calendar list. If you browse to
+  another month in GNOME's calendar menu, the widget follows that month until
+  the menu resets.
+- On Intel graphics, the GPU gauge shows clock speed relative to the maximum,
+  because the i915 driver does not report a busy percentage.
+- Top Processes sums memory across an app's processes, so shared memory is
+  counted more than once, as in most process lists.
+- Weather needs a network connection and depends on Open-Meteo being
+  available. The city search returns the service's best matches; pick the
+  right one from the list when names are ambiguous.
+- The editor preview assumes GNOME's standard top bar; a moved or hidden panel
+  shifts real placement by its height.
+- Network rates sum non-loopback interfaces, so VPNs and virtual interfaces can
+  increase the total. Disk usage uses the path you configure.
+- The daily-fact widget is offline and deterministic; it does not fetch web
+  content or track you.
+- This is an early release. It does not claim feature parity with Conky or
+  macOS widgets.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

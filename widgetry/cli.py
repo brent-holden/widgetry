@@ -1,0 +1,390 @@
+"""Command-line interface for Widgetry's configuration and statistics."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any, Sequence
+
+from . import __version__
+from .model import (
+    ANCHORS,
+    APP_NAME,
+    PRESETS,
+    WIDGET_TYPES,
+    ConfigError,
+    default_options,
+    ConfigStore,
+    ConfigUnavailable,
+    ValidationError,
+    Widget,
+    config_path,
+)
+from .stats import StatsCollector, snapshot_text
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="widgetry",
+        description="Friendly desktop widgets for Fedora and GNOME.",
+    )
+    parser.add_argument("--config", metavar="PATH", help="use a specific config file")
+    parser.add_argument(
+        "--json", action="store_true", dest="json_global", help="emit JSON"
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"{APP_NAME} {__version__}"
+    )
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    subparsers.add_parser("gui", help="open the visual editor (default)")
+
+    list_parser = subparsers.add_parser("list", help="list configured widgets")
+    list_parser.add_argument(
+        "--json", action="store_true", dest="json_local", help="emit JSON"
+    )
+
+    add_parser = subparsers.add_parser("add", help="add a widget")
+    add_parser.add_argument("type", choices=tuple(WIDGET_TYPES))
+    add_parser.add_argument("--title")
+    add_parser.add_argument("--monitor", type=int, default=0)
+    add_parser.add_argument("--anchor", choices=ANCHORS, default="top-right")
+    add_parser.add_argument("--x", type=int, default=32)
+    add_parser.add_argument("--y", type=int, default=32)
+    add_parser.add_argument("--width", type=int, default=250)
+    add_parser.add_argument(
+        "--city", help="weather only: look up this city with Open-Meteo"
+    )
+
+    remove_parser = subparsers.add_parser("remove", help="remove a widget by id")
+    remove_parser.add_argument("id")
+
+    set_parser = subparsers.add_parser(
+        "set", help="change title, placement, refresh, enabled, or option.NAME"
+    )
+    set_parser.add_argument("id")
+    set_parser.add_argument("key")
+    set_parser.add_argument("value")
+
+    move_parser = subparsers.add_parser("move", help="move a widget in the list")
+    move_parser.add_argument("id")
+    move_parser.add_argument("direction", choices=("up", "down"))
+
+    preset_parser = subparsers.add_parser("preset", help="apply a ready-made layout")
+    preset_parser.add_argument("name", choices=PRESETS)
+    preset_parser.add_argument(
+        "--replace", action="store_true", help="replace existing widgets"
+    )
+
+    snapshot_parser = subparsers.add_parser(
+        "snapshot", help="show live system statistics"
+    )
+    snapshot_parser.add_argument(
+        "types",
+        nargs="*",
+        choices=("cpu", "memory", "disk", "network", "battery", "temperature", "uptime", "system"),
+    )
+    snapshot_parser.add_argument(
+        "--interval", type=float, default=0.25, help="sampling interval (default: 0.25)"
+    )
+    snapshot_parser.add_argument(
+        "--json", action="store_true", dest="json_local", help="emit JSON"
+    )
+
+    weather_parser = subparsers.add_parser("weather", help="weather lookups")
+    weather_commands = weather_parser.add_subparsers(dest="weather_command", metavar="ACTION")
+    weather_commands.required = True
+    search_parser = weather_commands.add_parser("search", help="find a city")
+    search_parser.add_argument("query")
+    search_parser.add_argument("--json", action="store_true", dest="json_local")
+    show_parser = weather_commands.add_parser("show", help="current weather for a widget")
+    show_parser.add_argument("id")
+    show_parser.add_argument("--json", action="store_true", dest="json_local")
+
+    subparsers.add_parser("validate", help="validate the configuration")
+    subparsers.add_parser("path", help="print the configuration path")
+    return parser
+
+
+def _store(args: argparse.Namespace) -> ConfigStore:
+    # Scripts should start from an empty layout, not the editor's starter
+    # preset.  Adding one widget should not unexpectedly create four.
+    return ConfigStore(args.config, use_starter=False).load()
+
+
+def _json_requested(args: argparse.Namespace) -> bool:
+    return bool(
+        getattr(args, "json_global", False) or getattr(args, "json_local", False)
+    )
+
+
+def _load_for_write(args: argparse.Namespace) -> ConfigStore:
+    store = _store(args)
+    if store.load_error is not None:
+        raise ConfigUnavailable(
+            f"configuration is read-only: {store.load_error}"
+        )
+    return store
+
+
+def _print_widget(widget: Widget) -> None:
+    state = "on" if widget.enabled else "off"
+    print(
+        f"{widget.id}\t{widget.type}\t{state}\t{widget.anchor}\t"
+        f"+{widget.x}+{widget.y}\t{widget.title}"
+    )
+
+
+def _parse_scalar(current: Any, value: str) -> Any:
+    if current is None:  # optional numbers such as weather coordinates
+        if value.lower() in ("", "none", "null"):
+            return None
+        try:
+            return float(value)
+        except ValueError as exc:
+            raise ValidationError(f"expected a number or 'none', got {value!r}") from exc
+    if isinstance(current, bool):
+        lowered = value.lower()
+        if lowered in ("1", "true", "yes", "on"):
+            return True
+        if lowered in ("0", "false", "no", "off"):
+            return False
+        raise ValidationError(f"expected true or false, got {value!r}")
+    if isinstance(current, int) and not isinstance(current, bool):
+        try:
+            return int(value)
+        except ValueError as exc:
+            raise ValidationError(f"expected an integer, got {value!r}") from exc
+    if isinstance(current, float):
+        try:
+            return float(value)
+        except ValueError as exc:
+            raise ValidationError(f"expected a number, got {value!r}") from exc
+    return value
+
+
+def _command_list(args: argparse.Namespace) -> int:
+    store = _store(args)
+    if store.load_error is not None:
+        raise store.load_error
+    if _json_requested(args):
+        print(json.dumps(store.config.to_dict(), indent=2, ensure_ascii=False))
+    elif not store.config.widgets:
+        print("No widgets configured. Run: widgetry preset starter")
+    else:
+        for widget in store.config.widgets:
+            _print_widget(widget)
+    return 0
+
+
+def _command_add(args: argparse.Namespace) -> int:
+    store = _load_for_write(args)
+    changes = {
+        "monitor": args.monitor,
+        "anchor": args.anchor,
+        "x": args.x,
+        "y": args.y,
+        "width": args.width,
+    }
+    if args.title:
+        changes["title"] = args.title
+    if args.city and args.type != "weather":
+        raise ValidationError("--city only applies to weather widgets")
+    if args.city:
+        from .weather import WeatherError, search
+
+        try:
+            places = search(args.city)
+        except WeatherError as exc:
+            raise ValidationError(f"could not look up {args.city!r}: {exc}") from exc
+        if not places:
+            raise ValidationError(f"no place called {args.city!r} was found")
+        place = places[0]
+        options = default_options("weather")
+        options.update(
+            location=place["name"],
+            latitude=round(place["latitude"], 4),
+            longitude=round(place["longitude"], 4),
+        )
+        changes["options"] = options
+        print(f"Using {place['label']}")
+    widget = Widget.create(args.type, **changes)
+    store.config.add(widget)
+    store.save()
+    print(f"Added {widget.type} widget {widget.id}")
+    return 0
+
+
+def _command_remove(args: argparse.Namespace) -> int:
+    store = _load_for_write(args)
+    widget = store.config.resolve(args.id)
+    store.config.remove(widget.id)
+    store.save()
+    print(f"Removed {widget.title} ({widget.id})")
+    return 0
+
+
+def _command_set(args: argparse.Namespace) -> int:
+    store = _load_for_write(args)
+    widget = store.config.resolve(args.id)
+    key = args.key
+    if key.startswith("option."):
+        option = key.split(".", 1)[1]
+        if option not in widget.options:
+            raise ValidationError(f"unknown option for {widget.type}: {option}")
+        current = None if option in ("latitude", "longitude") else widget.options[option]
+        widget.options[option] = _parse_scalar(current, args.value)
+    elif key in ("title", "anchor"):
+        setattr(widget, key, args.value)
+    elif key in ("monitor", "x", "y", "width"):
+        setattr(widget, key, _parse_scalar(1, args.value))
+    elif key == "refresh":
+        setattr(widget, key, _parse_scalar(1.0, args.value))
+    elif key == "enabled":
+        widget.enabled = _parse_scalar(True, args.value)
+    else:
+        raise ValidationError(
+            "settable fields: title, monitor, anchor, x, y, width, refresh, "
+            "enabled, option.NAME"
+        )
+    widget.validate()
+    store.save()
+    print(f"Updated {widget.id}: {key} = {args.value}")
+    return 0
+
+
+def _command_move(args: argparse.Namespace) -> int:
+    store = _load_for_write(args)
+    widget = store.config.resolve(args.id)
+    store.config.move(widget.id, -1 if args.direction == "up" else 1)
+    store.save()
+    print(f"Moved {widget.title} {args.direction}")
+    return 0
+
+
+def _command_preset(args: argparse.Namespace) -> int:
+    store = _load_for_write(args)
+    if store.config.widgets and store.loaded_from_disk and not args.replace:
+        raise ValidationError(
+            "this replaces the current layout; rerun with --replace to confirm"
+        )
+    store.replace_with_preset(args.name)
+    print(f"Applied the {args.name} preset ({len(store.config.widgets)} widgets)")
+    return 0
+
+
+def _command_snapshot(args: argparse.Namespace) -> int:
+    if not 0.05 <= args.interval <= 30.0:
+        raise ValidationError("snapshot interval must be between 0.05 and 30 seconds")
+    collector = StatsCollector()
+    collector.snapshot()
+    time.sleep(args.interval)
+    payload = collector.snapshot()
+    if args.types:
+        payload = {name: payload[name] for name in args.types}
+    if _json_requested(args):
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    elif args.types:
+        for name in args.types:
+            print(f"{name}: {json.dumps(payload[name], ensure_ascii=False)}")
+    else:
+        print(snapshot_text(payload))
+    return 0
+
+
+def _command_weather(args: argparse.Namespace) -> int:
+    from .weather import WeatherError, condition, current, resolve_units, search
+
+    try:
+        if args.weather_command == "search":
+            places = search(args.query)
+            if _json_requested(args):
+                print(json.dumps(places, indent=2, ensure_ascii=False))
+            elif not places:
+                print(f"No place called {args.query!r} was found")
+            else:
+                for place in places:
+                    print(f"{place['latitude']:.4f}\t{place['longitude']:.4f}\t{place['label']}")
+            return 0
+        store = _store(args)
+        if store.load_error is not None:
+            raise store.load_error
+        widget = store.config.resolve(args.id)
+        if widget.type != "weather":
+            raise ValidationError(f"{widget.id} is a {widget.type} widget, not weather")
+        options = widget.options
+        if options["latitude"] is None:
+            raise ValidationError("this weather widget has no city yet")
+        units = resolve_units(options["units"])
+        data = current(options["latitude"], options["longitude"], units)
+    except WeatherError as exc:
+        raise ValidationError(str(exc)) from exc
+    if _json_requested(args):
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return 0
+    symbol = "°F" if units == "fahrenheit" else "°C"
+    description = condition(data["code"])[0]
+    print(f"{options['location']}: {data['temperature']:.0f}{symbol}, {description}")
+    for day in data.get("daily", [])[1:4]:
+        print(f"  {day['date']}: {condition(day['code'])[0]}, "
+              f"{day['max']:.0f}{symbol} / {day['min']:.0f}{symbol}")
+    if data.get("stale"):
+        print("  (offline: showing the last saved reading)")
+    return 0
+
+
+def _command_validate(args: argparse.Namespace) -> int:
+    store = _store(args)
+    if store.load_error is not None:
+        raise store.load_error
+    print(
+        f"Valid configuration: {len(store.config.widgets)} widget(s), "
+        f"schema {store.config.to_dict()['schema_version']}"
+    )
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "path":
+            print(args.config or config_path())
+            return 0
+        if args.command == "validate":
+            return _command_validate(args)
+        if args.command == "list":
+            return _command_list(args)
+        if args.command == "add":
+            return _command_add(args)
+        if args.command == "remove":
+            return _command_remove(args)
+        if args.command == "set":
+            return _command_set(args)
+        if args.command == "move":
+            return _command_move(args)
+        if args.command == "preset":
+            return _command_preset(args)
+        if args.command == "snapshot":
+            return _command_snapshot(args)
+        if args.command == "weather":
+            return _command_weather(args)
+        if args.command == "gui":
+            from .application import run_gui
+
+            return run_gui(args.config)
+        if args.command is None:
+            from .application import run_gui
+
+            return run_gui(args.config)
+        parser.error(f"unknown command: {args.command}")
+    except ConfigError as exc:
+        print(f"widgetry: {exc}", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"widgetry: {exc}", file=sys.stderr)
+        return 1
+    return 2
