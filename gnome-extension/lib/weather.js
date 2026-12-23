@@ -1,19 +1,22 @@
 // Weather from Open-Meteo for the Widgetry extension (mirrors widgetry/weather.py).
 //
 // Only the coordinates of the city the user picked are sent. Results are
-// cached in $XDG_CACHE_HOME/widgetry/weather, shared with the editor, so the
-// service is asked at most once per location every 15 minutes.
+// cached in $XDG_CACHE_HOME/widgetry/weather (a private directory), shared
+// with the editor, so the service is asked at most once per location every
+// 15 minutes. The cache is read and written asynchronously; a directory
+// monitor picks up forecasts the editor fetched.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
+
+import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const FRESH_SECONDS = 15 * 60;
 export const RETRY_SECONDS = 5 * 60;
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const FAHRENHEIT_REGIONS = ['US', 'LR', 'MM', 'BS', 'BZ', 'KY', 'PW', 'FM', 'MH'];
-const decoder = new TextDecoder();
 
 const CONDITIONS = {
     0: ['Clear', 'clear'],
@@ -138,19 +141,45 @@ function cacheDirectory() {
     return GLib.build_filenamev([base, 'weather']);
 }
 
+function parseCache(text) {
+    if (text === null || text.length > MAX_RESPONSE_BYTES)
+        return null;
+    try {
+        const data = JSON.parse(text);
+        return data && typeof data.temperature === 'number' ? data : null;
+    } catch (_error) {
+        return null;
+    }
+}
+
+// `read` is injectable for tests (readTextAsync).
 export class WeatherService {
-    constructor(onUpdate) {
+    constructor(onUpdate, {read = readTextAsync} = {}) {
         this._onUpdate = onUpdate;
+        this._read = read;
+        this._writer = new LatestWriter();
         this._data = new Map();
+        this._loaded = new Set();
+        this._loading = new Set();
+        this._stale = new Set(); // changed while being read: read again
         this._inflight = new Set();
         this._retryAt = new Map();
         this._cancellable = new Gio.Cancellable();
         this._session = null;
-        this._offline = Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE'));
+        this._directory = cacheDirectory();
+        this._privateDirectory = null;
+        this._monitor = null;
+        this._monitorId = 0;
+        this._watch();
     }
 
     destroy() {
         this._cancellable.cancel();
+        if (this._monitor) {
+            this._monitor.disconnect(this._monitorId);
+            this._monitor.cancel();
+        }
+        this._monitor = null;
         if (this._session)
             this._session.abort();
         this._session = null;
@@ -163,44 +192,78 @@ export class WeatherService {
     }
 
     _path(key) {
-        return GLib.build_filenamev([cacheDirectory(), `${key}.json`]);
+        return GLib.build_filenamev([this._directory, `${key}.json`]);
     }
 
-    _readCache(key) {
+    // The editor writes forecasts here too; reload a file whenever it changes.
+    _watch() {
         try {
-            const [ok, contents] = GLib.file_get_contents(this._path(key));
-            if (!ok || contents.length > MAX_RESPONSE_BYTES)
-                return null;
-            const data = JSON.parse(decoder.decode(contents));
-            return data && typeof data.temperature === 'number' ? data : null;
+            this._monitor = Gio.File.new_for_path(this._directory).monitor_directory(
+                Gio.FileMonitorFlags.WATCH_MOVES, this._cancellable);
         } catch (_error) {
-            return null;
+            return; // without a monitor the cache is still read once per key
         }
+        this._monitorId = this._monitor.connect('changed', (_monitor, file, other, event) => {
+            const changed = event === Gio.FileMonitorEvent.MOVED_IN || event === Gio.FileMonitorEvent.RENAMED
+                ? other ?? file : file;
+            const name = changed?.get_basename() ?? '';
+            if (name.endsWith('.json') && event !== Gio.FileMonitorEvent.DELETED)
+                this._load(name.slice(0, -'.json'.length));
+        });
+        listDirAsync(this._directory, this._cancellable).then(names => {
+            for (const name of names.filter(item => item.endsWith('.json')))
+                this._load(name.slice(0, -'.json'.length));
+        });
+    }
+
+    _load(key) {
+        if (this._cancellable.is_cancelled())
+            return;
+        if (this._loading.has(key)) {
+            this._stale.add(key);
+            return;
+        }
+        this._loading.add(key);
+        this._read(this._path(key), this._cancellable).then(text => {
+            this._loading.delete(key);
+            if (this._cancellable.is_cancelled())
+                return;
+            if (this._stale.delete(key))
+                this._load(key);
+            this._loaded.add(key);
+            const cached = parseCache(text);
+            const data = this._data.get(key);
+            // The editor may have fetched more recently; prefer the newer copy.
+            if (cached && (!data || cached.fetched_at > data.fetched_at))
+                this._data.set(key, cached);
+            this._onUpdate?.();
+        });
     }
 
     _writeCache(key, data) {
-        try {
-            GLib.mkdir_with_parents(cacheDirectory(), 0o755);
-            GLib.file_set_contents(this._path(key), `${JSON.stringify(data)}\n`);
-        } catch (_error) {
-            // The cache is an optimisation only.
-        }
+        this._privateDirectory ??= ensurePrivateDir(this._directory, this._cancellable);
+        this._privateDirectory
+            .then(() => this._writer.write(this._path(key), `${JSON.stringify(data)}\n`, this._cancellable))
+            .catch(error => {
+                this._privateDirectory = null;
+                if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                    console.warn(`Widgetry: could not cache the forecast: ${error.message}`);
+            });
     }
 
-    // Return the best data available now and refresh it in the background.
+    // The best data available now (from memory only). Refreshes it in the
+    // background; the first call for a location waits for the cache file.
     get(widget) {
         const {latitude, longitude} = widget.options;
         if (typeof latitude !== 'number' || typeof longitude !== 'number')
             return null;
         const units = resolveUnits(widget.options.units);
         const key = cacheKey(latitude, longitude, units);
-        let data = this._data.get(key);
-        // The editor may have fetched more recently; prefer the newer copy.
-        const cached = this._readCache(key);
-        if (cached && (!data || cached.fetched_at > data.fetched_at)) {
-            data = cached;
-            this._data.set(key, data);
+        if (!this._loaded.has(key)) {
+            this._load(key);
+            return null;
         }
+        const data = this._data.get(key);
         const interval = Math.max(FRESH_SECONDS, widget.refresh);
         const now = this._now();
         if ((!data || now - data.fetched_at >= interval) &&
@@ -210,7 +273,7 @@ export class WeatherService {
     }
 
     _fetch(key, latitude, longitude, units) {
-        if (this._offline)
+        if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
             return;
         if (!this._session) {
             this._session = new Soup.Session({
@@ -229,7 +292,7 @@ export class WeatherService {
                         throw new Error(`HTTP ${message.get_status()}`);
                     if (bytes.get_size() > MAX_RESPONSE_BYTES)
                         throw new Error('response too large');
-                    const payload = JSON.parse(decoder.decode(bytes.get_data()));
+                    const payload = JSON.parse(decodeText(bytes.get_data()));
                     const data = parseForecast(payload, units, this._now());
                     this._data.set(key, data);
                     this._writeCache(key, data);

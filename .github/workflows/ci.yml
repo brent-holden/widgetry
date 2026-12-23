@@ -1,7 +1,9 @@
 # Runs the headless suite on Fedora on every push and pull request. Tests use
 # a private Xvfb display, a private D-Bus session, and temporary HOME/XDG
 # directories, with network lookups and host access (ping, package tools,
-# system bus) disabled.
+# system bus) disabled. The GNOME Shell harness (tests/shell/run.sh) runs a
+# private headless gnome-shell; if the container cannot start one, the step
+# warns and is skipped instead of failing.
 name: CI
 
 on:
@@ -20,16 +22,25 @@ jobs:
             gtk4 libadwaita gjs gnome-shell tzdata \
             xorg-x11-server-Xvfb dbus-daemon \
             desktop-file-utils appstream nodejs \
-            adwaita-sans-fonts git
+            adwaita-sans-fonts git mesa-dri-drivers
       - uses: actions/checkout@v4
       - name: Headless test suite
         run: tests/headless.sh
+      - name: Headless GNOME Shell harness
+        run: tests/shell/ci.sh
+      - name: Harness artefacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-harness
+          path: dist/phase0a/harness/
+          if-no-files-found: ignore
       - name: Metadata, scripts, and extension syntax
         run: |
           desktop-file-validate data/io.github.brent_holden.Widgetry.desktop
           appstreamcli validate --no-net data/io.github.brent_holden.Widgetry.metainfo.xml
-          bash -n install.sh scripts/*.sh tests/headless.sh
-          for script in gnome-extension/*.js; do node --check "$script"; done
+          for script in install.sh scripts/*.sh tests/*.sh tests/shell/*.sh; do bash -n "$script"; done
+          for script in gnome-extension/*.js gnome-extension/*/*.js; do node --check "$script"; done
 
   rpm:
     runs-on: ubuntu-latest

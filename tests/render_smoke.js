@@ -3,7 +3,7 @@
 import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 
-import {History, drawCard, frost, measure, palette, viewModel} from '../gnome-extension/render.js';
+import {History, drawCard, frost, measure, palette, viewModel} from '../gnome-extension/lib/render.js';
 
 const output = ARGV[0] || GLib.build_filenamev([GLib.get_tmp_dir(), 'widgetry-render-smoke.png']);
 const snapshot = {

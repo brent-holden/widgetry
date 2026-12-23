@@ -1,0 +1,220 @@
+// Asynchronous file helpers. GNOME Shell's main loop must not wait for the
+// disk (or for slow sysfs files such as ACPI thermal zones), so every read
+// and write goes through these. The work runs on GIO's worker threads.
+
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+let decoder = null;
+let encoder = null;
+
+// Created on first use: modules must not construct objects at import time.
+export function decodeText(bytes) {
+    decoder ??= new TextDecoder();
+    return decoder.decode(bytes);
+}
+
+function encodeText(text) {
+    encoder ??= new TextEncoder();
+    return encoder.encode(text);
+}
+
+function isError(error, code) {
+    return error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, code);
+}
+
+// The file's text, or null if it cannot be read.
+export function readTextAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
+            try {
+                const [, contents] = file.load_contents_finish(result);
+                resolve(decodeText(contents));
+            } catch (_error) {
+                resolve(null);
+            }
+        });
+    });
+}
+
+// Sorted entry names, or [] if the directory cannot be listed.
+export function listDirAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).enumerate_children_async('standard::name',
+            Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, cancellable, (file, result) => {
+                let enumerator;
+                try {
+                    enumerator = file.enumerate_children_finish(result);
+                } catch (_error) {
+                    resolve([]);
+                    return;
+                }
+                const names = [];
+                const next = () => {
+                    enumerator.next_files_async(64, GLib.PRIORITY_DEFAULT, cancellable, (source, done) => {
+                        let infos = [];
+                        try {
+                            infos = source.next_files_finish(done);
+                        } catch (_error) {
+                            infos = [];
+                        }
+                        if (infos.length) {
+                            names.push(...infos.map(info => info.get_name()));
+                            next();
+                            return;
+                        }
+                        source.close_async(GLib.PRIORITY_DEFAULT, null, (closing, closed) => {
+                            try {
+                                closing.close_finish(closed);
+                            } catch (_error) {
+                                // Closing an enumerator cannot lose data.
+                            }
+                        });
+                        resolve(names.sort());
+                    });
+                };
+                next();
+            });
+    });
+}
+
+// A Gio.FileInfo with the requested attributes, or null.
+export function queryInfoAsync(path, attributes, flags = Gio.FileQueryInfoFlags.NONE, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).query_info_async(attributes, flags, GLib.PRIORITY_DEFAULT,
+            cancellable, (file, result) => {
+                try {
+                    resolve(file.query_info_finish(result));
+                } catch (_error) {
+                    resolve(null);
+                }
+            });
+    });
+}
+
+// Where a symbolic link points (not resolved further), or null.
+export async function readLinkAsync(path, cancellable = null) {
+    const info = await queryInfoAsync(path, 'standard::symlink-target',
+        Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, cancellable);
+    return info?.get_symlink_target() ?? null;
+}
+
+export async function isDirectoryAsync(path, cancellable = null) {
+    const info = await queryInfoAsync(path, 'standard::type', Gio.FileQueryInfoFlags.NONE, cancellable);
+    return info?.get_file_type() === Gio.FileType.DIRECTORY;
+}
+
+export async function existsAsync(path, cancellable = null) {
+    return await queryInfoAsync(path, 'standard::type', Gio.FileQueryInfoFlags.NONE, cancellable) !== null;
+}
+
+function makeDirectory(file, cancellable) {
+    return new Promise((resolve, reject) => {
+        file.make_directory_async(GLib.PRIORITY_DEFAULT, cancellable, (source, result) => {
+            try {
+                source.make_directory_finish(result);
+                resolve();
+            } catch (error) {
+                if (isError(error, Gio.IOErrorEnum.EXISTS))
+                    resolve();
+                else
+                    reject(error);
+            }
+        });
+    });
+}
+
+async function makeDirectoryWithParents(file, cancellable) {
+    try {
+        await makeDirectory(file, cancellable);
+    } catch (error) {
+        if (!isError(error, Gio.IOErrorEnum.NOT_FOUND) || !file.get_parent())
+            throw error;
+        await makeDirectoryWithParents(file.get_parent(), cancellable);
+        await makeDirectory(file, cancellable);
+    }
+}
+
+// Creates `path` (and missing parents) and makes it private (0700), also
+// when it already existed with a wider mode. Rejects on failure.
+export async function ensurePrivateDir(path, cancellable = null) {
+    const file = Gio.File.new_for_path(path);
+    await makeDirectoryWithParents(file, cancellable);
+    const info = new Gio.FileInfo();
+    info.set_attribute_uint32('unix::mode', 0o700);
+    await new Promise((resolve, reject) => {
+        file.set_attributes_async(info, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT,
+            cancellable, (source, result) => {
+                try {
+                    source.set_attributes_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
+// Atomically replaces `path` with `text`, readable only by the user (0600).
+export function writePrivateAsync(path, text, cancellable = null) {
+    return new Promise((resolve, reject) => {
+        Gio.File.new_for_path(path).replace_contents_bytes_async(new GLib.Bytes(encodeText(text)),
+            null, false, Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION,
+            cancellable, (file, result) => {
+                try {
+                    file.replace_contents_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
+// Deletes `path` if it exists; resolves true when something was removed.
+export function deleteAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).delete_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
+            try {
+                resolve(file.delete_finish(result));
+            } catch (_error) {
+                resolve(false);
+            }
+        });
+    });
+}
+
+// Serialises writes per path. GIO writes started one after another can finish
+// out of order, which could leave older text in the file; here a write waits
+// for the one in flight, and of several queued only the newest is written.
+export class LatestWriter {
+    constructor(write = writePrivateAsync) {
+        this._write = write;
+        this._paths = new Map();
+    }
+
+    // Resolves when `path` holds this text or a newer one; rejects if a write fails.
+    write(path, text, cancellable = null) {
+        let entry = this._paths.get(path);
+        if (entry) {
+            entry.pending = text;
+            return entry.done;
+        }
+        entry = {pending: text};
+        this._paths.set(path, entry);
+        entry.done = this._drain(path, entry, cancellable);
+        return entry.done;
+    }
+
+    async _drain(path, entry, cancellable) {
+        try {
+            while (entry.pending !== null) {
+                const text = entry.pending;
+                entry.pending = null;
+                await this._write(path, text, cancellable);
+            }
+        } finally {
+            this._paths.delete(path);
+        }
+    }
+}

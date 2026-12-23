@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -20,16 +22,45 @@ def test_stage_lays_out_a_system_install(tmp_path):
     assert os.access(root / "bin" / "widgetry", os.X_OK)
     assert (root / "share" / "widgetry" / "widgetry" / "cli.py").is_file()
     extension = root / "share" / "gnome-shell" / "extensions" / EXTENSION_UUID
-    shipped = {path.name for path in extension.iterdir()}
-    expected = {path.name for path in (PROJECT / "gnome-extension").iterdir()
+    shipped = {str(path.relative_to(extension)) for path in extension.rglob("*")
+               if path.is_file()}
+    source = PROJECT / "gnome-extension"
+    expected = {str(path.relative_to(source)) for path in source.rglob("*")
                 if path.suffix in (".js", ".css") or path.name == "metadata.json"}
     assert shipped == expected
+    assert {"extension.js", "lib/render.js", "lib/config.js", "shell/desktop.js"} <= shipped
     for name in ("applications/io.github.brent_holden.Widgetry.desktop",
                  "metainfo/io.github.brent_holden.Widgetry.metainfo.xml",
                  "icons/hicolor/scalable/apps/io.github.brent_holden.Widgetry.svg",
                  "licenses/widgetry/LICENSE", "doc/widgetry/README.md"):
         assert (root / "share" / name).is_file(), name
     assert not list(tmp_path.rglob("__pycache__"))
+
+
+ZIP_ALLOW_LIST = {
+    "metadata.json", "extension.js", "stylesheet.css",
+    *(f"lib/{name}.js" for name in ("astro", "backdrop", "cards", "config", "facts", "io",
+                                     "providers", "render", "stats", "weather")),
+    "shell/calendar.js", "shell/desktop.js",
+}
+
+
+def test_extension_zip_allow_list(tmp_path):
+    if shutil.which("gnome-extensions") is None:
+        pytest.skip("gnome-extensions is not installed")
+    result = subprocess.run([str(PROJECT / "scripts" / "make-zip.sh")], capture_output=True, text=True,
+                            env={**os.environ, "WIDGETRY_ZIP_DIR": str(tmp_path)}, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    path = Path(result.stdout.strip().splitlines()[-1])
+    assert path == tmp_path / f"{EXTENSION_UUID}.shell-extension.zip"
+    names = zipfile.ZipFile(path).namelist()
+    assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/"}
+    files = {name for name in names if not name.endswith("/")}
+    assert files == ZIP_ALLOW_LIST
+    assert not [name for name in names
+                if "__pycache__" in name or "test" in name or name.split("/")[-1].startswith(".")]
+    metadata = json.loads(zipfile.ZipFile(path).read("metadata.json"))
+    assert metadata["uuid"] == EXTENSION_UUID
 
 
 def test_staged_launcher_runs(tmp_path):

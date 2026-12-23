@@ -197,7 +197,7 @@ def test_javascript_weather_helpers_match_python():
     if gjs is None:
         pytest.skip("gjs is not installed")
     script = (
-        "import {cacheKey, forecastUrl, condition} from './gnome-extension/weather.js';"
+        "import {cacheKey, forecastUrl, condition} from './gnome-extension/lib/weather.js';"
         "print(cacheKey(52.52, -13.405, 'celsius'));"
         "print(forecastUrl(52.52, -13.405, 'fahrenheit'));"
         "print(condition(96).join('|'));"

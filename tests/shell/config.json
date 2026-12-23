@@ -1,0 +1,353 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "h-note",
+   "type": "note",
+   "title": "Note",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "text": "Headless harness",
+    "align": "left"
+   }
+  },
+  {
+   "id": "h-clock",
+   "type": "clock",
+   "title": "Clock",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 156,
+   "y": 8,
+   "width": 140,
+   "refresh": 1,
+   "enabled": true,
+   "options": {
+    "show_date": true,
+    "show_seconds": true,
+    "time_format": "24-hour"
+   }
+  },
+  {
+   "id": "h-cpu",
+   "type": "cpu",
+   "title": "Cpu",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 296,
+   "y": 8,
+   "width": 140,
+   "refresh": 1,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-memory",
+   "type": "memory",
+   "title": "Memory",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 436,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-disk",
+   "type": "disk",
+   "title": "Disk",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 576,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "path": "/",
+    "show_bar": true
+   }
+  },
+  {
+   "id": "h-network",
+   "type": "network",
+   "title": "Network",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 716,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-battery",
+   "type": "battery",
+   "title": "Battery",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 856,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-temperature",
+   "type": "temperature",
+   "title": "Temperature",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 996,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-uptime",
+   "type": "uptime",
+   "title": "Uptime",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 1136,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-system",
+   "type": "system",
+   "title": "System",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-fact",
+   "type": "fact",
+   "title": "Fact",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 156,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-weather",
+   "type": "weather",
+   "title": "Weather",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 296,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "location": "Oslo",
+    "latitude": 59.91,
+    "longitude": 10.75,
+    "units": "celsius",
+    "show_forecast": true
+   }
+  },
+  {
+   "id": "h-netperf",
+   "type": "netperf",
+   "title": "Netperf",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 436,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "target": "custom",
+    "host": "192.0.2.1",
+    "show_graph": true
+   }
+  },
+  {
+   "id": "h-now-playing",
+   "type": "now_playing",
+   "title": "Now Playing",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 576,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-calendar",
+   "type": "calendar",
+   "title": "Calendar",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 716,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "show_month": true,
+    "days": 7,
+    "max_events": 2
+   }
+  },
+  {
+   "id": "h-processes",
+   "type": "processes",
+   "title": "Processes",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 856,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "sort": "cpu",
+    "count": 3,
+    "group": true
+   }
+  },
+  {
+   "id": "h-gpu",
+   "type": "gpu",
+   "title": "Gpu",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 996,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-world-clock",
+   "type": "world_clock",
+   "title": "World Clock",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 1136,
+   "y": 233,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "zones": [
+     "Europe/London",
+     "Asia/Tokyo"
+    ],
+    "time_format": "24-hour"
+   }
+  },
+  {
+   "id": "h-cores",
+   "type": "cores",
+   "title": "Cores",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 458,
+   "width": 140,
+   "refresh": 1,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-disk-io",
+   "type": "disk_io",
+   "title": "Disk Io",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 156,
+   "y": 458,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-sky",
+   "type": "sky",
+   "title": "Sky",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 296,
+   "y": 458,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "location": "Oslo",
+    "latitude": 59.91,
+    "longitude": 10.75,
+    "show_moon": true
+   }
+  },
+  {
+   "id": "h-devices",
+   "type": "devices",
+   "title": "Devices",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 436,
+   "y": 458,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {}
+  },
+  {
+   "id": "h-updates",
+   "type": "updates",
+   "title": "Updates",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 576,
+   "y": 458,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "system": true,
+    "flatpak": true
+   }
+  }
+ ]
+}

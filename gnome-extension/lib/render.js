@@ -9,7 +9,7 @@ import PangoCairo from 'gi://PangoCairo';
 
 import GLib from 'gi://GLib';
 
-import {formatBytes, formatDuration, formatRate} from './stats.js';
+import {formatBytes, formatDuration, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {ageText, condition} from './weather.js';
 import {EXTENDED, cardHeight as extendedHeight, cardModel, drawExtended} from './cards.js';
 
@@ -136,12 +136,18 @@ export class History {
         return (this._values.get(key) || []).slice();
     }
 
-    record(snapshot) {
-        this.push('cpu', snapshot.cpu.percent / 100);
-        this.push('memory', snapshot.memory.percent / 100);
-        this.push('net_down', snapshot.network.received_per_second);
-        this.push('net_up', snapshot.network.transmitted_per_second);
-        if (snapshot.disk_io) {
+    // Records the series for the snapshot fields in `needs` (all by default).
+    record(snapshot, needs = null) {
+        const want = field => !needs || needs.has(field);
+        if (want('cpu'))
+            this.push('cpu', snapshot.cpu.percent / 100);
+        if (want('memory'))
+            this.push('memory', snapshot.memory.percent / 100);
+        if (want('network')) {
+            this.push('net_down', snapshot.network.received_per_second);
+            this.push('net_up', snapshot.network.transmitted_per_second);
+        }
+        if (want('disk_io') && snapshot.disk_io) {
             this.push('disk_read', snapshot.disk_io.read_per_second);
             this.push('disk_write', snapshot.disk_io.write_per_second);
         }
@@ -200,9 +206,9 @@ export function viewModel(widget, snapshot, history, extras = {}) {
         Object.assign(model, {
             layout: 'gauge',
             fraction: snapshot.cpu.percent / 100,
-            value: `${Math.round(snapshot.cpu.percent)}%`,
+            value: `${formatFixed(snapshot.cpu.percent)}%`,
             primary: `${snapshot.cpu.cores} cores`,
-            secondary: `load ${snapshot.cpu.load[0].toFixed(2)}`,
+            secondary: `load ${formatFixed(snapshot.cpu.load[0], 2)}`,
             history: history.get('cpu'),
         });
         break;
@@ -210,7 +216,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
         Object.assign(model, {
             layout: 'gauge',
             fraction: snapshot.memory.percent / 100,
-            value: `${Math.round(snapshot.memory.percent)}%`,
+            value: `${formatFixed(snapshot.memory.percent)}%`,
             primary: `${formatBytes(snapshot.memory.used)} used`,
             secondary: `${formatBytes(snapshot.memory.available)} free`,
             history: history.get('memory'),
@@ -222,12 +228,16 @@ export function viewModel(widget, snapshot, history, extras = {}) {
             Object.assign(model, {
                 layout: 'gauge',
                 fraction: disk.percent / 100,
-                value: `${Math.round(disk.percent)}%`,
+                value: `${formatFixed(disk.percent)}%`,
                 primary: `${formatBytes(disk.free)} free`,
                 secondary: `of ${formatBytes(disk.total)} · ${options.path}`,
             });
         } else {
-            Object.assign(model, {value: 'Unavailable', primary: String(options.path)});
+            // undefined: the first background query has not answered yet.
+            Object.assign(model, {
+                value: disk === undefined ? 'Checking…' : 'Unavailable',
+                primary: String(options.path),
+            });
         }
         break;
     }
@@ -241,6 +251,8 @@ export function viewModel(widget, snapshot, history, extras = {}) {
                 primary: battery.status,
                 secondary: battery.charging || battery.full ? 'Plugged in' : 'On battery',
             });
+        } else if (battery === undefined) { // the first sample has not finished
+            Object.assign(model, {value: '–', primary: 'Checking the battery…'});
         } else {
             Object.assign(model, {value: 'AC power', primary: 'No battery detected'});
         }
@@ -258,10 +270,12 @@ export function viewModel(widget, snapshot, history, extras = {}) {
             Object.assign(model, {
                 layout: 'gauge',
                 fraction: Math.max(0, Math.min(1, celsius / 100)),
-                value: `${Math.round(celsius)}°`,
+                value: `${formatFixed(celsius)}°`,
                 primary: state,
                 secondary: temperature.sensor,
             });
+        } else if (temperature === undefined) {
+            Object.assign(model, {value: '–', primary: 'Reading the sensors…'});
         } else {
             Object.assign(model, {value: 'No sensor', primary: 'Thermal zones unavailable'});
         }
@@ -315,7 +329,7 @@ export function viewModel(widget, snapshot, history, extras = {}) {
 function degrees(value) {
     if (value === null || value === undefined || !Number.isFinite(Number(value)))
         return '–';
-    const rounded = Math.round(Number(value));
+    const rounded = roundHalfEven(Number(value));
     // A true minus sign; ASCII hyphens leave a gap with tabular figures.
     return rounded < 0 ? `−${Math.abs(rounded)}°` : `${rounded}°`;
 }

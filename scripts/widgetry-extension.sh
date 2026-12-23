@@ -67,12 +67,38 @@ require_shell_tool() {
 
 case "${1:-}" in
     install)
-        mkdir -p "$DEST"
-        for path in "$SOURCE_DIR"/metadata.json "$SOURCE_DIR"/stylesheet.css "$SOURCE_DIR"/*.js; do
-            file="$(basename "$path")"
-            cp "$path" "$DEST/$file"
-            chmod 644 "$DEST/$file"
+        # A developer checkout is often linked in place; copying onto itself
+        # (or deleting through the link) would destroy the source tree.
+        if [[ -L "$DEST" || "$(realpath -m -- "$DEST")" == "$(realpath -- "$SOURCE_DIR")" ]]; then
+            if [[ "$(realpath -m -- "$DEST")" == "$(realpath -- "$SOURCE_DIR")" ]]; then
+                echo "$DEST already points at $SOURCE_DIR; nothing to copy."
+                exit 0
+            fi
+            echo "Refusing to install over the symbolic link $DEST; remove it first." >&2
+            exit 1
+        fi
+        # Build the new tree next to the old one, then swap it in: a failed
+        # copy never leaves a half-installed extension, and 0.3.x flat files
+        # disappear with the old directory.
+        mkdir -p "$(dirname "$DEST")"
+        staging="$(mktemp -d "$(dirname "$DEST")/.$UUID.new.XXXXXX")"
+        trap 'rm -rf -- "$staging"' EXIT
+        for path in "$SOURCE_DIR"/metadata.json "$SOURCE_DIR"/stylesheet.css "$SOURCE_DIR"/*.js \
+                "$SOURCE_DIR"/lib/*.js "$SOURCE_DIR"/shell/*.js; do
+            file="${path#"$SOURCE_DIR"/}"
+            mkdir -p "$(dirname "$staging/$file")"
+            install -m 0644 "$path" "$staging/$file"
         done
+        chmod 755 "$staging"
+        if [[ -d "$DEST" ]]; then
+            old="$(mktemp -d "$(dirname "$DEST")/.$UUID.old.XXXXXX")"
+            mv -- "$DEST" "$old/extension"
+            mv -- "$staging" "$DEST"
+            rm -rf -- "$old"
+        else
+            mv -- "$staging" "$DEST"
+        fi
+        trap - EXIT
         echo "Installed $UUID to $DEST"
         echo "Use '$(basename "$0") enable-auto' to enable now or queue for next login."
         ;;

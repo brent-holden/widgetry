@@ -1,14 +1,15 @@
 // Runtime smoke test for the extension's non-Shell statistics module.
 import {
+    SNAPSHOT_FIELDS,
     StatsProvider,
     formatBytes,
     formatDuration,
     formatRate,
-    readDisk,
-} from '../gnome-extension/stats.js';
+    queryDisk,
+} from '../gnome-extension/lib/stats.js';
 
 const provider = new StatsProvider();
-const snapshot = provider.snapshot();
+const snapshot = await provider.sample(new Set(SNAPSHOT_FIELDS));
 if (!snapshot.memory || snapshot.memory.total <= 0)
     throw new Error('memory reader returned no data');
 if (!snapshot.cpu || snapshot.cpu.cores < 1)
@@ -17,7 +18,7 @@ if (!Array.isArray(snapshot.cpu.load) || snapshot.cpu.load.length !== 3)
     throw new Error('load average is malformed');
 if (!snapshot.system || !snapshot.system.os)
     throw new Error('system information is missing');
-const disk = readDisk('/');
+const disk = await queryDisk('/');
 if (!disk || disk.total <= 0)
     throw new Error('filesystem reader returned no data');
 if (formatBytes(1500) !== '1.5 KB')

@@ -1,0 +1,405 @@
+// Lenient normalization of ~/.config/widgetry/config.json for the extension.
+//
+// The Python editor validates strictly (widgetry/model.py) and writes the
+// file; the extension only reads it and must survive anything, so unknown
+// values fall back to defaults instead of failing.
+
+export const CONFIG_SCHEMA = 1;
+
+export const WIDGET_DEFAULTS = {
+    clock: {
+        title: 'Clock', refresh: 1,
+        options: {show_date: true, show_seconds: false, time_format: 'auto'},
+    },
+    cpu: {
+        title: 'CPU', refresh: 2, options: {show_bar: true},
+    },
+    memory: {
+        title: 'Memory', refresh: 2, options: {show_bar: true},
+    },
+    disk: {
+        title: 'Disk', refresh: 30, options: {path: '/', show_bar: true},
+    },
+    network: {
+        title: 'Network', refresh: 2, options: {show_bar: false},
+    },
+    battery: {
+        title: 'Battery', refresh: 30, options: {show_bar: true},
+    },
+    temperature: {
+        title: 'Temperature', refresh: 5, options: {show_bar: false},
+    },
+    uptime: {title: 'Uptime', refresh: 60, options: {}},
+    system: {
+        title: 'System', refresh: 3600,
+        options: {show_os: true, show_host: true},
+    },
+    note: {
+        title: 'Note', refresh: 3600,
+        options: {text: 'Remember something important.', align: 'left'},
+    },
+    fact: {
+        title: 'Daily Discovery', refresh: 3600,
+        options: {category: 'mixed'},
+    },
+    netperf: {
+        title: 'Network Performance', refresh: 2,
+        options: {target: 'gateway', host: '', show_graph: true},
+    },
+    now_playing: {title: 'Now Playing', refresh: 1, options: {show_art: true}},
+    calendar: {
+        title: 'Calendar', refresh: 60,
+        options: {show_month: true, days: 7, max_events: 4},
+    },
+    processes: {
+        title: 'Top Processes', refresh: 3,
+        options: {sort: 'cpu', count: 5, group: true},
+    },
+    gpu: {title: 'GPU', refresh: 2, options: {show_bar: true}},
+    world_clock: {
+        title: 'World Clock', refresh: 1,
+        options: {zones: ['America/New_York', 'Europe/London', 'Asia/Tokyo'], time_format: 'auto'},
+    },
+    cores: {title: 'CPU Cores', refresh: 1, options: {}},
+    disk_io: {title: 'Disk Activity', refresh: 1, options: {show_graph: true}},
+    sky: {
+        title: 'Sun & Moon', refresh: 60,
+        options: {location: '', latitude: null, longitude: null, show_moon: true},
+    },
+    devices: {title: 'Device Batteries', refresh: 60, options: {include_system: false}},
+    updates: {title: 'Updates', refresh: 1800, options: {system: true, flatpak: true}},
+    weather: {
+        title: 'Weather', refresh: 900,
+        options: {
+            location: '', latitude: null, longitude: null,
+            units: 'auto', show_forecast: true,
+        },
+    },
+};
+
+export function defaultConfig() {
+    return {
+        schema_version: CONFIG_SCHEMA,
+        appearance: {
+            theme: 'auto',
+            accent: 'blue',
+            scale: 1.0,
+            opacity: 0.90,
+            blur: true,
+        },
+        widgets: [
+            {
+                id: 'starter-clock', type: 'clock', title: 'Clock',
+                monitor: 0, anchor: 'top-right', x: 36, y: 36,
+                width: 250, refresh: 1, enabled: true,
+                options: {...WIDGET_DEFAULTS.clock.options},
+            },
+            {
+                id: 'starter-cpu', type: 'cpu', title: 'CPU',
+                monitor: 0, anchor: 'top-right', x: 36, y: 190,
+                width: 250, refresh: 2, enabled: true,
+                options: {...WIDGET_DEFAULTS.cpu.options},
+            },
+            {
+                id: 'starter-memory', type: 'memory', title: 'Memory',
+                monitor: 0, anchor: 'top-right', x: 36, y: 350,
+                width: 250, refresh: 2, enabled: true,
+                options: {...WIDGET_DEFAULTS.memory.options},
+            },
+        ],
+    };
+}
+
+// The same rule as widgetry/model.py. Ids become file and unit names later,
+// so anything else (for example "../x") is dropped, never repaired.
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
+const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const THEMES = ['auto', 'light', 'dark', 'transparent'];
+const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
+export const MAX_WIDGETS = 40;
+export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
+
+export function isValidId(id) {
+    return typeof id === 'string' && ID_PATTERN.test(id);
+}
+
+function clampNumber(value, low, high, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number)
+        ? Math.max(low, Math.min(high, number))
+        : fallback;
+}
+
+function normalizeWidget(raw) {
+    if (!raw || typeof raw !== 'object' || !Object.hasOwn(WIDGET_DEFAULTS, raw.type) ||
+            !isValidId(raw.id))
+        return null;
+    const defaults = WIDGET_DEFAULTS[raw.type];
+    const anchor = ANCHORS.includes(raw.anchor) ? raw.anchor : 'top-right';
+    const options = {...defaults.options};
+    if (raw.options && typeof raw.options === 'object') {
+        for (const key of Object.keys(options)) {
+            if (Object.hasOwn(raw.options, key))
+                options[key] = raw.options[key];
+        }
+    }
+    if ('zones' in options) {
+        options.zones = Array.isArray(options.zones)
+            ? options.zones.filter(zone => typeof zone === 'string').slice(0, 6) : [];
+    }
+    for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8]]) {
+        if (key in options)
+            options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
+    }
+    if ('host' in options && !HOST_PATTERN.test(String(options.host)))
+        options.host = ''; // never hand ping something that looks like an option
+    for (const key of ['latitude', 'longitude']) {
+        if (key in options && !(typeof options[key] === 'number' && Number.isFinite(options[key])))
+            options[key] = null;
+    }
+    return {
+        id: raw.id,
+        type: raw.type,
+        title: typeof raw.title === 'string' && raw.title
+            ? raw.title.slice(0, 80) : defaults.title,
+        monitor: Math.round(clampNumber(raw.monitor, 0, 15, 0)),
+        anchor,
+        x: clampNumber(raw.x, 0, 8192, 32),
+        y: clampNumber(raw.y, 0, 8192, 32),
+        width: clampNumber(raw.width, 140, 640, 250),
+        refresh: clampNumber(raw.refresh, 0.25, 86400, defaults.refresh),
+        enabled: raw.enabled !== false,
+        options,
+    };
+}
+
+// Returns a usable configuration, or null when the file is not schema 1.
+// Unknown widget types, widgets with a missing or invalid id, and repeated
+// ids (after the first) are skipped; other values are clamped.
+export function normalizeConfig(raw) {
+    // A missing widget list is an empty layout, as in model.py.
+    const items = raw && !Object.hasOwn(raw, 'widgets') ? [] : raw?.widgets;
+    if (!raw || raw.schema_version !== CONFIG_SCHEMA || !Array.isArray(items))
+        return null;
+    const appearance = raw.appearance && typeof raw.appearance === 'object'
+        ? raw.appearance : {};
+    const seen = new Set();
+    const widgets = [];
+    for (const item of items.slice(0, MAX_WIDGETS)) {
+        const widget = normalizeWidget(item);
+        if (widget && !seen.has(widget.id)) {
+            seen.add(widget.id);
+            widgets.push(widget);
+        }
+    }
+    return {
+        schema_version: CONFIG_SCHEMA,
+        appearance: {
+            theme: THEMES.includes(appearance.theme) ? appearance.theme : 'auto',
+            accent: ACCENTS.includes(appearance.accent) ? appearance.accent : 'blue',
+            scale: clampNumber(appearance.scale, 0.75, 2.0, 1.0),
+            opacity: clampNumber(appearance.opacity, 0.25, 1.0, 0.90),
+            blur: appearance.blur !== false,
+        },
+        widgets,
+    };
+}
+
+const POSITION_FIELDS = ['x', 'y', 'anchor', 'monitor'];
+
+// True when two normalized configurations differ only in where widgets sit
+// (same widgets, order, appearance and settings), so the desktop can move
+// its existing cards instead of rebuilding them.
+export function onlyPositionsChanged(before, after) {
+    if (!before || JSON.stringify(before.appearance) !== JSON.stringify(after.appearance) ||
+            before.widgets.length !== after.widgets.length)
+        return false;
+    const shape = widget => JSON.stringify({...widget, ...Object.fromEntries(
+        POSITION_FIELDS.map(field => [field, null]))});
+    return before.widgets.every((widget, index) => shape(widget) === shape(after.widgets[index]));
+}
+
+// -- Strict validation (mirrors widgetry/model.py Config.from_dict) ---------
+// Not used by the extension itself; tests/test_config_oracle.py keeps it in
+// agreement with the Python validator for the writers that come later.
+const OPTION_CHOICES = {
+    time_format: ['auto', '12-hour', '24-hour'],
+    align: ['left', 'center', 'right'],
+    category: ['mixed', 'fedora', 'linux'],
+    units: ['auto', 'celsius', 'fahrenheit'],
+    target: ['gateway', 'internet', 'custom'],
+    sort: ['cpu', 'memory'],
+};
+const BOOLEAN_OPTIONS = [
+    'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
+    'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
+    'system', 'flatpak',
+];
+const INTEGER_OPTIONS = {count: [1, 10], days: [1, 31], max_events: [1, 8]};
+const MAX_ZONES = 6;
+
+class Invalid extends Error {}
+
+function text(value, name, maximum, allowEmpty = true) {
+    if (typeof value !== 'string')
+        throw new Invalid(`${name} must be a string`);
+    if (!allowEmpty && !value.trim())
+        throw new Invalid(`${name} must not be empty`);
+    if ([...value].length > maximum)
+        throw new Invalid(`${name} exceeds ${maximum} characters`);
+    if (value.includes('\0'))
+        throw new Invalid(`${name} contains a NUL character`);
+    return value;
+}
+
+function boolean(value, name) {
+    if (typeof value !== 'boolean')
+        throw new Invalid(`${name} must be true or false`);
+    return value;
+}
+
+// JSON cannot tell 2 from 2.0 here; Python rejects 2.0 for integer fields.
+function integer(value, name, low, high) {
+    if (!Number.isInteger(value))
+        throw new Invalid(`${name} must be an integer`);
+    if (value < low || value > high)
+        throw new Invalid(`${name} must be between ${low} and ${high}`);
+    return value;
+}
+
+function number(value, name, low, high) {
+    if (typeof value !== 'number' || !Number.isFinite(value))
+        throw new Invalid(`${name} must be a number`);
+    if (value < low || value > high)
+        throw new Invalid(`${name} must be between ${low} and ${high}`);
+    return value;
+}
+
+function validZone(name, zoneExists) {
+    return (name.includes('/') || name === 'UTC') && zoneExists(name);
+}
+
+function field(raw, key, fallback) {
+    return Object.hasOwn(raw, key) ? raw[key] : fallback;
+}
+
+function validateOptions(type, raw, zoneExists) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        throw new Invalid('options must be an object');
+    const result = {...WIDGET_DEFAULTS[type].options};
+    for (const [key, value] of Object.entries(raw)) {
+        if (!Object.hasOwn(result, key))
+            throw new Invalid(`unknown ${type} option: ${key}`);
+        if (BOOLEAN_OPTIONS.includes(key)) {
+            result[key] = boolean(value, key);
+        } else if (Object.hasOwn(INTEGER_OPTIONS, key)) {
+            result[key] = integer(value, key, ...INTEGER_OPTIONS[key]);
+        } else if (key === 'host') {
+            const host = text(value, 'host', 253).trim();
+            if (host && !HOST_PATTERN.test(host))
+                throw new Invalid('host must be a host name or IP address');
+            result[key] = host;
+        } else if (key === 'zones') {
+            if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ZONES)
+                throw new Invalid(`zones must be a list of 1-${MAX_ZONES} time zones`);
+            for (const zone of value) {
+                if (typeof zone !== 'string' || !validZone(zone, zoneExists))
+                    throw new Invalid(`unknown time zone: ${zone}`);
+            }
+            result[key] = [...value];
+        } else if (key === 'path') {
+            const path = text(value, 'disk path', 512, false);
+            if (!path.startsWith('/'))
+                throw new Invalid('disk path must be absolute');
+            result[key] = path;
+        } else if (key === 'text') {
+            result[key] = text(value, 'note text', 2000);
+        } else if (key === 'location') {
+            result[key] = text(value, 'location', 120);
+        } else if (key === 'latitude' || key === 'longitude') {
+            const limit = key === 'latitude' ? 90 : 180;
+            result[key] = value === null ? null : number(value, key, -limit, limit);
+        } else if (!OPTION_CHOICES[key]?.includes(value)) {
+            throw new Invalid(`${key} must be one of: ${(OPTION_CHOICES[key] ?? []).join(', ')}`);
+        } else {
+            result[key] = value;
+        }
+    }
+    if ('latitude' in result && (result.latitude === null) !== (result.longitude === null))
+        throw new Invalid(`${type} latitude and longitude must be set together`);
+    if (type === 'netperf' && result.target === 'custom' && !result.host)
+        throw new Invalid('choose a host for a custom network target');
+    return result;
+}
+
+function validateWidget(raw, zoneExists) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        throw new Invalid('widget must be an object');
+    if (!isValidId(raw.id))
+        throw new Invalid("widget id must be 1-64 letters, digits, '_' or '-'");
+    if (typeof raw.type !== 'string' || !Object.hasOwn(WIDGET_DEFAULTS, raw.type))
+        throw new Invalid(`unknown widget type: ${raw.type}`);
+    const anchor = field(raw, 'anchor', 'top-right');
+    if (!ANCHORS.includes(anchor))
+        throw new Invalid(`anchor must be one of: ${ANCHORS.join(', ')}`);
+    return {
+        id: raw.id,
+        type: raw.type,
+        title: text(field(raw, 'title', WIDGET_DEFAULTS[raw.type].title), 'title', 80, false),
+        monitor: integer(field(raw, 'monitor', 0), 'monitor', 0, 15),
+        anchor,
+        x: integer(field(raw, 'x', 32), 'x', 0, 8192),
+        y: integer(field(raw, 'y', 32), 'y', 0, 8192),
+        width: integer(field(raw, 'width', 250), 'width', 140, 640),
+        refresh: number(field(raw, 'refresh', 2.0), 'refresh', 0.25, 86400),
+        enabled: boolean(field(raw, 'enabled', true), 'enabled'),
+        options: validateOptions(raw.type, field(raw, 'options', {}), zoneExists),
+    };
+}
+
+// {ok: true, config} or {ok: false, error}. zoneExists(name) reports whether
+// an IANA zone is installed (GLib.TimeZone in GJS).
+export function validateConfig(raw, zoneExists) {
+    try {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+            throw new Invalid('configuration root must be an object');
+        const version = raw.schema_version;
+        if (!Number.isInteger(version))
+            throw new Invalid('schema_version must be an integer');
+        if (version !== CONFIG_SCHEMA)
+            throw new Invalid(`unsupported schema_version: ${version}`);
+        const rawWidgets = field(raw, 'widgets', []);
+        if (!Array.isArray(rawWidgets))
+            throw new Invalid('widgets must be a list');
+        if (rawWidgets.length > MAX_WIDGETS)
+            throw new Invalid(`cannot configure more than ${MAX_WIDGETS} widgets`);
+        const widgets = rawWidgets.map(item => validateWidget(item, zoneExists));
+        if (new Set(widgets.map(widget => widget.id)).size !== widgets.length)
+            throw new Invalid('widget ids must be unique');
+        const appearance = field(raw, 'appearance', {});
+        if (!appearance || typeof appearance !== 'object' || Array.isArray(appearance))
+            throw new Invalid('appearance must be an object');
+        const theme = field(appearance, 'theme', 'auto');
+        const accent = field(appearance, 'accent', 'blue');
+        const config = {
+            schema_version: CONFIG_SCHEMA,
+            appearance: {
+                theme, accent,
+                scale: number(field(appearance, 'scale', 1.0), 'scale', 0.75, 2.0),
+                opacity: number(field(appearance, 'opacity', 0.90), 'opacity', 0.25, 1.0),
+                blur: boolean(field(appearance, 'blur', true), 'blur'),
+            },
+            widgets,
+        };
+        if (!THEMES.includes(theme))
+            throw new Invalid(`theme must be one of: ${THEMES.join(', ')}`);
+        if (!ACCENTS.includes(accent))
+            throw new Invalid(`accent must be one of: ${ACCENTS.join(', ')}`);
+        return {ok: true, config};
+    } catch (error) {
+        if (error instanceof Invalid)
+            return {ok: false, error: error.message};
+        throw error;
+    }
+}
