@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -21,4 +22,7 @@ def test_gjs_unit_tests():
                             cwd=PROJECT, env=env, capture_output=True, text=True,
                             timeout=300, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "# 0 failed" in result.stdout or " 0 failed" in result.stdout
+    summary = re.search(r"^# (\d+) passed, (\d+) failed$", result.stdout, re.MULTILINE)
+    assert summary, result.stdout
+    # Catches a discovery problem that silently runs only some of the files.
+    assert int(summary.group(1)) >= 50 and summary.group(2) == "0", summary.group(0)

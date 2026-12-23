@@ -69,6 +69,10 @@ async function main() {
         }
     }
     print(`\n# ${passed} passed, ${failed} failed`);
+    if (passed + failed === 0) {
+        print('not ok - no tests found');
+        return 1;
+    }
     return failed ? 1 : 0;
 }
 
