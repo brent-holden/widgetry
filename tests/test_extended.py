@@ -392,8 +392,17 @@ def test_cores_gpu_disk_devices_updates_cards():
     assert card("updates", {"system": 0, "flatpak": 0, "checked_at": NOW.timestamp()})["headline_good"]
 
 
-def test_sky_card():
-    model = card("sky", location="Boston", latitude=42.36, longitude=-71.06)
+def test_sky_card(monkeypatch):
+    import time
+
+    # Times are shown in local time; pin the zone so the result is the same everywhere.
+    monkeypatch.setenv("TZ", "America/New_York")
+    time.tzset()
+    try:
+        model = card("sky", location="Boston", latitude=42.36, longitude=-71.06)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
     assert model["layout"] == "sky" and model["sunrise"] == "7:11 AM" and model["sunset"] == "4:15 PM"
     assert 0 < model["sun"] < 1 and "Full moon" in model["moon"]
     assert card("sky")["value"] == "Pick a city"

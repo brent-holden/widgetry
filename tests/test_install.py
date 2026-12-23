@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+
+import pytest
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -116,6 +118,17 @@ def test_extension_install_and_uninstall(tmp_path):
     assert not destination.exists()
 
 
+def _has_shell_schema() -> bool:
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio
+
+    source = Gio.SettingsSchemaSource.get_default()
+    return source is not None and source.lookup("org.gnome.shell", True) is not None
+
+
+@pytest.mark.skipif(not _has_shell_schema(), reason="needs GNOME Shell's org.gnome.shell schema")
 def test_enable_auto_queues_once_for_next_login(tmp_path):
     home = tmp_path / "home"
     config = tmp_path / "config"
