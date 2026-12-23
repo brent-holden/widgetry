@@ -23,6 +23,10 @@ import {ShellCalendar} from './calendar.js';
 
 const TICK_MS = 250;
 const SAMPLE_MS = 1000;
+// Card updates per tick stop after this much main-loop time; the rest wait
+// for the next tick, so many widgets that fall due together do not add up
+// to one long frame.
+const TICK_BUDGET_US = 4000;
 const RELOAD_DELAY_MS = 120;
 const CONFIG_POLL_SECONDS = 10;
 
@@ -285,8 +289,11 @@ export class Desktop {
     }
 
     _rebuild() {
-        if (!this._config)
-            return;
+        if (this._config)
+            this._time('rebuild', () => this._rebuildActors());
+    }
+
+    _rebuildActors() {
         this._destroyActors();
         this._backdrops.reload();
         const appearance = this._config.appearance;
@@ -298,13 +305,18 @@ export class Desktop {
             this._freshNeeds = true;
         this._needs = needs;
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
+        const deadline = GLib.get_monotonic_time() + TICK_BUDGET_US;
         for (const widget of enabled) {
             const actor = new St.DrawingArea({reactive: false});
+            // Cards left over when the budget runs out are due at the next tick.
             const entry = {actor, widget, model: null, height: 0, lastUpdate: 0};
             actor.connect('repaint', area => this._paint(entry, area));
             parent.add_child(actor);
             this._actors.set(widget.id, entry);
-            this._update(entry);
+            if (GLib.get_monotonic_time() < deadline) {
+                this._update(entry);
+                entry.lastUpdate = GLib.get_monotonic_time() / 1000;
+            }
         }
     }
 
@@ -403,11 +415,15 @@ export class Desktop {
                 }
             });
         }
-        for (const entry of this._actors.values()) {
-            if (now - entry.lastUpdate >= entry.widget.refresh * 1000) {
-                this._update(entry);
-                entry.lastUpdate = now;
-            }
+        const deadline = GLib.get_monotonic_time() + TICK_BUDGET_US;
+        const due = [...this._actors.values()]
+            .filter(entry => now - entry.lastUpdate >= entry.widget.refresh * 1000)
+            .sort((a, b) => a.lastUpdate - b.lastUpdate);
+        for (const entry of due) {
+            this._update(entry);
+            entry.lastUpdate = now;
+            if (GLib.get_monotonic_time() >= deadline)
+                break;
         }
     }
 
