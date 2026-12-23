@@ -49,7 +49,11 @@ describe('normalizeConfig', () => {
         assertEqual(normalizeConfig(config([widget('a')], {schema_version: 2})), null);
         assertEqual(normalizeConfig(config([widget('a')], {schema_version: '1'})), null);
         assertEqual(normalizeConfig(null), null);
-        assertEqual(normalizeConfig({schema_version: 1}), null);
+        assertEqual(normalizeConfig({schema_version: 1, widgets: {}}), null);
+    });
+
+    it('treats a missing widget list as an empty layout, like model.py', () => {
+        assertEqual(normalizeConfig({schema_version: 1}).widgets, []);
     });
 
     it('round-trips the v1 starter layout', () => {

@@ -96,14 +96,16 @@ export function needsFor(types) {
     return needs;
 }
 
-// What cards show before the first sample: zeros and "no sensor" states.
+// What cards show before the first sample. Battery and temperature are
+// undefined (not yet read) rather than null (absent), so their cards show
+// "–" instead of claiming there is no battery or sensor.
 export function emptySnapshot() {
     return {
         cpu: {percent: 0, cores: GLib.get_num_processors(), load: [0, 0, 0]},
         memory: {total: 0, available: 0, used: 0, percent: 0},
         network: {received: 0, transmitted: 0, received_per_second: 0, transmitted_per_second: 0},
-        battery: null,
-        temperature: null,
+        battery: undefined,
+        temperature: undefined,
         uptime: 0,
         cores: [],
         disk_io: {read_per_second: 0, write_per_second: 0, busy: 0, disks: 0},
@@ -276,8 +278,13 @@ function diskUsage(path, info) {
 }
 
 // Filesystem usage without blocking the caller (resolves null on failure).
+// A path that is not a string (a hand-edited config) is unavailable too.
 export function queryDisk(path, cancellable = null) {
     return new Promise(resolve => {
+        if (typeof path !== 'string' || !path) {
+            resolve(null);
+            return;
+        }
         Gio.File.new_for_path(path).query_filesystem_info_async(
             'filesystem::size,filesystem::free', GLib.PRIORITY_LOW, cancellable, (file, result) => {
                 try {
@@ -315,13 +322,12 @@ export class DiskReader {
                 now - (this._started.get(path) ?? -Infinity) >= maxAge) {
             this._pending.add(path);
             this._started.set(path, now);
-            this._query(path, this._cancellable).then(value => {
-                this._pending.delete(path);
+            this._query(path, this._cancellable).catch(() => null).then(value => {
                 if (this._cancellable.is_cancelled())
                     return;
                 this._values.set(path, value);
                 onDone?.();
-            });
+            }).finally(() => this._pending.delete(path));
         }
         return this._values.get(path);
     }
@@ -361,12 +367,16 @@ export class GpuReader {
         if (!this._pending && !this._destroyed && now - this._started >= maxAge) {
             this._pending = true;
             this._started = now;
-            this.query().then(value => {
-                this._pending = false;
+            this.query().catch(error => {
+                console.warn(`Widgetry: could not read the GPU: ${error}`);
+                return null;
+            }).then(value => {
                 if (this._destroyed)
                     return;
                 this._value = value;
                 onDone?.();
+            }).finally(() => {
+                this._pending = false;
             });
         }
         return this._value ?? null;
@@ -661,9 +671,12 @@ export class StatsProvider {
     processes(options, onDone) {
         if (!this._processRun && !this._destroyed && monotonicSeconds() - this._processSampled >= 0.9) {
             this._processRun = this._scanProcesses().then(() => {
-                this._processRun = null;
                 if (!this._destroyed)
                     onDone?.();
+            }, error => {
+                console.warn(`Widgetry: could not list processes: ${error}`);
+            }).finally(() => {
+                this._processRun = null;
             });
         }
         return topProcesses(this._processPrevious, this._processes, this._processElapsed, options);

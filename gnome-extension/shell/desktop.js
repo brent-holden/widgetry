@@ -12,7 +12,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {BackdropManager, closeStream, pixbufToSurface} from '../lib/backdrop.js';
-import {defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
+import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {dailyFact} from '../lib/facts.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
@@ -218,7 +218,9 @@ export class Desktop {
         const text = await new Promise(resolve => {
             Gio.File.new_for_path(this._configPath).load_contents_async(this._cancellable, (file, result) => {
                 try {
-                    resolve(decodeText(file.load_contents_finish(result)[1]));
+                    const [, contents] = file.load_contents_finish(result);
+                    // Too large: unusable like a broken edit (keeps the last good layout).
+                    resolve(contents.length > MAX_CONFIG_BYTES ? '' : decodeText(contents));
                 } catch (_error) {
                     resolve(null);
                 }
@@ -411,7 +413,6 @@ export class Desktop {
             this._lastSample = now;
             const needs = this._needs;
             this._provider.sample(needs).then(snapshot => {
-                this._sampling = false;
                 if (this._destroyed)
                     return;
                 this._history.record(snapshot, needs);
@@ -420,6 +421,10 @@ export class Desktop {
                     for (const entry of this._actors.values())
                         this._update(entry);
                 }
+            }).catch(error => {
+                console.warn(`Widgetry: could not sample statistics: ${error}`);
+            }).finally(() => {
+                this._sampling = false;
             });
         }
         const deadline = GLib.get_monotonic_time() + TICK_BUDGET_US;

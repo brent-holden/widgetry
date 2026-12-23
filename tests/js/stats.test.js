@@ -74,7 +74,7 @@ describe('StatsProvider.sample', () => {
         assertEqual(fs.lists, []);
         assertEqual(snapshot.memory.percent, 60);
         assertEqual(snapshot.cpu.load, [0.5, 0.4, 0.3]);
-        assertEqual(snapshot.temperature, null); // untouched placeholder
+        assertEqual(snapshot.temperature, undefined); // untouched: not read yet
     });
 
     it('never touches thermal zones without a Temperature widget', async () => {
@@ -225,6 +225,8 @@ describe('first frame', () => {
             const text = JSON.stringify(model, (_key, value) => value instanceof Set ? [...value] : value);
             assert(!/undefined|NaN|\[object/.test(text), `${type}: ${text}`);
             assert(model.title && model.layout, type);
+            if (type === 'battery' || type === 'temperature')
+                assertEqual(model.value, '–', `${type} must not claim the hardware is missing`);
         }
     });
 });

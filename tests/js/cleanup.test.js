@@ -4,7 +4,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {CANCELLED, Providers, runCommand, systemUpdates} from '../../gnome-extension/lib/providers.js';
-import {DiskReader} from '../../gnome-extension/lib/stats.js';
+import {DiskReader, GpuReader, StatsProvider} from '../../gnome-extension/lib/stats.js';
+import {History, viewModel} from '../../gnome-extension/lib/render.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {FakeRunner, marker, processesMatching, settle, sleep, withEnv} from './helpers.js';
 
@@ -155,5 +156,47 @@ describe('DiskReader', () => {
         resolvers[2]({path: '/nfs', percent: 2});
         await settle();
         assertEqual(done, 1);
+    });
+});
+
+describe('failed reads release their single-flight slot', () => {
+    it('shows a non-string disk path as Unavailable, not Checking forever', async () => {
+        const reader = new DiskReader();
+        for (const path of [null, 5, '']) {
+            reader.read(path, 0);
+            await sleep(50);
+            assertEqual(reader.read(path, 3600), null, String(path));
+            assertEqual(reader._pending.size, 0);
+            const widget = {id: 'd', type: 'disk', title: 'Disk', width: 250, options: {path}};
+            assertEqual(viewModel(widget, {}, new History(), {disk: reader.read(path, 3600)}).value,
+                'Unavailable');
+        }
+        reader.destroy();
+    });
+
+    it('recovers when a disk query rejects', async () => {
+        let calls = 0;
+        const reader = new DiskReader(() => {
+            calls++;
+            return Promise.reject(new Error('boom'));
+        });
+        reader.read('/x', 0);
+        await settle();
+        assertEqual(reader.read('/x', 0), null);
+        await settle();
+        assertEqual(calls, 2); // the slot was released, so the second read queried again
+        reader.destroy();
+    });
+
+    it('recovers when a GPU or process scan rejects', async () => {
+        const failing = {list: () => Promise.reject(new Error('boom')), read: () => Promise.resolve(null)};
+        const gpu = new GpuReader(failing);
+        gpu.read(0);
+        await settle();
+        assertEqual(gpu._pending, false);
+        const stats = new StatsProvider(failing);
+        stats.processes({});
+        await settle();
+        assertEqual(stats._processRun, null);
     });
 });

@@ -118,6 +118,7 @@ const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 export const MAX_WIDGETS = 40;
+export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
 
 export function isValidId(id) {
     return typeof id === 'string' && ID_PATTERN.test(id);
@@ -177,13 +178,15 @@ function normalizeWidget(raw) {
 // Unknown widget types, widgets with a missing or invalid id, and repeated
 // ids (after the first) are skipped; other values are clamped.
 export function normalizeConfig(raw) {
-    if (!raw || raw.schema_version !== CONFIG_SCHEMA || !Array.isArray(raw.widgets))
+    // A missing widget list is an empty layout, as in model.py.
+    const items = raw && !Object.hasOwn(raw, 'widgets') ? [] : raw?.widgets;
+    if (!raw || raw.schema_version !== CONFIG_SCHEMA || !Array.isArray(items))
         return null;
     const appearance = raw.appearance && typeof raw.appearance === 'object'
         ? raw.appearance : {};
     const seen = new Set();
     const widgets = [];
-    for (const item of raw.widgets.slice(0, MAX_WIDGETS)) {
+    for (const item of items.slice(0, MAX_WIDGETS)) {
         const widget = normalizeWidget(item);
         if (widget && !seen.has(widget.id)) {
             seen.add(widget.id);

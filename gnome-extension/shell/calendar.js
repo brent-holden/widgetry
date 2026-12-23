@@ -21,8 +21,9 @@ export class ShellCalendar {
         this._privateDirectory = null;
         // 0.3.x kept the copy in ~/.cache; event titles belong in the runtime
         // directory, which is private and cleared at logout.
-        deleteAsync(GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry', 'calendar.json']),
-            this._cancellable);
+        const cache = GLib.getenv('WIDGETRY_CACHE_DIR') ||
+            GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry']);
+        deleteAsync(GLib.build_filenamev([cache, 'calendar.json']), this._cancellable);
     }
 
     destroy() {

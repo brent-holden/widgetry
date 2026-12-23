@@ -251,6 +251,8 @@ export function viewModel(widget, snapshot, history, extras = {}) {
                 primary: battery.status,
                 secondary: battery.charging || battery.full ? 'Plugged in' : 'On battery',
             });
+        } else if (battery === undefined) { // the first sample has not finished
+            Object.assign(model, {value: '–', primary: 'Checking the battery…'});
         } else {
             Object.assign(model, {value: 'AC power', primary: 'No battery detected'});
         }
@@ -272,6 +274,8 @@ export function viewModel(widget, snapshot, history, extras = {}) {
                 primary: state,
                 secondary: temperature.sensor,
             });
+        } else if (temperature === undefined) {
+            Object.assign(model, {value: '–', primary: 'Reading the sensors…'});
         } else {
             Object.assign(model, {value: 'No sensor', primary: 'Thermal zones unavailable'});
         }
