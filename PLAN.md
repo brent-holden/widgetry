@@ -47,6 +47,8 @@ the editor can be closed after configuration.
       soft shadows, and light/dark/transparent styles.
 - [x] Drag-to-place desktop canvas with the user's wallpaper, hit-testing,
       on-screen clamping, grid snapping, and nearest-corner re-anchoring.
+- [x] Direct desktop dragging while the app or Settings window is open, with
+      drops sent back to the editor for validated, conflict-safe saving.
 - [x] Clock follows GNOME's 12/24-hour setting when set to automatic.
 - [x] Screenshots captured from a headless GNOME Shell 51 session.
 

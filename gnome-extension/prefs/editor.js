@@ -13,6 +13,7 @@ import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
+import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
 import {Providers} from '../lib/providers.js';
 import {palette} from '../lib/render.js';
@@ -46,6 +47,52 @@ function settingsFor(schema) {
     return source?.lookup(schema, true) ? new Gio.Settings({schema_id: schema}) : null;
 }
 
+// One configurator service per prefs process, shared by any open windows.
+// The extension watches PREFS_NAME and sends desktop drops here; this process
+// stays the writer, so its store's locking and conflict handling apply.
+const configuratorEditors = new Set();
+let configuratorObject = null;
+let configuratorOwner = 0;
+
+function currentConfiguratorEditor() {
+    return [...configuratorEditors].at(-1) ?? null;
+}
+
+function registerConfigurator(editor) {
+    configuratorEditors.add(editor);
+    if (configuratorObject === null && Gio.DBus.session) {
+        try {
+            configuratorObject = Gio.DBusExportedObject.wrapJSObject(CONFIGURATOR_XML, {
+                PlaceWidget(id, monitor, anchor, x, y) {
+                    const current = currentConfiguratorEditor();
+                    return current ? current.placeFromDesktop(id, monitor, anchor, x, y) : false;
+                },
+            });
+            configuratorObject.export(Gio.DBus.session, CONFIGURATOR_PATH);
+            configuratorOwner = Gio.bus_own_name_on_connection(
+                Gio.DBus.session, CONFIGURATOR_PREFS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
+        } catch (error) {
+            console.warn(`Widgetry: could not export the configurator: ${error}`);
+            configuratorObject = null;
+            configuratorOwner = 0;
+        }
+    }
+    let registered = true;
+    return () => {
+        if (!registered)
+            return;
+        registered = false;
+        configuratorEditors.delete(editor);
+        if (configuratorEditors.size || configuratorObject === null)
+            return;
+        if (configuratorOwner)
+            Gio.bus_unown_name(configuratorOwner);
+        configuratorObject.unexport();
+        configuratorObject = null;
+        configuratorOwner = 0;
+    };
+}
+
 // ctx.uuid comes from the host (ExtensionPreferences.uuid).
 export function buildPreferences(window, {uuid}) {
     return new Editor(window, uuid);
@@ -56,6 +103,8 @@ export class Editor {
         this.window = window;
         this.uuid = uuid;
         this.registry = new Registry();
+        this._releaseConfigurator = registerConfigurator(this);
+        this.registry.own({destroy: () => this._releaseConfigurator()});
         this.toasts = [];
         this.rows = new Map();
         this.editing = null; // {id, page}
@@ -453,6 +502,26 @@ export class Editor {
             row.set_subtitle(rowSubtitle(widget));
         for (const canvas of [this.canvas, this.editing?.canvas])
             canvas?.queueDraw();
+    }
+
+    // A drop on the desktop itself, sent by the extension while this window is
+    // open. The store applies the same validation and writes the file.
+    placeFromDesktop(id, monitor, anchor, x, y) {
+        if (!this.loaded || this.store.readOnly || !Object.hasOwn(ANCHOR_LABELS, anchor))
+            return false;
+        if (!this._widget(id))
+            return false;
+        const placed = this.apply(ops.place(id, {
+            monitor: Math.max(0, Math.min(15, Math.trunc(Number(monitor)) || 0)),
+            anchor,
+            x: Math.max(0, Math.trunc(Number(x)) || 0),
+            y: Math.max(0, Math.trunc(Number(y)) || 0),
+        }));
+        if (placed) {
+            this._selected(id);
+            this._moved(id);
+        }
+        return placed;
     }
 
     _selected(id) {

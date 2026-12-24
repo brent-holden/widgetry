@@ -59,6 +59,9 @@ extension's settings window first (one prefs window per host).
       widgetry@brent-holden.github.io`).
 - [ ] Desktop preview: dragging a card moves the real desktop card, which
       lands where the preview shows it and re-anchors to the nearest corner.
+- [ ] With Settings open, the real desktop cards have an accent outline and
+      can be dragged directly on the desktop. A drop saves, re-anchors, and
+      closing Settings removes the outline and makes cards click-through.
 - [ ] The form of every widget type changes the desktop card.
 - [ ] City search in the Weather and Sun & Moon forms: search, pick one of
       several results, and the card updates (this is the only part that
@@ -83,6 +86,9 @@ extension's settings window first (one prefs window per host).
 - [ ] Drag each widget on the editor's desktop preview: the real desktop card
       follows while dragging, lands where the preview shows it, and re-anchors
       to the nearest corner on release.
+- [ ] With the Widgetry app open, drag each widget on the desktop itself: the
+      card follows the pointer, snaps to the 4 px grid, and saves on release.
+      Closing the app makes the cards click-through again.
 - [ ] Multi-monitor: each corner and display selection, monitor hotplug, and
       different scale factors keep widgets on the intended work area.
 - [ ] Theme/accent/scale/opacity, overview transitions, lock/unlock, and

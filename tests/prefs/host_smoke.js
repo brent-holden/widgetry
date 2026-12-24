@@ -29,6 +29,8 @@ const {ExtensionPrefsDialog} = await import('resource:///org/gnome/Shell/Extensi
 const UUID = 'widgetry@brent-holden.github.io';
 const OUT = env('WIDGETRY_PREFS_OUT');
 const extensionDir = Gio.File.new_for_path(env('WIDGETRY_PREFS_EXTENSION'));
+const {CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, CONFIGURATOR_PREFS_NAME} =
+    await import(extensionDir.get_child('lib/editorlink.js').get_uri());
 const [, metadataBytes] = extensionDir.get_child('metadata.json').load_contents(null);
 const metadata = JSON.parse(new TextDecoder().decode(metadataBytes));
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
@@ -287,6 +289,32 @@ async function canvasDrag(dialog, editor) {
     dialog.pop_subpage();
     await sleep(50);
     steps.push('drag');
+}
+
+// The extension sends desktop drops to the open Settings window over D-Bus.
+async function desktopPlacement(editor) {
+    const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
+    const saved = await new Promise(resolve => {
+        Gio.DBus.session.call(
+            CONFIGURATOR_PREFS_NAME, CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, 'PlaceWidget',
+            new GLib.Variant('(sisii)', [clock.id, 0, 'bottom-right', 17, 19]),
+            new GLib.VariantType('(b)'), Gio.DBusCallFlags.NONE, 2000, null,
+            (connection, result) => {
+                try {
+                    const [answer] = connection.call_finish(result).recursiveUnpack();
+                    resolve(answer);
+                } catch (error) {
+                    check(false, `desktop placement D-Bus call failed: ${error}`);
+                    resolve(false);
+                }
+            });
+    });
+    check(saved, 'the Settings window refused a desktop placement');
+    await landed('desktop placement', config => {
+        const widget = config.widgets.find(item => item.id === clock.id);
+        return widget.anchor === 'bottom-right' && widget.x === 17 && widget.y === 19;
+    });
+    steps.push('desktop-placement');
 }
 
 async function editorForms(dialog, editor) {
@@ -600,6 +628,7 @@ async function main() {
             check(editor.rows.size === 3, `expected the 3 starter widgets, have ${editor.rows.size}`);
             await layout(dialog, editor);
             await canvasDrag(dialog, editor);
+            await desktopPlacement(editor);
             await editorForms(dialog, editor);
             await listOps(dialog, editor);
             await zonesAndHosts(dialog, editor);

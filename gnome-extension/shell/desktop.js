@@ -13,17 +13,21 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
+import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
+    CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
-import {SHADOW, drawCard, palette} from '../lib/render.js';
-import {Scene, placeCard} from '../lib/scene.js';
-import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
+import {SHADOW, drawCard, palette, rounded} from '../lib/render.js';
+import {Scene, marginsFor, nearestAnchor, placeCard} from '../lib/scene.js';
+import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
 
 const TICK_MS = 250;
 const RELOAD_DELAY_MS = 120;
 const CONFIG_POLL_SECONDS = 10;
+const DRAG_SNAP = 4;
+const DRAG_THRESHOLD = 2;
 
 // WIDGETRY_DEBUG_TIMING=<ms> logs callbacks slower than <ms> (see
 // docs/manual-tests.md). Read once per enable().
@@ -61,6 +65,14 @@ export class Desktop {
         this._configReload = false;
         this._configMonitor = null;
         this._reloadSource = 0;
+        this._editMode = false;
+        this._editorNames = new Set();
+        this._editWatchIds = [];
+        this._drag = null;
+        this._dragGrab = null;
+        this._dragMotionId = 0;
+        this._dragReleaseId = 0;
+        this._dragSerial = 0;
         this._interfaceSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.interface',
         });
@@ -87,6 +99,7 @@ export class Desktop {
         ]);
         this._startConfigMonitor();
         this._loadConfig();
+        this._watchConfigurators();
 
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
             this._time('tick', () => this._tick());
@@ -102,6 +115,10 @@ export class Desktop {
 
     destroy() {
         this._destroyed = true;
+        this._cancelDrag();
+        for (const id of this._editWatchIds.splice(0))
+            Gio.bus_unwatch_name(id);
+        this._editorNames.clear();
         if (this._tickId) {
             GLib.source_remove(this._tickId);
             this._tickId = 0;
@@ -151,6 +168,8 @@ export class Desktop {
         this._config = null;
         this._configText = null;
         this._configPath = null;
+        this._editorNames = null;
+        this._editWatchIds = null;
     }
 
     _time(name, body) {
@@ -256,8 +275,49 @@ export class Desktop {
             this._rebuild();
     }
 
+    // -- Configurator presence ------------------------------------------
+    // The app owns its application name; the Settings window owns a second
+    // name while it is open. Either one makes the desktop widgets draggable.
+    _watchConfigurators() {
+        const watch = name => Gio.bus_watch_name(
+            Gio.BusType.SESSION, name, Gio.BusNameWatcherFlags.NONE,
+            () => {
+                if (this._destroyed)
+                    return;
+                this._editorNames.add(name);
+                this._setEditMode(true);
+            },
+            () => {
+                if (this._destroyed)
+                    return;
+                this._editorNames.delete(name);
+                this._setEditMode(this._editorNames.size > 0);
+            });
+        this._editWatchIds.push(watch(CONFIGURATOR_APP_ID), watch(CONFIGURATOR_PREFS_NAME));
+    }
+
+    _setEditMode(enabled) {
+        if (this._destroyed)
+            return;
+        enabled = Boolean(enabled);
+        if (this._editMode === enabled)
+            return;
+        this._editMode = enabled;
+        if (!enabled)
+            this._cancelDrag();
+        for (const entry of this._actors.values())
+            this._setActorEditMode(entry);
+        this._repaintAll();
+    }
+
+    _setActorEditMode(entry) {
+        entry.actor.reactive = this._editMode;
+        entry.actor.track_hover = this._editMode;
+    }
+
     // -- Actor lifecycle ------------------------------------------------
     _destroyActors() {
+        this._cancelDrag();
         for (const entry of this._actors.values())
             entry.actor.destroy();
         this._actors.clear();
@@ -301,8 +361,11 @@ export class Desktop {
             appearance.theme, appearance.accent, appearance.opacity, this._isDark());
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
         for (const entry of this._scene.setConfig(this._config)) {
-            entry.actor = new St.DrawingArea({reactive: false});
+            entry.actor = new St.DrawingArea({reactive: this._editMode});
+            entry.actor.track_hover = this._editMode;
             entry.actor.connect('repaint', area => this._paint(entry, area));
+            entry.actor.connect('button-press-event', (actor, event) =>
+                this._onWidgetButtonPress(entry, actor, event));
             parent.add_child(entry.actor);
             this._actors.set(entry.widget.id, entry);
         }
@@ -333,6 +396,13 @@ export class Desktop {
                 cr.scale(scale, scale);
                 cr.translate(SHADOW, SHADOW);
                 drawCard(cr, entry.model, entry.widget.width, this._colors, this._backdropFor(entry));
+                if (this._editMode) {
+                    // A visible affordance that the desktop itself is editable.
+                    rounded(cr, 0, 0, entry.widget.width, entry.height, 22);
+                    cr.setSourceRGBA(...this._colors.accent, 0.9);
+                    cr.setLineWidth(2 / scale);
+                    cr.stroke();
+                }
             });
         } catch (error) {
             console.error(`Widgetry: could not draw ${entry.widget.type}: ${error}`);
@@ -379,6 +449,181 @@ export class Desktop {
     _refreshType(type) {
         if (!this._destroyed)
             this._scene.refreshType(type);
+    }
+
+    // -- Desktop dragging ------------------------------------------------
+    _onWidgetButtonPress(entry, _actor, event) {
+        if (!this._editMode || this._drag || event.get_button() !== 1)
+            return false;
+        const [x, y] = event.get_coords();
+        return this._beginDrag(entry, x, y);
+    }
+
+    _beginDrag(entry, x, y) {
+        if (!this._editMode || this._drag || !entry?.actor || !this._config)
+            return false;
+        const monitors = Main.layoutManager.monitors || [];
+        if (!monitors.length)
+            return false;
+        const monitor = Math.min(entry.widget.monitor, monitors.length - 1);
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitor);
+        const scale = this._config.appearance.scale;
+        const place = placeCard(entry.widget, entry.height, area, scale);
+        this._drag = {
+            entry, monitor, area, scale,
+            startX: x, startY: y,
+            cardX: place.cardX, cardY: place.cardY,
+            original: {
+                monitor: entry.widget.monitor,
+                anchor: entry.widget.anchor,
+                x: entry.widget.x,
+                y: entry.widget.y,
+            },
+            moved: false,
+            serial: ++this._dragSerial,
+        };
+        try {
+            this._dragGrab = global.stage.grab(entry.actor);
+        } catch (_error) {
+            this._dragGrab = null;
+        }
+        this._dragMotionId = global.stage.connect('motion-event', (_actor, event) => {
+            if (!this._drag)
+                return false;
+            const [px, py] = event.get_coords();
+            this._moveDrag(px, py);
+            return true;
+        });
+        this._dragReleaseId = global.stage.connect('button-release-event', (_actor, event) => {
+            if (!this._drag)
+                return false;
+            const [px, py] = event.get_coords();
+            this._finishDrag(px, py);
+            return true;
+        });
+        return true;
+    }
+
+    _dragOrigin(drag, x, y) {
+        const {area, scale} = drag;
+        const cardW = drag.entry.widget.width * scale;
+        const cardH = drag.entry.height * scale;
+        const dx = x - drag.startX;
+        const dy = y - drag.startY;
+        let cx = area.x + roundHalfEven((drag.cardX + dx - area.x) / DRAG_SNAP) * DRAG_SNAP;
+        let cy = area.y + roundHalfEven((drag.cardY + dy - area.y) / DRAG_SNAP) * DRAG_SNAP;
+        const maxX = Math.max(area.x, area.x + area.width - cardW);
+        const maxY = Math.max(area.y, area.y + area.height - cardH);
+        cx = Math.min(Math.max(cx, area.x), maxX);
+        cy = Math.min(Math.max(cy, area.y), maxY);
+        return [cx, cy];
+    }
+
+    _moveDrag(x, y) {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        if (!drag.moved &&
+            Math.abs(x - drag.startX) + Math.abs(y - drag.startY) <= DRAG_THRESHOLD)
+            return;
+        drag.moved = true;
+        const {entry, area, scale} = drag;
+        const [cx, cy] = this._dragOrigin(drag, x, y);
+        const cardW = entry.widget.width * scale;
+        const cardH = entry.height * scale;
+        [entry.widget.x, entry.widget.y] =
+            marginsFor(entry.widget.anchor, cx, cy, cardW, cardH, area);
+        this._position(entry);
+        entry.actor.queue_repaint();
+    }
+
+    _finishDrag(x, y) {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        this._moveDrag(x, y);
+        let placement = null;
+        if (drag.moved) {
+            const {entry, area, scale} = drag;
+            const [cx, cy] = this._dragOrigin(drag, x, y);
+            const cardW = entry.widget.width * scale;
+            const cardH = entry.height * scale;
+            const anchor = nearestAnchor(cx, cy, cardW, cardH, area);
+            const [mx, my] = marginsFor(anchor, cx, cy, cardW, cardH, area);
+            entry.widget.anchor = anchor;
+            entry.widget.x = mx;
+            entry.widget.y = my;
+            this._position(entry);
+            placement = {monitor: entry.widget.monitor, anchor, x: mx, y: my};
+        }
+        this._endDrag();
+        if (placement)
+            this._sendPlacement(drag, placement);
+    }
+
+    _endDrag() {
+        if (this._dragGrab) {
+            this._dragGrab.dismiss();
+            this._dragGrab = null;
+        }
+        if (this._dragMotionId) {
+            global.stage.disconnect(this._dragMotionId);
+            this._dragMotionId = 0;
+        }
+        if (this._dragReleaseId) {
+            global.stage.disconnect(this._dragReleaseId);
+            this._dragReleaseId = 0;
+        }
+        this._drag = null;
+    }
+
+    _cancelDrag() {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        this._restoreDrag(drag);
+        this._endDrag();
+    }
+
+    _restoreDrag(drag) {
+        const {entry, original} = drag;
+        if (this._destroyed || !this._actors || !entry?.widget)
+            return;
+        if (this._actors.get(entry.widget.id) !== entry)
+            return;
+        entry.widget.monitor = original.monitor;
+        entry.widget.anchor = original.anchor;
+        entry.widget.x = original.x;
+        entry.widget.y = original.y;
+        this._position(entry);
+        entry.actor.queue_repaint();
+    }
+
+    _sendPlacement(drag, placement) {
+        const name = this._editorNames.size ? [...this._editorNames].at(-1) : null;
+        if (!name || !Gio.DBus.session) {
+            this._restoreDrag(drag);
+            return;
+        }
+        const {entry} = drag;
+        const parameters = new GLib.Variant('(sisii)', [
+            entry.widget.id, placement.monitor, placement.anchor, placement.x, placement.y,
+        ]);
+        Gio.DBus.session.call(
+            name, CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, 'PlaceWidget',
+            parameters, new GLib.VariantType('(b)'), Gio.DBusCallFlags.NO_AUTO_START,
+            2000, null,
+            (connection, result) => {
+                let saved = false;
+                try {
+                    [saved] = connection.call_finish(result).recursiveUnpack();
+                } catch (error) {
+                    console.warn(`Widgetry: could not save the desktop drag: ${error}`);
+                }
+                // A newer drag owns the actor now; do not undo it.
+                if (!saved && !this._destroyed && drag.serial === this._dragSerial)
+                    this._restoreDrag(drag);
+            });
     }
 
     // -- Rendering ------------------------------------------------------
