@@ -51,6 +51,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.8.1" date="2026-12-24">
+      <description>
+        <p>The Wind card gains a compass dial, the strongest wind and gusts in the next 24 hours, direction arrows on the hourly forecast, and opens a live wind map when clicked. Also fixes the Wind and Command cards' missing detail line on the desktop.</p>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-24">
       <description>
         <p>A Rain Radar widget showing live rain and snow around your city over a city-lights or satellite map, and the Weather card now opens the full forecast when clicked.</p>
