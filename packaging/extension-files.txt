@@ -9,6 +9,7 @@ lib/cards.js
 lib/config.js
 lib/facts.js
 lib/io.js
+lib/optionspec.js
 lib/providers.js
 lib/render.js
 lib/scene.js
