@@ -1,0 +1,30 @@
+{
+ "generationtime_ms": 0.5,
+ "results": [
+  {
+   "name": "No coordinates"
+  },
+  {
+   "name": "Bool latitude",
+   "latitude": true,
+   "longitude": 3.0
+  },
+  {
+   "name": 42,
+   "latitude": 1.0,
+   "longitude": 2.0
+  },
+  {
+   "name": "String coords",
+   "latitude": "45.5",
+   "longitude": "-122.6"
+  },
+  {
+   "name": "Kept",
+   "latitude": 0,
+   "longitude": 0,
+   "admin1": null,
+   "country": 7
+  }
+ ]
+}

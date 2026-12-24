@@ -13,6 +13,7 @@ import Soup from 'gi://Soup?version=3.0';
 import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
+export const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 export const FRESH_SECONDS = 15 * 60;
 export const RETRY_SECONDS = 5 * 60;
 const MAX_RESPONSE_BYTES = 512 * 1024;
@@ -100,6 +101,19 @@ export function forecastUrl(latitude, longitude, units) {
     return `${FORECAST_URL}?${encoded}`;
 }
 
+// Python's urllib.parse.urlencode: spaces become "+", and !'()* are escaped too.
+function formEncode(value) {
+    return encodeURIComponent(String(value))
+        .replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
+        .replace(/%20/g, '+');
+}
+
+export function geocodingUrl(name, count = 6) {
+    const query = {name, count: String(count), language: 'en', format: 'json'};
+    return `${GEOCODING_URL}?${Object.entries(query).map(([key, value]) =>
+        `${formEncode(key)}=${formEncode(value)}`).join('&')}`;
+}
+
 function number(value) {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
@@ -133,6 +147,86 @@ export function parseForecast(payload, units, fetchedAt) {
         daily: days,
         fetched_at: fetchedAt,
     };
+}
+
+// Places from an Open-Meteo geocoding response (mirrors parse_geocoding).
+export function parseGeocoding(payload) {
+    const results = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload.results : null;
+    const places = [];
+    for (const item of Array.isArray(results) ? results : []) {
+        if (!item || typeof item !== 'object')
+            continue;
+        const latitude = number(item.latitude);
+        const longitude = number(item.longitude);
+        if (latitude === null || longitude === null || typeof item.name !== 'string')
+            continue;
+        const region = [item.admin1, item.country].filter(part => typeof part === 'string' && part).join(', ');
+        places.push({
+            name: item.name, region, label: region ? `${item.name}, ${region}` : item.name, latitude, longitude,
+        });
+    }
+    return places;
+}
+
+// City search for the preferences (mirrors weather.search). `fetch(url,
+// cancellable)` resolves the response bytes; tests pass a fake. Offline mode
+// (WIDGETRY_WEATHER_OFFLINE) refuses before any request.
+export class PlaceSearch {
+    constructor({fetch = null} = {}) {
+        this._fetch = fetch;
+        this._session = null;
+        this._cancellable = new Gio.Cancellable();
+    }
+
+    _soupFetch(url, cancellable) {
+        this._session ??= new Soup.Session({user_agent: 'Widgetry/0.3.1 (GNOME Shell extension)', timeout: 15});
+        const message = Soup.Message.new('GET', url);
+        return new Promise((resolve, reject) => {
+            this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable, (session, result) => {
+                try {
+                    const bytes = session.send_and_read_finish(result);
+                    if (message.get_status() !== Soup.Status.OK)
+                        throw new Error(`the weather service answered HTTP ${message.get_status()}`);
+                    resolve(bytes.get_data() ?? new Uint8Array());
+                } catch (error) {
+                    reject(error);
+                }
+            });
+        });
+    }
+
+    async search(name) {
+        const query = String(name ?? '').trim();
+        if (!query)
+            throw new Error('enter a city name');
+        if ([...query].length > 120)
+            throw new Error('the city name is too long');
+        if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
+            throw new Error('weather lookups are disabled (offline mode)');
+        const url = geocodingUrl(query);
+        const bytes = await (this._fetch ? this._fetch(url, this._cancellable) : this._soupFetch(url, this._cancellable));
+        if (this._cancellable.is_cancelled())
+            throw new Error('the search was cancelled');
+        if (bytes.length > MAX_RESPONSE_BYTES)
+            throw new Error('the weather service response was too large');
+        let payload;
+        try {
+            payload = JSON.parse(decodeText(bytes));
+        } catch (_error) {
+            throw new Error('unexpected response from the weather service');
+        }
+        return parseGeocoding(payload);
+    }
+
+    get cancelled() {
+        return this._cancellable.is_cancelled();
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        this._session?.abort();
+        this._session = null;
+    }
 }
 
 function cacheDirectory() {

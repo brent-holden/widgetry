@@ -38,3 +38,27 @@ def test_zone_resolution_matches_model_py(tmp_path):
     mismatches = [(text, a, b) for text, a, b in zip(ZONE_INPUTS, js, python, strict=True) if a != b]
     assert not mismatches, mismatches
     assert dict(zip(ZONE_INPUTS, js))["indianapolis"] == "America/Indiana/Indianapolis"
+
+
+GEOCODING_NAMES = ["Portland", "New York", "São Paulo", "St. John's", "a&b=c", "Zürich (CH)", "x*y!"]
+
+
+def test_geocoding_matches_weather_py(tmp_path):
+    from widgetry.weather import geocoding_url, parse_geocoding
+
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        pytest.skip("gjs is not installed")
+    fixtures = sorted((PROJECT / "tests" / "fixtures" / "geocoding").glob("*.json"))
+    assert len(fixtures) == 3
+    names = tmp_path / "names.json"
+    names.write_text(json.dumps(GEOCODING_NAMES))
+    result = subprocess.run([gjs, "-m", str(PROJECT / "tests" / "geocode_parse.js"), str(names),
+                             *map(str, fixtures)], cwd=PROJECT, capture_output=True, text=True,
+                            timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    js = json.loads(result.stdout)
+    assert js["urls"] == [geocoding_url(name) for name in GEOCODING_NAMES]
+    python = [parse_geocoding(json.loads(path.read_text())) for path in fixtures]
+    assert js["places"] == python
+    assert [len(places) for places in python] == [1, 3, 3]  # malformed, portland, unicode
