@@ -418,6 +418,30 @@ widgetry set <id> option.sort memory          # Top Processes
 Use `--config PATH` before a command to operate on a different file. Widget
 IDs can be abbreviated as long as the prefix is unique.
 
+### Sharing and syncing layouts
+
+```bash
+widgetry export layout.json          # or the editor's menu: Export Layout…
+widgetry import layout.json          # adds the widgets (fresh ids if needed)
+widgetry import layout.json --replace  # replaces the layout and appearance
+widgetry sync ~/Sync/widgetry        # any folder your computers share
+widgetry sync ~/Sync/widgetry --dry-run
+```
+
+A layout file (`"format": "widgetry-layout"`, version 1) never contains
+passwords or tokens, and leaves out what only makes sense on one computer:
+Tasks and Backup Status files, the Photo Frame folder, and Custom Command
+commands (which also need approving on each computer). Widgets that need one
+of those are listed after an import.
+
+`widgetry sync FOLDER` keeps `FOLDER/widgetry-layout.json` in step with this
+computer, using a three-way merge against the last sync (kept in
+`~/.local/state/widgetry/`). Widgets added, removed or changed on either
+computer carry over; where each widget sits, the display scale and the local
+settings above stay per computer. When the same setting changed on both
+sides, this computer wins unless you pass `--prefer remote`. Run it by hand,
+or from a systemd timer or a login script.
+
 ## Configuration
 
 The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally

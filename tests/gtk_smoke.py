@@ -47,7 +47,7 @@ gi.require_version("Adw", "1")
 from gi.repository import GLib
 
 from widgetry.application import WidgetryApplication
-from widgetry.model import ConfigStore, config_lock, preset_config, save_config
+from widgetry.model import Config, ConfigStore, config_lock, preset_config, save_config
 from widgetry.window import WidgetryWindow
 
 
@@ -263,6 +263,18 @@ assert ConfigStore(config_path).load().config.appearance.blur is False
 window._set_appearance("blur", True)
 assert ConfigStore(config_path).load().config.appearance.blur is True
 assert not config_path.with_name("config.json.lock").exists()
+
+# Importing a layout: add with fresh ids, or replace; both save.
+from widgetry.layouts import export_bundle, parse_bundle
+
+assert window.lookup_action("export-layout") and window.lookup_action("import-layout")
+count = len(window.config.widgets)
+shared = parse_bundle(export_bundle(window.config))
+window._import_layout(parse_bundle(export_bundle(Config(widgets=window.config.widgets[:1]))), "add")
+assert len(ConfigStore(config_path).load().config.widgets) == count + 1, toasts[-1]
+window._import_layout(shared, "replace")
+assert [w.id for w in ConfigStore(config_path).load().config.widgets] == [w["id"] for w in shared.widgets]
+window._import_layout(shared, "cancel")
 
 # The About dialog opens (regression: Gtk.License.MIT does not exist).
 window.show_about()

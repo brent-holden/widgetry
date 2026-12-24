@@ -122,6 +122,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
 
         add("add-widget", lambda _value: self.show_add_dialog())
         add("import-conky", lambda _value: self.show_import_conky())
+        add("export-layout", lambda _value: self.show_export_layout())
+        add("import-layout", lambda _value: self.show_import_layout())
         add("remove-widget", lambda _value: self.remove_selected())
         add("move-up", lambda _value: self.move_selected(-1))
         add("move-down", lambda _value: self.move_selected(1))
@@ -226,6 +228,11 @@ class WidgetryWindow(Adw.ApplicationWindow):
         section.append("Add Widget…", "win.add-widget")
         section.append("Import Conky Config…", "win.import-conky")
         section.append("Appearance…", "win.appearance")
+        menu.append_section(None, section)
+
+        section = Gio.Menu()
+        section.append("Export Layout…", "win.export-layout")
+        section.append("Import Layout…", "win.import-layout")
         menu.append_section(None, section)
 
         presets = Gio.Menu()
@@ -1513,6 +1520,90 @@ class WidgetryWindow(Adw.ApplicationWindow):
         message = f"Imported {widget.title}"
         if parsed["warnings"]:
             message += f" ({len(parsed['warnings'])} warning(s))"
+        self.toast(message)
+
+    def show_export_layout(self) -> None:
+        dialog = Gtk.FileDialog(title="Export Layout", initial_name="widgetry-layout.json")
+        dialog.save(self, None, self._on_export_file)
+
+    def _on_export_file(self, dialog: Gtk.FileDialog, result) -> None:
+        from .layouts import dumps, export_bundle
+
+        try:
+            file = dialog.save_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if file is None:
+            return
+        payload = dumps(export_bundle(self.config)).encode("utf-8")
+        try:
+            file.replace_contents(payload, None, False, Gio.FileCreateFlags.REPLACE_DESTINATION, None)
+        except GLib.Error as exc:
+            self.toast(f"Could not export the layout: {exc.message}")
+            return
+        self.toast(f"Exported {len(self.config.widgets)} widget(s), without passwords or local files")
+
+    def show_import_layout(self) -> None:
+        dialog = Gtk.FileDialog(title="Import Layout")
+        dialog.open(self, None, self._on_import_layout_file)
+
+    def _on_import_layout_file(self, dialog: Gtk.FileDialog, result) -> None:
+        from .layouts import MAX_BUNDLE_BYTES, parse_bundle
+
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if file is None:
+            return
+        try:
+            _ok, payload, _etag = file.load_contents(None)
+            if len(payload) > MAX_BUNDLE_BYTES:
+                raise ValidationError("the file is too large")
+            bundle = parse_bundle(json.loads(bytes(payload).decode("utf-8")))
+        except (GLib.Error, UnicodeDecodeError, json.JSONDecodeError, ConfigError) as exc:
+            self.toast(f"Could not read the layout: {getattr(exc, 'message', exc)}")
+            return
+        ask = Adw.MessageDialog(
+            transient_for=self,
+            heading="Import Layout",
+            body=f"The file has {len(bundle.widgets)} widget(s). Add them to this layout, "
+                 "or replace this layout and its appearance?",
+        )
+        ask.add_response("cancel", "Cancel")
+        ask.add_response("replace", "Replace")
+        ask.add_response("add", "Add Widgets")
+        ask.set_response_appearance("replace", Adw.ResponseAppearance.DESTRUCTIVE)
+        ask.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
+        ask.set_default_response("add")
+        ask.set_close_response("cancel")
+        ask.connect("response", lambda _dialog, response: self._import_layout(bundle, response))
+        ask.present()
+
+    def _import_layout(self, bundle, response: str) -> None:
+        from .layouts import import_bundle
+
+        if response not in ("add", "replace"):
+            return
+        widgets, appearance = list(self.config.widgets), self.config.appearance
+        try:
+            notes = import_bundle(self.config, bundle, replace=response == "replace")
+        except ConfigError as exc:
+            self.config.widgets, self.config.appearance = widgets, appearance
+            self.toast(f"Could not import the layout: {exc}")
+            return
+        if not self._commit():
+            return
+        kept = {widget.id for widget in self.config.widgets}
+        for widget in widgets:
+            if widget.id not in kept:
+                self._forget_secrets(widget.id)
+        if self.selected_id not in kept:
+            self.selected_id = self.config.widgets[0].id if self.config.widgets else None
+        self._refresh_list(self.selected_id)
+        message = f"Imported {len(bundle.widgets)} widget(s)"
+        if notes:
+            message += f"; {len(notes)} need a local file or command"
         self.toast(message)
 
     def show_add_dialog(self) -> None:

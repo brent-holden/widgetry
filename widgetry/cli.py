@@ -23,6 +23,7 @@ from .model import (
     ConfigUnavailable,
     ValidationError,
     Widget,
+    atomic_write,
     config_path,
 )
 from .stats import StatsCollector, snapshot_text
@@ -117,6 +118,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("validate", help="validate the configuration")
     subparsers.add_parser("path", help="print the configuration path")
+
+    export_parser = subparsers.add_parser(
+        "export", help="write the layout to a shareable file (no secrets or local paths)"
+    )
+    export_parser.add_argument("file", nargs="?", default="-", help="output file, or - for standard output")
+    layout_parser = subparsers.add_parser("import", help="add the widgets from a layout file")
+    layout_parser.add_argument("file", help="a file written by 'widgetry export'")
+    layout_parser.add_argument(
+        "--replace", action="store_true",
+        help="replace the whole layout and appearance instead of adding widgets",
+    )
+    sync_parser = subparsers.add_parser(
+        "sync", help="sync the layout through a shared folder (Syncthing, Nextcloud, ...)"
+    )
+    sync_parser.add_argument("folder", help="a folder every computer can read and write")
+    sync_parser.add_argument(
+        "--prefer", choices=("local", "remote"), default="local",
+        help="which side wins when a setting changed on both (default: local)",
+    )
+    sync_parser.add_argument("--dry-run", action="store_true", help="show what would change")
 
     import_parser = subparsers.add_parser(
         "import-conky", help="import a Conky configuration as a Template widget"
@@ -430,6 +451,68 @@ def _command_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forget_removed(before: set[str], config) -> None:
+    """Removed widgets take their stored passwords and tokens with them."""
+    from . import credentials
+
+    for widget_id in before - {widget.id for widget in config.widgets}:
+        try:
+            credentials.forget(widget_id)
+        except OSError:
+            pass
+
+
+def _command_export(args: argparse.Namespace) -> int:
+    from .layouts import dumps, export_bundle
+
+    store = _store(args)
+    if store.load_error is not None:
+        raise store.load_error
+    text = dumps(export_bundle(store.config))
+    if args.file == "-":
+        sys.stdout.write(text)
+    else:
+        atomic_write(Path(args.file), text.encode("utf-8"), mode=0o644)
+        print(f"Exported {len(store.config.widgets)} widget(s) to {args.file}")
+    return 0
+
+
+def _command_import_layout(args: argparse.Namespace) -> int:
+    from .layouts import import_bundle, read_bundle
+
+    bundle = read_bundle(args.file)
+    store = _load_for_write(args)
+    before = {widget.id for widget in store.config.widgets}
+    notes = import_bundle(store.config, bundle, replace=args.replace)
+    store.save(locked=True)
+    _forget_removed(before, store.config)
+    verb = "Replaced the layout with" if args.replace else "Imported"
+    print(f"{verb} {len(bundle.widgets)} widget(s)")
+    for note in notes:
+        print(note)
+    return 0
+
+
+def _command_sync(args: argparse.Namespace) -> int:
+    from .layouts import sync
+
+    store = _load_for_write(args)
+    merged, report = sync(store.config, args.folder, prefer=args.prefer, dry_run=args.dry_run,
+                          config_file=args.config or config_path())
+    if not args.dry_run and merged.to_dict() != store.config.to_dict():
+        before = {widget.id for widget in store.config.widgets}
+        store.config = merged
+        store.save(locked=True)
+        _forget_removed(before, merged)
+    for line in report.lines():
+        print(line)
+    if not report.lines():
+        print("Already in sync")
+    elif args.dry_run:
+        print("(dry run: nothing was changed)")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -443,7 +526,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _command_list(args)
         writers = {"add": _command_add, "remove": _command_remove, "set": _command_set,
                    "move": _command_move, "preset": _command_preset,
-                   "import-conky": _command_import_conky, "approve": _command_approve}
+                   "import-conky": _command_import_conky, "approve": _command_approve,
+                   "import": _command_import_layout, "sync": _command_sync}
         if args.command == "add":
             _resolve_city(args)  # network I/O, before the lock
         if args.command in writers:
@@ -451,6 +535,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             # writer (prefs, the editor, another CLI) can slip in between.
             with config_lock(args.config or config_path(), tool="python-cli"):
                 return writers[args.command](args)
+        if args.command == "export":
+            return _command_export(args)
         if args.command == "snapshot":
             return _command_snapshot(args)
         if args.command == "weather":
