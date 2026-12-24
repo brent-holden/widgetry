@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from widgetry import EXTENSION_UUID, shell
+from widgetry import EXTENSION_UUID, __version__, shell
 from widgetry import providers as pv
 from widgetry.stats import parse_apt_updates, parse_pacman_updates
 
@@ -71,7 +71,7 @@ def test_staged_launcher_runs(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(tmp_path / "usr" / "share" / "widgetry")}
     result = subprocess.run(["python3", "-m", "widgetry", "--version"], env=env,
                             capture_output=True, text=True, check=False, cwd=tmp_path)
-    assert result.returncode == 0 and "Widgetry 0.3.1" in result.stdout
+    assert result.returncode == 0 and f"Widgetry {__version__}" in result.stdout
 
 
 def test_package_versions_follow_the_app():

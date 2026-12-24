@@ -180,7 +180,7 @@ export class PlaceSearch {
     }
 
     _soupFetch(url, cancellable) {
-        this._session ??= new Soup.Session({user_agent: 'Widgetry/0.3.1 (GNOME Shell extension)', timeout: 15});
+        this._session ??= new Soup.Session({user_agent: 'Widgetry/0.4.0 (GNOME Shell extension)', timeout: 15});
         const message = Soup.Message.new('GET', url);
         return new Promise((resolve, reject) => {
             this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable, (session, result) => {
@@ -372,7 +372,7 @@ export class WeatherService {
             return;
         if (!this._session) {
             this._session = new Soup.Session({
-                user_agent: 'Widgetry/0.3.1 (GNOME Shell extension)',
+                user_agent: 'Widgetry/0.4.0 (GNOME Shell extension)',
                 timeout: 15,
             });
         }

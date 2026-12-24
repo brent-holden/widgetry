@@ -46,6 +46,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.4.0" date="2026-12-23">
+      <description>
+        <p>Direct desktop dragging while the app or Settings window is open, per-widget accent and opacity, vertical auto-stacking that avoids overlaps, and a visible alignment grid while dragging.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-23">
       <description>
         <p>Native packages for Fedora, Ubuntu, and Arch Linux. The Updates widget reads apt and pacman caches as well as dnf, and Widgetry recognises a system-wide extension installed by a package.</p>
