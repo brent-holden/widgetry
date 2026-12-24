@@ -865,6 +865,12 @@ def forecast_url(latitude: float, longitude: float) -> str:
     return f"https://www.yr.no/en/forecast/daily-table/{latitude:.3f},{longitude:.3f}"
 
 
+def wind_map_url(latitude: float, longitude: float) -> str:
+    """Windy's live wind map centred on a place."""
+
+    return f"https://www.windy.com/?{latitude:.3f},{longitude:.3f},8"
+
+
 def radar_page_url(latitude: float, longitude: float, area: str) -> str:
     zoom = RADAR_ZOOM.get(area, 7)
     return f"https://www.rainviewer.com/map.html?loc={latitude:.4f},{longitude:.4f},{zoom}"

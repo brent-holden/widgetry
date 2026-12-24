@@ -278,9 +278,12 @@ def test_wind_model_shows_current_and_hourly():
     }
     model = wind_model(widget, weather, datetime(2026, 12, 24, 12, 30))
     assert model["headline"] == "12 km/h"
-    assert model["headline_detail"] == "NW (315°) · Gusts 20 km/h"
-    assert [row["label"] for row in model["rows"]] == ["12 PM", "1 PM", "2 PM"]
-    assert model["rows"][0]["detail"] == "NW"
+    assert model["headline_detail"] == "From NW (315°) · Gusts 20 km/h"
+    assert model["compass"] == 315
+    assert model["link"] == "https://www.windy.com/?59.910,10.750,8"
+    assert [row["label"] for row in model["rows"]] == ["Peak, next 24 h", "12 PM", "1 PM", "2 PM"]
+    assert (model["rows"][0]["value"], model["rows"][0]["detail"]) == ("18 km/h", "3 PM · from NNW")
+    assert (model["rows"][1]["detail"], model["rows"][1]["arrow"]) == ("NW", 315)
 
 
 def test_widget_palette_overrides_global_appearance():

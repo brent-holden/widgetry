@@ -108,7 +108,7 @@ def forecast_url(latitude: float, longitude: float, units: str) -> str:
         "longitude": f"{longitude:.4f}",
         "current": "temperature_2m,apparent_temperature,relative_humidity_2m,"
         "weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-        "hourly": "wind_speed_10m,wind_direction_10m",
+        "hourly": "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min",
         "timezone": "auto",
         "forecast_days": "4",
@@ -162,13 +162,15 @@ def parse_forecast(payload: Any, units: str, fetched_at: float | None = None) ->
     times = hourly_raw.get("time") or []
     speeds = hourly_raw.get("wind_speed_10m") or []
     directions = hourly_raw.get("wind_direction_10m") or []
+    gusts = hourly_raw.get("wind_gusts_10m") or []
     for index, moment_text in enumerate(times[:24]):
         speed = _number(speeds[index] if index < len(speeds) else None)
         direction = _number(directions[index] if index < len(directions) else None)
         if speed is None or direction is None:
             break
+        gust = _number(gusts[index] if index < len(gusts) else None)
         hours.append(
-            {"time": str(moment_text), "speed": speed, "direction": direction}
+            {"time": str(moment_text), "speed": speed, "direction": direction, "gusts": gust}
         )
     return {
         "temperature": temperature,

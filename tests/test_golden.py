@@ -109,7 +109,7 @@ def python_models(monkeypatch) -> dict:
     return {case["id"]: contract(python_model(case, monkeypatch)) for case in _cases()}
 
 
-def js_models() -> dict:
+def js_raw_models() -> dict:
     gjs = shutil.which("gjs")
     if gjs is None:
         pytest.skip("gjs is not installed")
@@ -117,7 +117,29 @@ def js_models() -> dict:
                             cwd=PROJECT, env={**os.environ, **ENV}, capture_output=True, text=True,
                             timeout=120, check=False)
     assert result.returncode == 0, result.stderr
-    return {key: contract(model) for key, model in json.loads(result.stdout).items()}
+    return json.loads(result.stdout)
+
+
+def js_models() -> dict:
+    return {key: contract(model) for key, model in js_raw_models().items()}
+
+
+def _snake_keys(value, path=""):
+    """Paths of snake_case keys in a JS model; its drawers only read camelCase."""
+
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in _snake_keys(item, f"{path}[{index}]")]
+    if isinstance(value, dict):
+        found = [f"{path}.{key}" for key in value if "_" in key.lstrip("_")]
+        return found + [item for key, child in value.items() for item in _snake_keys(child, f"{path}.{key}")]
+    return []
+
+
+def test_js_models_use_camel_case_keys(pinned_env):
+    # The golden comparison snake-cases both sides, so a JS builder that
+    # returns headline_detail would match Python yet never be drawn.
+    problems = {case: keys for case, model in js_raw_models().items() if (keys := _snake_keys(model))}
+    assert problems == {}
 
 
 def known_differences() -> dict:

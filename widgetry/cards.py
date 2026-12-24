@@ -489,7 +489,11 @@ def _draw_list(cr, model, width, colors, top, r):
         headline = r._layout(cr, model["headline"], 40, 300, tabular=True)
         color = (*GOOD, 1.0) if model.get("headline_good") else fg
         r._show(cr, headline, pad - 1, y - 8, color, shadow)
-        detail = r._layout(cr, model.get("headline_detail", ""), 12.5, 500, width=inner)
+        has_compass = model.get("compass") is not None
+        if has_compass:
+            _draw_compass(cr, pad + inner - COMPASS_RADIUS, y + 20, model["compass"], colors, r)
+        detail = r._layout(cr, model.get("headline_detail", ""), 12.5, 500,
+                           width=inner - (COMPASS_RADIUS * 2 + 10 if has_compass else 0))
         detail.set_ellipsize(r.Pango.EllipsizeMode.END)
         r._show(cr, detail, pad, y + 36, dim, shadow)
         y += 62
@@ -509,6 +513,9 @@ def _draw_list(cr, model, width, colors, top, r):
             cr.arc(x + 4, y + 9.5, 4, 0, 2 * math.pi)
             cr.fill()
             x += 16
+        if row.get("arrow") is not None:
+            _arrow(cr, x + 6, y + 10, 12, row["arrow"], (*colors["accent"], 1.0))
+            x += 18
         value = r._layout(cr, row.get("value", ""), 14.5, 600, tabular=True)
         value_width = value.get_pixel_extents()[1].width
         r._show(cr, value, pad + inner - value_width, y, TONES.get(row.get("tone"), fg), shadow)
@@ -526,6 +533,57 @@ def _draw_list(cr, model, width, colors, top, r):
             _bar(cr, pad, y + height + 1, inner, row["fraction"], level, colors)
             height += 9
         y += height + 8
+
+
+COMPASS_RADIUS = 25
+
+
+def _arrow(cr, cx, cy, length, degrees, color):
+    """An arrow centred on (cx, cy) pointing the way a wind *from* `degrees` blows."""
+
+    import cairo
+
+    cr.save()
+    cr.translate(cx, cy)
+    cr.rotate(math.radians(degrees + 180))
+    half = length / 2
+    cr.new_path()
+    cr.set_source_rgba(*color)
+    cr.set_line_width(max(1.5, length / 9))
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.move_to(0, half)
+    cr.line_to(0, -half + length * 0.3)
+    cr.stroke()
+    cr.move_to(0, -half)
+    cr.line_to(length * 0.3, -half + length * 0.4)
+    cr.line_to(-length * 0.3, -half + length * 0.4)
+    cr.close_path()
+    cr.fill()
+    cr.restore()
+
+
+def _draw_compass(cr, cx, cy, degrees, colors, r):
+    """A compass dial with N/E/S/W ticks and the wind arrow."""
+
+    fg = colors["fg"]
+    cr.new_path()
+    cr.set_source_rgba(fg[0], fg[1], fg[2], 0.08)
+    cr.arc(cx, cy, COMPASS_RADIUS, 0, 2 * math.pi)
+    cr.fill()
+    cr.set_source_rgba(fg[0], fg[1], fg[2], 0.35)
+    cr.set_line_width(1.2)
+    cr.arc(cx, cy, COMPASS_RADIUS - 0.6, 0, 2 * math.pi)
+    cr.stroke()
+    for index in range(4):
+        angle = index * math.pi / 2
+        inner_r = COMPASS_RADIUS - (6 if index == 0 else 4)
+        cr.move_to(cx + math.sin(angle) * inner_r, cy - math.cos(angle) * inner_r)
+        cr.line_to(cx + math.sin(angle) * (COMPASS_RADIUS - 1), cy - math.cos(angle) * (COMPASS_RADIUS - 1))
+        cr.stroke()
+    north = r._layout(cr, "N", 8.5, 700)
+    extent = north.get_pixel_extents()[1]
+    r._show(cr, north, cx - extent.width / 2, cy - COMPASS_RADIUS + 6, colors["dim"], False)
+    _arrow(cr, cx, cy + 2, COMPASS_RADIUS * 1.15, degrees, (*colors["accent"], 1.0))
 
 
 def _draw_buttons(cr, rects, colors, r):

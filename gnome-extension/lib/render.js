@@ -12,7 +12,7 @@ import GLib from 'gi://GLib';
 import {formatBytes, formatDuration, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {renderTemplate} from './template.js';
 import {ageText, condition} from './weather.js';
-import {forecastUrl} from './sources.js';
+import {forecastUrl, windMapUrl} from './sources.js';
 import {EXTENDED, cardHeight as extendedHeight, cardModel, drawExtended} from './cards.js';
 
 export const FONT = 'Adwaita Sans, Cantarell, Inter, sans-serif';
@@ -412,12 +412,12 @@ export function commandModel(widget, data) {
     if (status === 'unapproved') {
         return {
             layout: 'list', headline: 'Needs approval',
-            headline_detail: 'Approve the exact command in Widgetry', rows: [], empty: '',
+            headlineDetail: 'Approve the exact command in Widgetry', rows: [], empty: '',
         };
     }
     if (status === 'running') {
         return {
-            layout: 'list', headline: 'Running…', headline_detail: 'Approved command',
+            layout: 'list', headline: 'Running…', headlineDetail: 'Approved command',
             rows: [], empty: '',
         };
     }
@@ -425,7 +425,7 @@ export function commandModel(widget, data) {
     if (status === 'error') {
         return {
             layout: 'list', headline: 'Unavailable',
-            headline_detail: `Command exited ${data?.code ?? -1}`, rows: [], empty: '',
+            headlineDetail: `Command exited ${data?.code ?? -1}`, rows: [], empty: '',
         };
     }
     const lines = output.split('\n');
@@ -438,14 +438,14 @@ export function commandModel(widget, data) {
             layout: 'list',
             headline: first && Number.isFinite(value)
                 ? `${value}${unit ? ` ${unit}` : ''}` : first.slice(0, 80) || 'No output',
-            headline_detail: 'Approved command', rows: [], empty: '',
+            headlineDetail: 'Approved command', rows: [], empty: '',
         };
     }
     const shown = lines.slice(0, limit);
     return {
         layout: 'list',
         headline: shown[0]?.slice(0, 80) || 'No output',
-        headline_detail: 'Approved command',
+        headlineDetail: 'Approved command',
         rows: shown.slice(1).map(line => ({label: line, value: '', detail: ''})),
         empty: '',
     };
@@ -462,47 +462,73 @@ export function compass(degrees) {
     return COMPASS[Math.floor((Number(degrees) % 360) / 22.5 + 0.5) % 16];
 }
 
+const hourLabel = when => `${when.getHours() % 12 || 12} ${when.getHours() < 12 ? 'AM' : 'PM'}`;
+const present = value => value !== null && value !== undefined;
+
 export function windModel(widget, weather, now) {
     const options = widget.options;
     const location = options.location || 'Wind';
-    if (options.latitude === null || options.latitude === undefined)
-        return {layout: 'list', headline: '–', headline_detail: 'Pick a city', rows: [], empty: ''};
+    if (!present(options.latitude))
+        return {layout: 'list', headline: '–', headlineDetail: 'Pick a city', rows: [], empty: ''};
+    const link = windMapUrl(options.latitude, options.longitude);
     if (!weather) {
         return {
-            layout: 'list', headline: '–', headline_detail: `${location} · waiting for data`,
-            rows: [], empty: '',
+            layout: 'list', headline: '–', headlineDetail: `${location} · waiting for data`,
+            rows: [], empty: '', link,
         };
     }
     const unit = weather.units === 'fahrenheit' ? 'mph' : 'km/h';
     const speed = weather.wind;
     const direction = weather.wind_direction;
     const gusts = weather.wind_gusts;
-    const headline = speed === null || speed === undefined ? '–' : `${Math.round(speed)} ${unit}`;
-    let detail = compass(direction);
-    if (direction !== null && direction !== undefined)
-        detail += ` (${Math.round(direction)}°)`;
-    if (gusts !== null && gusts !== undefined)
-        detail += ` · Gusts ${Math.round(gusts)} ${unit}`;
+    const headline = present(speed) ? `${Math.round(speed)} ${unit}` : '–';
+    const parts = [];
+    if (present(direction))
+        parts.push(`From ${compass(direction)} (${Math.round(direction)}°)`);
+    if (present(gusts))
+        parts.push(`Gusts ${Math.round(gusts)} ${unit}`);
+    const detail = parts.join(' · ') || '–';
+    const moment = now || new Date();
+    const start = new Date(moment.getFullYear(), moment.getMonth(), moment.getDate(),
+        moment.getHours()).getTime();
+    const upcoming = [];
+    for (const entry of Array.isArray(weather.wind_hourly) ? weather.wind_hourly : []) {
+        const when = new Date(entry.time);
+        if (!Number.isNaN(when.getTime()) && when.getTime() >= start)
+            upcoming.push([when, entry]);
+    }
     const rows = [];
+    if (options.show_peak !== false && upcoming.length) {
+        let [when, peak] = upcoming[0];
+        let strongest = null;
+        for (const [time, entry] of upcoming) {
+            if (entry.speed > peak.speed)
+                [when, peak] = [time, entry];
+            if (present(entry.gusts) && (strongest === null || entry.gusts > strongest))
+                strongest = entry.gusts;
+        }
+        let peakDetail = `${hourLabel(when)} · from ${compass(peak.direction)}`;
+        if (strongest !== null)
+            peakDetail += ` · gusts up to ${Math.round(strongest)} ${unit}`;
+        rows.push({
+            label: 'Peak, next 24 h', value: `${Math.round(peak.speed)} ${unit}`,
+            detail: peakDetail, arrow: peak.direction ?? null,
+        });
+    }
     if (options.show_hourly) {
-        const moment = now || new Date();
-        const start = new Date(moment.getFullYear(), moment.getMonth(), moment.getDate(),
-            moment.getHours()).getTime();
-        for (const entry of Array.isArray(weather.wind_hourly) ? weather.wind_hourly : []) {
-            const when = new Date(entry.time);
-            if (Number.isNaN(when.getTime()) || when.getTime() < start)
-                continue;
-            const hour = when.getHours();
+        for (const [when, entry] of upcoming.slice(0, options.hours || 6)) {
             rows.push({
-                label: `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`,
+                label: hourLabel(when),
                 value: `${Math.round(entry.speed)} ${unit}`,
                 detail: compass(entry.direction),
+                arrow: entry.direction ?? null,
             });
-            if (rows.length >= (options.hours || 6))
-                break;
         }
     }
-    return {layout: 'list', headline, headline_detail: detail, rows, empty: ''};
+    return {
+        layout: 'list', headline, headlineDetail: detail, compass: direction ?? null,
+        rows, empty: '', link,
+    };
 }
 
 // -- Weather icons ------------------------------------------------------

@@ -147,6 +147,19 @@ WIND = {**W, "wind_direction": 315, "wind_gusts": 20,
 case("wind-no-city", "wind")
 case("wind-current", "wind", options={**CITY, "show_hourly": False}, weather=WIND)
 case("wind-hourly", "wind", options={**CITY, "hours": 3}, weather=WIND)
+GUSTY = {**WIND, "wind_hourly": [
+    {"time": "2026-12-23T13:00", "speed": 40, "direction": 270, "gusts": 70},  # already past
+    {"time": "2026-12-23T14:00", "speed": 12, "direction": 315, "gusts": 22},
+    {"time": "2026-12-23T18:00", "speed": 31, "direction": 300, "gusts": 48},
+    {"time": "2026-12-23T19:00", "speed": 31, "direction": 290, "gusts": 55},
+    {"time": "2026-12-24T03:00", "speed": 9, "direction": 200, "gusts": None}]}
+case("wind-peak", "wind", options={**CITY, "show_hourly": False}, weather=GUSTY)
+case("wind-peak-and-hourly", "wind", options={**CITY, "hours": 3}, weather=GUSTY)
+case("wind-old-cache-no-gusts", "wind", options={**CITY, "hours": 3}, weather=WIND)
+case("wind-no-peak", "wind", options={**CITY, "show_peak": False, "hours": 4}, weather=GUSTY)
+case("wind-waiting", "wind", options=CITY)
+case("wind-no-direction", "wind", options={**CITY, "show_hourly": False},
+     weather={**WIND, "wind_direction": None, "wind_hourly": []})
 # netperf
 case("netperf-no-router", "netperf", data={"host": None, "last": None, "average": None, "jitter": 0,
                                            "loss": 0, "quality": "Measuring", "samples": []})

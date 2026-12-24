@@ -13,7 +13,7 @@
   "latency": ["value", "primary", "secondary", "history", "show_graph"],
   "media": ["value", "primary", "secondary", "status", "elapsed", "remaining", "art_path", "show_art"],
   "calendar": ["today", "event_days", "rows", "empty", "weeks", "show_month", "sunday_first"],
-  "list": ["rows", "empty", "headline", "headline_detail", "headline_good"],
+  "list": ["rows", "empty", "headline", "headline_detail", "headline_good", "compass"],
   "sky": ["value", "sunrise", "sunset", "primary", "sun", "moon_age", "moon", "show_moon"],
   "cores": ["cores", "value", "primary"],
   "timer": ["value", "primary", "phase", "secondary"],

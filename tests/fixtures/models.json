@@ -3369,34 +3369,54 @@
   "value": "–"
  },
  "wind-current": {
+  "compass": 315,
   "empty": "",
   "fraction": null,
   "headline": "12 km/h",
-  "headline_detail": "NW (315°) · Gusts 20 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
   "kind": "wind",
   "layout": "list",
-  "rows": [],
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [
+   {
+    "arrow": 330,
+    "detail": "4 PM · from NNW",
+    "label": "Peak, next 24 h",
+    "value": "16 km/h"
+   }
+  ],
   "title": "Wind"
  },
  "wind-hourly": {
+  "compass": 315,
   "empty": "",
   "fraction": null,
   "headline": "12 km/h",
-  "headline_detail": "NW (315°) · Gusts 20 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
   "kind": "wind",
   "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
   "rows": [
    {
+    "arrow": 330,
+    "detail": "4 PM · from NNW",
+    "label": "Peak, next 24 h",
+    "value": "16 km/h"
+   },
+   {
+    "arrow": 315,
     "detail": "NW",
     "label": "2 PM",
     "value": "12 km/h"
    },
    {
+    "arrow": 320,
     "detail": "NW",
     "label": "3 PM",
     "value": "14 km/h"
    },
    {
+    "arrow": 330,
     "detail": "NNW",
     "label": "4 PM",
     "value": "16 km/h"
@@ -3411,6 +3431,159 @@
   "headline_detail": "Pick a city",
   "kind": "wind",
   "layout": "list",
+  "rows": [],
+  "title": "Wind"
+ },
+ "wind-no-direction": {
+  "compass": null,
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [],
+  "title": "Wind"
+ },
+ "wind-no-peak": {
+  "compass": 315,
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [
+   {
+    "arrow": 315,
+    "detail": "NW",
+    "label": "2 PM",
+    "value": "12 km/h"
+   },
+   {
+    "arrow": 300,
+    "detail": "WNW",
+    "label": "6 PM",
+    "value": "31 km/h"
+   },
+   {
+    "arrow": 290,
+    "detail": "WNW",
+    "label": "7 PM",
+    "value": "31 km/h"
+   },
+   {
+    "arrow": 200,
+    "detail": "SSW",
+    "label": "3 AM",
+    "value": "9 km/h"
+   }
+  ],
+  "title": "Wind"
+ },
+ "wind-old-cache-no-gusts": {
+  "compass": 315,
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [
+   {
+    "arrow": 330,
+    "detail": "4 PM · from NNW",
+    "label": "Peak, next 24 h",
+    "value": "16 km/h"
+   },
+   {
+    "arrow": 315,
+    "detail": "NW",
+    "label": "2 PM",
+    "value": "12 km/h"
+   },
+   {
+    "arrow": 320,
+    "detail": "NW",
+    "label": "3 PM",
+    "value": "14 km/h"
+   },
+   {
+    "arrow": 330,
+    "detail": "NNW",
+    "label": "4 PM",
+    "value": "16 km/h"
+   }
+  ],
+  "title": "Wind"
+ },
+ "wind-peak": {
+  "compass": 315,
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [
+   {
+    "arrow": 300,
+    "detail": "6 PM · from WNW · gusts up to 55 km/h",
+    "label": "Peak, next 24 h",
+    "value": "31 km/h"
+   }
+  ],
+  "title": "Wind"
+ },
+ "wind-peak-and-hourly": {
+  "compass": 315,
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "From NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
+  "rows": [
+   {
+    "arrow": 300,
+    "detail": "6 PM · from WNW · gusts up to 55 km/h",
+    "label": "Peak, next 24 h",
+    "value": "31 km/h"
+   },
+   {
+    "arrow": 315,
+    "detail": "NW",
+    "label": "2 PM",
+    "value": "12 km/h"
+   },
+   {
+    "arrow": 300,
+    "detail": "WNW",
+    "label": "6 PM",
+    "value": "31 km/h"
+   },
+   {
+    "arrow": 290,
+    "detail": "WNW",
+    "label": "7 PM",
+    "value": "31 km/h"
+   }
+  ],
+  "title": "Wind"
+ },
+ "wind-waiting": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "Oslo · waiting for data",
+  "kind": "wind",
+  "layout": "list",
+  "link": "https://www.windy.com/?59.910,10.750,8",
   "rows": [],
   "title": "Wind"
  },

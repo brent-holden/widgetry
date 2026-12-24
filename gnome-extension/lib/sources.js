@@ -874,6 +874,11 @@ export function forecastUrl(latitude, longitude) {
     return `https://www.yr.no/en/forecast/daily-table/${formatFixed(latitude, 3)},${formatFixed(longitude, 3)}`;
 }
 
+// Windy's live wind map centred on a place.
+export function windMapUrl(latitude, longitude) {
+    return `https://www.windy.com/?${formatFixed(latitude, 3)},${formatFixed(longitude, 3)},8`;
+}
+
 export function radarPageUrl(latitude, longitude, area) {
     const zoom = RADAR_ZOOM[area] ?? 7;
     return `https://www.rainviewer.com/map.html?loc=${formatFixed(latitude, 4)},${formatFixed(longitude, 4)},${zoom}`;

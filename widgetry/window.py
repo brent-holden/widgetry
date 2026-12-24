@@ -661,6 +661,12 @@ class WidgetryWindow(Adw.ApplicationWindow):
             )
             group.add(
                 self._switch_row(
+                    "Peak wind in the next 24 hours", options["show_peak"],
+                    lambda value: self._set_option("show_peak", value),
+                )
+            )
+            group.add(
+                self._switch_row(
                     "Hourly forecast", options["show_hourly"],
                     lambda value: self._set_option("show_hourly", value),
                 )

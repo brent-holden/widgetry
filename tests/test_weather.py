@@ -88,14 +88,15 @@ def test_parse_forecast_includes_wind_and_hourly():
             "time": ["2026-12-24T12:00", "2026-12-24T13:00"],
             "wind_speed_10m": [12.5, 14],
             "wind_direction_10m": [315, 320],
+            "wind_gusts_10m": [25, None],
         },
     }
     data = parse_forecast(payload, "celsius", fetched_at=100.0)
     assert data["wind_direction"] == 315
     assert data["wind_gusts"] == 22
     assert data["wind_hourly"] == [
-        {"time": "2026-12-24T12:00", "speed": 12.5, "direction": 315},
-        {"time": "2026-12-24T13:00", "speed": 14, "direction": 320},
+        {"time": "2026-12-24T12:00", "speed": 12.5, "direction": 315, "gusts": 25},
+        {"time": "2026-12-24T13:00", "speed": 14, "direction": 320, "gusts": None},
     ]
 
 

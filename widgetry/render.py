@@ -444,50 +444,70 @@ def compass(degrees: float | None) -> str:
     return COMPASS[int((degrees % 360) / 22.5 + 0.5) % 16]
 
 
+def _hour_label(when: datetime) -> str:
+    return when.strftime("%-I %p")
+
+
 def wind_model(widget: Any, weather: dict[str, Any] | None,
                now: datetime | None = None) -> dict[str, Any]:
+    from .sources import wind_map_url
+
     options = widget.options
     location = options["location"] or "Wind"
     if options["latitude"] is None:
         return {"layout": "list", "headline": "–",
                 "headline_detail": "Pick a city", "rows": [], "empty": ""}
+    link = wind_map_url(options["latitude"], options["longitude"])
     if not weather:
         return {"layout": "list", "headline": "–",
                 "headline_detail": f"{location} · waiting for data",
-                "rows": [], "empty": ""}
+                "rows": [], "empty": "", "link": link}
     unit = "mph" if weather.get("units") == "fahrenheit" else "km/h"
     speed = weather.get("wind")
     direction = weather.get("wind_direction")
     gusts = weather.get("wind_gusts")
     headline = f"{speed:.0f} {unit}" if speed is not None else "–"
-    detail = f"{compass(direction)}"
+    parts = []
     if direction is not None:
-        detail += f" ({direction:.0f}°)"
+        parts.append(f"From {compass(direction)} ({direction:.0f}°)")
     if gusts is not None:
-        detail += f" · Gusts {gusts:.0f} {unit}"
+        parts.append(f"Gusts {gusts:.0f} {unit}")
+    detail = " · ".join(parts) or "–"
+    moment = (now or datetime.now()).replace(minute=0, second=0, microsecond=0)
+    upcoming = []
+    for entry in weather.get("wind_hourly") or []:
+        try:
+            when = datetime.fromisoformat(entry["time"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if when >= moment:
+            upcoming.append((when, entry))
     rows = []
+    if options.get("show_peak", True) and upcoming:
+        when, peak = max(upcoming, key=lambda item: item[1]["speed"])
+        strongest = max((entry["gusts"] for _when, entry in upcoming if entry.get("gusts") is not None),
+                        default=None)
+        peak_detail = f"{_hour_label(when)} · from {compass(peak.get('direction'))}"
+        if strongest is not None:
+            peak_detail += f" · gusts up to {strongest:.0f} {unit}"
+        rows.append({"label": "Peak, next 24 h", "value": f"{peak['speed']:.0f} {unit}",
+                     "detail": peak_detail, "arrow": peak.get("direction")})
     if options.get("show_hourly"):
-        moment = now or datetime.now()
-        for entry in weather.get("wind_hourly") or []:
-            try:
-                when = datetime.fromisoformat(entry["time"])
-            except (KeyError, ValueError):
-                continue
-            if when < moment.replace(minute=0, second=0, microsecond=0):
-                continue
+        for when, entry in upcoming[:int(options.get("hours", 6))]:
             rows.append({
-                "label": when.strftime("%-I %p"),
+                "label": _hour_label(when),
                 "value": f"{entry['speed']:.0f} {unit}",
                 "detail": compass(entry.get("direction")),
+                "arrow": entry.get("direction"),
             })
-            if len(rows) >= int(options.get("hours", 6)):
-                break
     return {
         "layout": "list",
         "headline": headline,
         "headline_detail": detail,
+        "compass": direction,
         "rows": rows,
         "empty": "",
+        "link": link,
     }
 
 

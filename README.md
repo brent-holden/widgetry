@@ -73,7 +73,9 @@ Forty-eight widgets, plus community plugins:
 - Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
 - Weather: current conditions, today's high and low, and a three-day forecast;
   click it to open the full forecast for your city on [yr.no](https://www.yr.no)
-- Wind: current speed, direction, gusts, and an hourly forecast
+- Wind: current speed and gusts, a compass showing where the wind blows,
+  the strongest wind and gusts in the next 24 hours, and an hourly forecast;
+  click it for a live wind map on [Windy](https://www.windy.com)
 - Rain radar: live rain and snow radar around your city over a city-lights or
   satellite map; click it to open the full radar map
 - Air quality: the US or European AQI, particles, ozone, and (in Europe) pollen
@@ -429,7 +431,8 @@ non-commercial use and needs no account or API key.
 - **Automatic** units follow your locale (Fahrenheit for US-style regions,
   Celsius elsewhere).
 - Clicking the Weather card on the desktop opens yr.no's forecast for the
-  city's coordinates in your browser. Nothing is sent to yr.no until you click.
+  city's coordinates in your browser, and clicking the Wind card opens Windy's
+  wind map there. Nothing is sent to either site until you click.
 
 ## Command line
 

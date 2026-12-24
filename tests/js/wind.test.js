@@ -21,8 +21,11 @@ describe('wind model', () => {
         };
         const model = windModel(widget, weather, new Date(2026, 11, 24, 12, 30));
         assertEqual(model.headline, '12 km/h');
-        assertEqual(model.headline_detail, 'NW (315°) · Gusts 20 km/h');
-        assertEqual(model.rows.map(row => row.label), ['12 PM', '1 PM', '2 PM']);
-        assertEqual(model.rows[0].detail, 'NW');
+        assertEqual(model.headlineDetail, 'From NW (315°) · Gusts 20 km/h');
+        assertEqual(model.compass, 315);
+        assertEqual(model.link, 'https://www.windy.com/?59.910,10.750,8');
+        assertEqual(model.rows.map(row => row.label), ['Peak, next 24 h', '12 PM', '1 PM', '2 PM']);
+        assertEqual([model.rows[0].value, model.rows[0].detail], ['18 km/h', '3 PM · from NNW']);
+        assertEqual([model.rows[1].detail, model.rows[1].arrow], ['NW', 315]);
     });
 });
