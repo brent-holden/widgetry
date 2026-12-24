@@ -317,6 +317,9 @@ The extension has its own tests:
   Settings in it under a private X server, then drives the real controls:
   the canvas drag, every form, presets, an outside edit, a read-only file,
   the "widgets are off" banner and closing the window.
+- **GNOME 46** (`tests/ci-ubuntu.sh`, a CI job on Ubuntu 24.04): the GJS unit
+  tests, the renderer and the Settings smoke test on gjs 1.80, GTK 4.14 and
+  libadwaita 1.5, through GNOME 46's own preferences host.
 - **Writers** (`tests/js/store.test.js`, `tests/test_store_interop.py`): the
   lock-and-replay writer against real files on disk and tmpfs, and the new
   writer, the Python editor and the Python command line writing one file at
