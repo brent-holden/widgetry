@@ -49,6 +49,9 @@ git -C "$PAGES" fetch --quiet --depth 1 origin gh-pages 2>/dev/null \
 git -C "$PAGES" config user.name "$(git config user.name)"
 git -C "$PAGES" config user.email "$(git config user.email)"
 [ -d "$PAGES/repo" ] || ostree init --mode=archive-z2 --repo="$PAGES/repo"
+# git keeps no empty folders, so a fresh clone lacks these; ostree needs them.
+mkdir -p "$PAGES/repo/refs/heads" "$PAGES/repo/refs/remotes" "$PAGES/repo/refs/mirrors" \
+    "$PAGES/repo/tmp" "$PAGES/repo/extensions"
 
 echo "==> Adding $APP $VERSION to the repository"
 flatpak build-commit-from --gpg-sign="$KEY" --gpg-homedir="$GNUPGHOME" --src-repo="$REPO" \
