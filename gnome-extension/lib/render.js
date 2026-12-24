@@ -54,7 +54,8 @@ export function palette(theme, accent, opacity, darkSystem = false) {
             name: 'light',
             bg: [0.965, 0.965, 0.975, 0.93 * opacity],
             bgTop: [1.0, 1.0, 1.0, 0.97 * opacity],
-            border: [0, 0, 0, 0.08],
+            // No outline by default; the accent outline is for selection/edit mode.
+            border: [0, 0, 0, 0],
             fg: [0.11, 0.12, 0.14, 1.0],
             dim: [0.11, 0.12, 0.14, 0.64],
             track: [0, 0, 0, 0.09],
@@ -89,7 +90,8 @@ export function palette(theme, accent, opacity, darkSystem = false) {
         name: 'dark',
         bg: [0.086, 0.094, 0.118, 0.86 * opacity],
         bgTop: [0.15, 0.16, 0.20, 0.88 * opacity],
-        border: [1, 1, 1, 0.10],
+        // No outline by default; the accent outline is for selection/edit mode.
+        border: [1, 1, 1, 0],
         fg: [1, 1, 1, 0.96],
         dim: [1, 1, 1, 0.64],
         track: [1, 1, 1, 0.12],
