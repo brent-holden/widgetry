@@ -101,6 +101,14 @@ hit = window.canvas.hit_test(
     offset_y + (moved.y + moved.height / 2) * scale,
 )
 assert hit is not None and hit.widget.id == cpu.widget.id
+
+# A drop on the desktop itself comes back through the app's D-Bus method.
+assert window.place_widget_from_desktop(cpu.widget.id, 0, "bottom-right", 12, 34)
+pump(0.1)
+stored_cpu = ConfigStore(config_path).load().config.get(cpu.widget.id)
+assert (stored_cpu.anchor, stored_cpu.x, stored_cpu.y) == ("bottom-right", 12, 34)
+assert not window.place_widget_from_desktop(cpu.widget.id, 0, "middle", 0, 0)
+
 window._refresh_list(window.config.widgets[0].id)
 pump(0.1)
 

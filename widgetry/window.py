@@ -867,14 +867,15 @@ class WidgetryWindow(Adw.ApplicationWindow):
         else:
             self.toast(str(exc))
 
-    def _commit(self, *, refresh_preview: bool = True) -> None:
+    def _commit(self, *, refresh_preview: bool = True) -> bool:
         try:
             self._save_store()
         except ConfigError as exc:
             self._report_save_error(exc)
-            return
+            return False
         if refresh_preview:
             self.canvas.queue_draw()
+        return True
 
     # -- External configuration changes ---------------------------------
     def _file_signature(self) -> tuple[int, int, int, int] | None:
@@ -992,6 +993,32 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._drag_save_source = 0
         self._commit(refresh_preview=False)
         return GLib.SOURCE_REMOVE
+
+    def place_widget_from_desktop(
+        self, widget_id: str, monitor: int, anchor: str, x: int, y: int
+    ) -> bool:
+        """Apply a drop on the desktop itself (the extension calls this).
+
+        The extension only moves its actor while dragging; this window remains
+        the writer, so the normal validation, locking and conflict handling
+        apply to the final placement.
+        """
+        if anchor not in ANCHORS:
+            return False
+        try:
+            widget = self.config.get(widget_id)
+            widget.monitor = int(monitor)
+            widget.anchor = anchor
+            widget.x = int(x)
+            widget.y = int(y)
+            widget.validate()
+        except (ConfigError, TypeError, ValueError):
+            return False
+        self.selected_id = widget_id
+        if not self._commit():
+            return False
+        self._refresh_list(widget_id)
+        return True
 
     # -- Widget operations ----------------------------------------------
     def show_add_dialog(self) -> None:

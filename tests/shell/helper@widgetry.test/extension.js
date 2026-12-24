@@ -26,6 +26,21 @@ const LAYOUTS = {
 
 const out = GLib.getenv('HELPER_OUT');
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
+const CONFIGURATOR_PATH = '/io/github/brent_holden/Widgetry/Configurator';
+const CONFIGURATOR_INTERFACE = 'io.github.brent_holden.Widgetry.Configurator';
+const CONFIGURATOR_APP_ID = 'io.github.brent_holden.Widgetry';
+const CONFIGURATOR_XML = `<node>
+  <interface name="${CONFIGURATOR_INTERFACE}">
+    <method name="PlaceWidget">
+      <arg type="s" name="widget_id" direction="in"/>
+      <arg type="i" name="monitor" direction="in"/>
+      <arg type="s" name="anchor" direction="in"/>
+      <arg type="i" name="x" direction="in"/>
+      <arg type="i" name="y" direction="in"/>
+      <arg type="b" name="saved" direction="out"/>
+    </method>
+  </interface>
+</node>`;
 const failures = [];
 const steps = [];
 let configStamp = null;
@@ -133,6 +148,35 @@ function settled() {
         !/Checking|waiting|Reading/.test(`${entry.model?.value} ${entry.model?.primary}`)), 5000);
 }
 
+// Stands in for the open configurator: the extension sees the application
+// name and sends drops here. Writes the file the way the real app does.
+class FakeConfigurator {
+    constructor() {
+        this._impl = Gio.DBusExportedObject.wrapJSObject(CONFIGURATOR_XML, this);
+        this._impl.export(Gio.DBus.session, CONFIGURATOR_PATH);
+        this._owner = Gio.bus_own_name_on_connection(
+            Gio.DBus.session, CONFIGURATOR_APP_ID, Gio.BusNameOwnerFlags.NONE, null, null);
+    }
+
+    PlaceWidget(id, monitor, anchor, x, y) {
+        const config = readConfig();
+        const widget = config?.widgets?.find(item => item.id === id);
+        if (!widget)
+            return false;
+        Object.assign(widget, {monitor, anchor, x, y});
+        writeFile(configPath, JSON.stringify(config));
+        return true;
+    }
+
+    destroy() {
+        if (this._owner) {
+            Gio.bus_unown_name(this._owner);
+            this._owner = 0;
+        }
+        this._impl.unexport();
+    }
+}
+
 function checkEntries(stage) {
     const background = Main.layoutManager._backgroundGroup;
     for (const entry of entries()) {
@@ -219,6 +263,9 @@ async function run() {
     checkEntries('re-enabled');
     steps.push('re-enable');
 
+    await desktopDrag();
+    configStamp = fileStamp(configPath); // the fake configurator's drop
+
     if (GLib.getenv('HELPER_PREFS') === '1')
         await preferences();
     check(sameFile(configStamp, fileStamp(configPath)),
@@ -271,6 +318,38 @@ async function preferences() {
     check(await until(() => prefsWindows().length === 0, 5000), 'the Settings window did not close');
     await sleep(2500); // the host exits 2 s after its last window closes
     steps.push('prefs');
+}
+
+async function desktopDrag() {
+    const fake = new FakeConfigurator();
+    try {
+        check(await until(() => desktop()?._editMode === true, 3000),
+            'the configurator name did not enable desktop dragging');
+        const target = entries().find(entry => entry.widget.id === 'h-note');
+        check(target?.actor.reactive === true, 'desktop widgets are not reactive in edit mode');
+
+        const shell = desktop();
+        check(shell._beginDrag(target, 100, 100), 'could not start a desktop drag');
+        shell._moveDrag(10000, 10000);
+        shell._finishDrag(10000, 10000);
+
+        const landed = await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'h-note');
+            return widget?.anchor === 'bottom-right' && widget.x === 0 && widget.y === 0;
+        }, 3000);
+        check(landed, 'the desktop drop did not reach the configurator');
+        await sleep(300);
+        const after = entries().find(entry => entry.widget.id === 'h-note');
+        check(after?.widget.anchor === 'bottom-right' && after.widget.x === 0 && after.widget.y === 0,
+            'the desktop actor did not follow the saved drop');
+        steps.push('desktop-drag');
+    } finally {
+        fake.destroy();
+    }
+    check(await until(() => desktop()?._editMode === false, 3000),
+        'closing the configurator did not leave edit mode');
+    check(entries().every(entry => entry.actor.reactive === false),
+        'desktop widgets stayed reactive after the configurator closed');
 }
 
 let started = false;

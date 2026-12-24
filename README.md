@@ -186,6 +186,10 @@ Extensions app (after logging out and back in once).
 - The top of the window is a live preview of your display, with your real
   wallpaper. **Drag any widget** to move it. On release it attaches to the
   nearest screen corner, so it stays in place if your resolution changes.
+- While the Widgetry app or its Settings window is open, the widgets on the
+  desktop itself are editable too: drag them directly, then drop them where
+  you want. They snap to a 4-pixel grid and re-attach to the nearest corner.
+  Closing the editor makes the desktop widgets click-through again.
 - Select a widget to fine-tune its title, display, corner, margins, width,
   refresh interval, and options.
 - The menu contains Starter, Minimal, and System layout presets plus global
