@@ -3,6 +3,7 @@
 // providers' process registry, so the smoke test can check that closing the
 // window kills it.
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {runCommand} from '../lib/providers.js';
@@ -18,4 +19,22 @@ export function startTestChild(providers) {
     const marker = `1000.${GLib.random_int_range(100000, 999999)}`;
     runCommand(['sleep', marker], 3600, providers._cancellable, providers._processes);
     return marker;
+}
+
+// WIDGETRY_PREFS_PROBE=<file>: record where this prefs process runs (its
+// HOME, runtime directory and display socket), so tests/shell/run.sh can
+// check that the activated prefs host stayed inside the private test
+// environment and never reached a real session (N17).
+export function writeProbe() {
+    const path = GLib.getenv('WIDGETRY_PREFS_PROBE');
+    if (!testMode() || !path)
+        return;
+    const runtime = GLib.get_user_runtime_dir();
+    const wayland = GLib.getenv('WAYLAND_DISPLAY');
+    const probe = {
+        home: GLib.get_home_dir(), runtime,
+        wayland: wayland ? (wayland.startsWith('/') ? wayland : `${runtime}/${wayland}`) : null,
+        display: GLib.getenv('DISPLAY'), pid: new Gio.Credentials().get_unix_pid(),
+    };
+    GLib.file_set_contents(path, JSON.stringify(probe));
 }

@@ -24,7 +24,7 @@ import {DesktopCanvas, displayGeometries} from './canvas.js';
 import {addWidgetDialog, confirmEnableAll, confirmPreset, confirmRemove} from './dialogs.js';
 import {ANCHOR_LABELS, commonGroups, optionsGroup} from './forms.js';
 import {Registry} from './registry.js';
-import {startTestChild, testMode} from './testhooks.js';
+import {startTestChild, testMode, writeProbe} from './testhooks.js';
 
 const THEMES = [['auto', 'Follow system'], ['light', 'Light'], ['dark', 'Dark'], ['transparent', 'Transparent']];
 const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -86,6 +86,7 @@ export class Editor {
             onUpdate: () => this._redraw(),
         }));
         this.testChild = startTestChild(this.providers);
+        writeProbe();
 
         this._buildWidgetsPage();
         this._buildAppearancePage();

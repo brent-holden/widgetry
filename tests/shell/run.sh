@@ -77,12 +77,24 @@ EOF
 
 # 3. Private buses (started after the private environment, so anything they
 # activate inherits it), then the N17 self-check.
-start_private_buses "$WORK" || skip "could not start a private D-Bus daemon"
-"$ROOT/tests/isolation_check.sh" "$WORK" || exit 1
-
+# Everything is exported first: the session bus activates the prefs host
+# (org.gnome.Shell.Extensions) with its own environment, so it must already
+# be the private one. Its service directory holds only a copy of that one
+# service file.
 export GSETTINGS_BACKEND=keyfile NO_AT_BRIDGE=1 GTK_A11Y=none
 export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
+export WIDGETRY_TEST=1 WIDGETRY_PREFS_PROBE="$WORK/out/prefs-probe.json"
+SERVICES="$WORK/services"
+mkdir -p "$SERVICES"
+PREFS_SERVICE=""
+for candidate in /usr/share/dbus-1/services/org.gnome.Shell.Extensions.service; do
+    [[ -f "$candidate" ]] && PREFS_SERVICE="$candidate"
+done
+[[ -n "$PREFS_SERVICE" ]] && cp "$PREFS_SERVICE" "$SERVICES/"
+export HELPER_PREFS=$([[ -n "$PREFS_SERVICE" ]] && echo 1 || echo 0)
+start_private_buses "$WORK" "$SERVICES" || skip "could not start a private D-Bus daemon"
+"$ROOT/tests/isolation_check.sh" "$WORK" || exit 1
 
 # 4. Run the Shell; the helper ends it.
 command=(timeout 90 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800)
@@ -126,7 +138,7 @@ mkdir -p "$ARTEFACTS"
 cp "$LOG" "$ARTEFACTS/shell.log"
 cp "$WORK/out/"* "$ARTEFACTS/" 2>/dev/null
 
-python3 - "$ARTEFACTS" "$CEILING_MS" <<'PY'
+python3 - "$ARTEFACTS" "$CEILING_MS" "$WORK" "$HELPER_PREFS" <<'PY'
 import json, re, sys
 from pathlib import Path
 
@@ -142,6 +154,20 @@ else:
     print(f"helper steps: {', '.join(result['steps'])}")
     if not result["ok"]:
         problems.extend(f"helper: {failure}" for failure in result["failures"])
+
+# The prefs host stayed inside the private environment (N17).
+work = Path(sys.argv[3])
+probe_path = out / "prefs-probe.json"
+if sys.argv[4] == "1":
+    if not probe_path.exists():
+        problems.append("the prefs host wrote no environment probe")
+    else:
+        probe = json.loads(probe_path.read_text())
+        for key in ("home", "runtime", "wayland"):
+            value = probe.get(key)
+            if not value or not str(Path(value).resolve()).startswith(str(work.resolve()) + "/"):
+                problems.append(f"the prefs host's {key} is {value!r}, outside {work}")
+        print(f"prefs probe: {json.dumps(probe)}")
 
 for pattern in ("JS ERROR", "Unhandled promise rejection", "Widgetry: could not update",
                 "Widgetry: could not draw"):

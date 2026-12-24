@@ -15,6 +15,11 @@ pass, 1 failure, 77 skipped. It skips only when `gnome-shell` is missing or
 exits before loading any extension; a Shell that runs but never lets the test
 helper start is a failure. `scripts/verify.sh` treats a skip as a failure
 unless `WIDGETRY_ALLOW_HARNESS_SKIP=1` is set.
+It also opens Widgetry's Settings through GNOME Shell: the private session
+bus may activate only a copy of the `org.gnome.Shell.Extensions` service, the
+prefs host records its HOME, runtime directory and Wayland socket, and the run
+fails if any of them is outside the work directory, if the window is narrower
+than 1000 px, or if `config.json` changed after the helper's own last write.
 It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
 `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
