@@ -18,6 +18,8 @@ export function addWidgetDialog(onPick) {
         const row = new Adw.ActionRow({title: name, subtitle: description, activatable: true, use_markup: false});
         row.add_prefix(new Gtk.Image({icon_name: icon}));
         row.connect('activated', () => {
+            // libadwaita 1.5 ignores a close during the open animation; picking
+            // that fast leaves the catalog open (the widget is still added).
             dialog.close();
             onPick(type);
         });

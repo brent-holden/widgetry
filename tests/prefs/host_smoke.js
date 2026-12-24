@@ -61,6 +61,20 @@ async function until(predicate, timeoutMs = 2000, stepMs = 10) {
     return predicate();
 }
 
+// Answers an AlertDialog the way a user would: once it is on screen and
+// its open animation is over, by clicking the response's button. Then waits
+// until it has gone.
+async function respond(dialog, response) {
+    check(await until(() => dialog.get_mapped()), `dialog "${dialog.get_heading()}" never appeared`);
+    await sleep(600);
+    const label = dialog.get_response_label(response);
+    const button = descendants(dialog, child => child instanceof Gtk.Button && child.get_label?.() === label)[0];
+    if (!check(button, `dialog "${dialog.get_heading()}" has no "${label}" button`))
+        return;
+    button.emit('clicked');
+    check(await until(() => !dialog.get_mapped()), `dialog "${dialog.get_heading()}" did not close`);
+}
+
 function readText() {
     try {
         const [, bytes] = GLib.file_get_contents(configPath);
@@ -296,8 +310,10 @@ async function editorForms(dialog, editor) {
 
 async function listOps(dialog, editor) {
     const addDialog = editor.showAddDialog();
-    await sleep(50);
+    check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
+    await sleep(600); // a user picks after the dialog has opened
     addDialog.rows.disk.activate();
+    check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
     const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
     editor.openEditor(disk.id);
@@ -313,10 +329,7 @@ async function listOps(dialog, editor) {
     dialog.pop_subpage();
     editor.rows.get(disk.id).upButton.emit('clicked');
     await landed('move up', config => config.widgets.at(-2).id === disk.id);
-    const removeDialog = editor.showRemoveDialog(disk.id);
-    await sleep(50);
-    removeDialog.emit('response', 'remove');
-    removeDialog.close();
+    await respond(editor.showRemoveDialog(disk.id), 'remove');
     await landed('remove', config => !config.widgets.some(widget => widget.id === disk.id));
     const memory = editor.store.config.widgets.find(widget => widget.type === 'memory');
     editor.rows.get(memory.id).toggle.set_active(false);
@@ -382,10 +395,7 @@ async function everyType(dialog, editor) {
 }
 
 async function presetsAndExternal(dialog, editor) {
-    const presetDialog = editor.showPresetDialog('starter');
-    await sleep(50);
-    presetDialog.emit('response', 'apply');
-    presetDialog.close();
+    await respond(editor.showPresetDialog('starter'), 'apply');
     await landed('preset', config => config.widgets.length === 3 && config.appearance.theme === 'dark');
 
     // An outside writer (the Python editor, the CLI) changes a title.
@@ -427,9 +437,7 @@ async function banner(editor) {
     check(await until(() => editor.offBanner.get_revealed() &&
         editor.offBanner.get_title() === 'All extensions are turned off', 2000), 'no "all off" banner');
     editor.offBanner.emit('button-clicked');
-    await sleep(50);
-    editor.dialog.emit('response', 'enable');
-    editor.dialog.close();
+    await respond(editor.dialog, 'enable');
     Gio.Settings.sync();
     check(await until(() => !settings.get_boolean('disable-user-extensions'), 2000),
         'disable-user-extensions is still true');
@@ -483,8 +491,7 @@ async function citySearch(dialog, editor) {
         search.emit('apply');
         check(await until(() => editor.dialog instanceof Adw.AlertDialog &&
             editor.dialog.get_heading() === 'Choose a place'), 'no place chooser');
-        editor.dialog.emit('response', 'place-1'); // Portland, Maine
-        editor.dialog.close();
+        await respond(editor.dialog, 'place-1'); // Portland, Maine
         await landed('city', () => onDisk(id)?.options.location === 'Portland' &&
             onDisk(id)?.options.latitude === 43.6615 && onDisk(id)?.options.longitude === -70.2553);
         check(requests.length === 1 && requests[0].includes('name=Portland'), `requests: ${requests}`);
@@ -503,8 +510,7 @@ async function citySearch(dialog, editor) {
         skySearch.emit('apply');
         check(await until(() => editor.dialog !== previous && editor.dialog?.get_heading?.() === 'Choose a place'),
             'no place chooser for the sky');
-        editor.dialog.emit('response', 'place-0');
-        editor.dialog.close();
+        await respond(editor.dialog, 'place-0');
         await landed('sky city', () => onDisk(sky)?.options.latitude === 45.5234); // Python's round()
         check(await until(() => editor.scene.entry(sky)?.model?.layout === 'sky'), 'the sky card has no sky layout');
         dialog.pop_subpage();
@@ -535,6 +541,7 @@ async function teardown(dialog, editor) {
     // A drag that has not been flushed yet when the window closes.
     const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
     editor.store.drag(clock.id, {anchor: 'top-left', x: 123, y: 45});
+    check(!dialog.get_visible_dialog?.(), 'a dialog is still open when the window closes');
     dialog.close();
     await sleep(2000); // the host quits 2 s after its last window closes
     check(processesMatching(marker).length === 0, 'the child process survived close');
