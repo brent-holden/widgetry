@@ -7,11 +7,11 @@
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import GdkPixbuf from 'gi://GdkPixbuf';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {BackdropManager, closeStream, pixbufToSurface} from '../lib/backdrop.js';
+import {ArtLoader} from '../lib/art.js';
+import {BackdropManager} from '../lib/backdrop.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
@@ -46,12 +46,11 @@ export class Desktop {
         this._actors = new Map();
         this._weather = new WeatherService(() => this._refreshType('weather'));
         this._providers = new Providers(type => this._refreshType(type));
-        this._art = new Map();
-        this._artCancellable = new Gio.Cancellable();
+        this._art = new ArtLoader(() => this._refreshType('now_playing'));
         this._calendar = new ShellCalendar(() => this._refreshType('calendar'));
         this._scene = new Scene({
             stats: this._provider, disks: this._disks, gpu: this._gpu, providers: this._providers,
-            weather: this._weather, calendar: this._calendar, art: path => this._artSurface(path),
+            weather: this._weather, calendar: this._calendar, art: path => this._art.surface(path),
             clockFormat: () => this._clockFormat(), timer,
             onUpdate: entry => this._entryUpdated(entry),
         });
@@ -135,8 +134,7 @@ export class Desktop {
         this._weather = null;
         this._providers.destroy();
         this._providers = null;
-        this._artCancellable.cancel();
-        this._artCancellable = null;
+        this._art.destroy();
         this._art = null;
         this._disks.destroy();
         this._disks = null;
@@ -386,39 +384,5 @@ export class Desktop {
     // -- Rendering ------------------------------------------------------
     _tick() {
         this._scene.tick(GLib.get_monotonic_time() / 1000);
-    }
-
-    // Album art is local only (file:// URLs) and decoded off the main thread.
-    _artSurface(path) {
-        if (!path)
-            return null;
-        if (this._art.has(path))
-            return this._art.get(path);
-        if (this._art.size > 16)
-            this._art.clear();
-        this._art.set(path, null);
-        const cancellable = this._artCancellable;
-        Gio.File.new_for_path(path).read_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
-            let stream;
-            try {
-                stream = file.read_finish(result);
-            } catch (_error) {
-                return;
-            }
-            GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, 128, 128, true, cancellable,
-                (_source, loaded) => {
-                    closeStream(stream);
-                    try {
-                        const pixbuf = GdkPixbuf.Pixbuf.new_from_stream_finish(loaded);
-                        if (!this._destroyed) {
-                            this._art.set(path, pixbufToSurface(pixbuf));
-                            this._refreshType('now_playing');
-                        }
-                    } catch (_error) {
-                        // Unreadable art: keep the placeholder.
-                    }
-                });
-        });
-        return null;
     }
 }

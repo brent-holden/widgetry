@@ -2,6 +2,7 @@
 # scripts/widgetry-extension.sh and scripts/make-zip.sh read this list, and
 # tests/test_packaging.py requires every install path and the zip to match it.
 extension.js
+lib/art.js
 lib/astro.js
 lib/backdrop.js
 lib/calendar-copy.js

@@ -9,6 +9,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
@@ -77,12 +78,13 @@ export class Editor {
         this.disks = registry.own(new DiskReader());
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
+        this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
         this.backdrops = this._interface
             ? registry.own(new BackdropManager(this._interface, () => this._redraw()))
             : null;
         this.scene = registry.own(new Scene({
             stats: this.stats, disks: this.disks, gpu: this.gpu, providers: this.providers,
-            weather: this.weather, calendar: this.calendar,
+            weather: this.weather, calendar: this.calendar, art: path => this.art.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
         }));
