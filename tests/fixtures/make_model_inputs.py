@@ -382,8 +382,132 @@ case("meeting-tomorrow", "next_meeting", options={"lookahead": 24}, now="2026-12
 case("meeting-free", "next_meeting", options={"lookahead": 2}, now="2026-12-23T16:00:00",
      data={"events": EVENTS, "has_calendars": True})
 
+# github
+NOTES = [
+    {"title": "Add rotating stacks", "repo": "brent-holden/widgetry", "type": "PullRequest",
+     "reason": "review_requested", "updated": ts("2026-12-23T14:20:00"),
+     "link": "https://github.com/brent-holden/widgetry/pull/42"},
+    {"title": "Crash when offline", "repo": "gnome/gtk", "type": "Issue", "reason": "mention",
+     "updated": ts("2026-12-21T09:00:00"), "link": ""},
+    {"title": "CI failed", "repo": "", "type": "CheckSuite", "reason": "ci_activity", "updated": None, "link": ""}]
+case("github-loading", "github", data=None)
+case("github-no-token", "github", data={"error": "no-token"})
+case("github-auth", "github", data={"error": "auth"})
+case("github-list", "github", options={"count": 2},
+     data={"items": NOTES, "updated_at": ts("2026-12-23T14:30:00")})
+case("github-caught-up", "github", data={"items": [], "updated_at": ts("2026-12-23T14:37:00")})
+# home_assistant
+case("ha-no-entities", "home_assistant")
+case("ha-loading", "home_assistant", options={"entities": ["sensor.outside"]}, data=None)
+case("ha-unreachable", "home_assistant", options={"entities": ["sensor.outside"]}, data={"error": "unreachable"})
+case("ha-states", "home_assistant",
+     options={"entities": ["sensor.living_room", "light.porch", "binary_sensor.door", "sensor.humidity",
+                           "lock.front", "sensor.missing"]},
+     data={"states": [
+         {"entity": "sensor.living_room", "name": "Living room", "state": "21.4", "unit": "°C"},
+         {"entity": "light.porch", "name": "Porch light", "state": "on", "unit": ""},
+         {"entity": "binary_sensor.door", "name": "", "state": "unavailable", "unit": ""},
+         {"entity": "sensor.humidity", "name": "Humidity", "state": "-3", "unit": "%"},
+         {"entity": "lock.front", "name": "Front door", "state": "not_home", "unit": ""},
+         None]})
+# pihole
+case("pihole-loading", "pihole", data=None)
+case("pihole-no-password", "pihole", data={"error": "no-token"})
+case("pihole-enabled", "pihole", data={"summary": {"total": 48213.0, "blocked": 9102.0, "percent": 18.878,
+                                                   "domains": 152340.0, "clients": 14.0},
+                                       "blocking": "enabled", "updated_at": ts("2026-12-23T14:35:00")})
+case("pihole-disabled-partial", "pihole", data={"summary": {"total": 12.0, "blocked": None, "percent": None,
+                                                            "domains": None, "clients": 1.0},
+                                                "blocking": "disabled", "updated_at": ts("2026-12-23T14:37:00")})
+# syncthing
+case("syncthing-loading", "syncthing", data=None)
+case("syncthing-no-key", "syncthing", data={"error": "no-token"})
+case("syncthing-mixed", "syncthing", data={"folders": [
+    {"id": "docs", "label": "Documents", "paused": False,
+     "status": {"state": "syncing", "need_bytes": 1073741824.0, "global_bytes": 5368709120.0,
+                "need_items": 125.0, "errors": 0.0}},
+    {"id": "photos", "label": "Photos", "paused": True},
+    {"id": "music", "label": "Music", "paused": False,
+     "status": {"state": "idle", "need_bytes": 0.0, "global_bytes": 2500000000.0, "need_items": 0.0,
+                "errors": 0.0}},
+    {"id": "code", "label": "Code", "paused": False,
+     "status": {"state": "idle", "need_bytes": 0.0, "global_bytes": 10.0, "need_items": 0.0, "errors": 2.0}},
+    {"id": "gone", "label": "Gone", "paused": False, "status": None},
+    {"id": "scan", "label": "Scanning", "paused": False,
+     "status": {"state": "scan-waiting", "need_bytes": 0.0, "global_bytes": 0.0, "need_items": 0.0,
+                "errors": 0.0}}],
+    "devices": 3, "connected": 2, "updated_at": ts("2026-12-23T14:36:00")})
+case("syncthing-idle", "syncthing", data={"folders": [
+    {"id": "docs", "label": "Documents", "paused": False,
+     "status": {"state": "idle", "need_bytes": 0.0, "global_bytes": 999.0, "need_items": 0.0, "errors": 0.0}}],
+    "devices": 1, "connected": 1})
+# email
+MAIL = {"host": "imap.example.com", "username": "me@example.com"}
+case("email-unset", "email")
+case("email-loading", "email", options=MAIL, data=None)
+case("email-no-password", "email", options=MAIL, data={"error": "no-token"})
+case("email-auth", "email", options=MAIL, data={"error": "auth"})
+case("email-unread", "email", options={**MAIL, "folder": ""},
+     data={"unread": 1234, "total": 56789, "updated_at": ts("2026-12-23T14:30:00")})
+case("email-zero", "email", options={**MAIL, "folder": "Work"},
+     data={"unread": 0, "total": 3, "updated_at": ts("2026-12-23T14:37:00")})
+# packages
+PARCELS = ["Boots=1Z999AA10123456784", "9400111899223397623910", "Gift=LX123456789DE", "Late=AB1234567",
+           "bad entry"]
+case("packages-empty", "packages")
+case("packages-loading", "packages", options={"parcels": PARCELS[:1]}, data=None)
+case("packages-no-key", "packages", options={"parcels": PARCELS[:1]}, data={"error": "no-token"})
+case("packages-list", "packages", options={"parcels": PARCELS}, data={"parcels": [
+    {"milestone": "out_for_delivery", "eta": ts("2026-12-23T20:00:00"), "event": "Out for delivery",
+     "location": "Boston, MA", "event_time": ts("2026-12-23T12:05:00")},
+    {"milestone": "delivered", "eta": ts("2026-12-22T12:00:00"), "event": "Delivered", "location": "",
+     "event_time": ts("2026-12-22T11:00:00")},
+    None,
+    {"milestone": "in_transit", "eta": ts("2027-01-04T12:00:00"), "event": "Departed", "location": "",
+     "event_time": None}]})
+case("packages-problem", "packages", options={"parcels": ["AB1234567"]}, data={"parcels": [
+    {"milestone": "exception", "eta": ts("2026-12-26T12:00:00"), "event": "Address problem", "location": "",
+     "event_time": None}]})
+# tasks
+TASKS = [
+    {"text": "Call the plumber +house", "priority": "A", "due": "2026-12-22", "done": False, "line": 1},
+    {"text": "Buy wrapping paper", "priority": "", "due": None, "done": True, "line": 2},
+    {"text": "Renew passport @errands", "priority": "", "due": "2026-12-23", "done": False, "line": 3},
+    {"text": "Write the year-end notes", "priority": "B", "due": "2026-12-30", "done": False, "line": 4},
+    {"text": "Send cards", "priority": "C", "due": None, "done": False, "line": 5},
+    {"text": "Pack", "priority": "", "due": "2026-12-24", "done": False, "line": 6},
+    {"text": "Plan the trip", "priority": "", "due": "2026-12-27", "done": False, "line": 7},
+    {"text": "No due date", "priority": "", "due": None, "done": False, "line": 8},
+    {"text": "Unprioritised", "priority": "", "due": None, "done": False, "line": 9}]
+case("tasks-no-file", "tasks")
+case("tasks-loading", "tasks", options={"file": "/home/me/todo.txt"}, data=None)
+case("tasks-missing", "tasks", options={"file": "/home/me/todo.txt"}, data={"error": "no-file"})
+case("tasks-sandboxed", "tasks", options={"file": "/home/me/todo.txt"}, data={"error": "sandboxed"})
+case("tasks-list", "tasks", options={"file": "/home/me/todo.txt", "count": 10, "show_done": True},
+     data={"tasks": TASKS})
+case("tasks-today", "tasks", options={"file": "/t", "count": 3}, data={"tasks": TASKS[2:]})
+case("tasks-nothing", "tasks", options={"file": "/t"}, data={"tasks": TASKS[1:2]})
+# backup
+case("backup-loading", "backup", data=None)
+case("backup-none", "backup", data={"source": None})
+case("backup-dejadup-ok", "backup", data={"source": "dejadup", "name": "Déjà Dup",
+                                          "last": ts("2026-12-23T02:37:33"), "last_run": ts("2026-12-23T02:13:23"),
+                                          "period_days": 7})
+case("backup-dejadup-late-failed", "backup", clock_format="12h", options={"warn_days": 3},
+     data={"source": "dejadup", "name": "Déjà Dup", "last": ts("2026-12-10T21:00:00"),
+           "last_run": ts("2026-12-23T09:00:00"), "period_days": None})
+case("backup-yesterday-daily", "backup", data={"source": "dejadup", "name": "Déjà Dup",
+                                               "last": ts("2026-12-22T23:50:00"), "last_run": None,
+                                               "period_days": 1})
+case("backup-never", "backup", data={"source": "dejadup", "name": "Déjà Dup", "last": None,
+                                     "last_run": ts("2026-12-23T14:00:00"), "period_days": 7})
+case("backup-stamp", "backup", options={"file": "/var/backups/done"},
+     data={"source": "file", "name": "done", "last": ts("2026-12-23T14:36:30"), "last_run": None,
+           "period_days": None})
+case("backup-missing-stamp", "backup", options={"file": "/var/backups/done"}, data={"error": "no-file"})
+
 types = {c["type"] for c in CASES}
-assert len(types) == 35, sorted(types)
+assert len(types) == 43, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

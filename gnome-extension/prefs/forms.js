@@ -4,10 +4,12 @@
 // connected, so building a form never writes.
 
 import Adw from 'gi://Adw';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {approve, isApproved} from '../lib/approvals.js';
 import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
+import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -63,6 +65,15 @@ function entryRow(title, text, onApply, live = null) {
     if (live)
         row.connect('changed', () => live.ctx.later(live.key, () => live.save(row.get_text())));
     return row;
+}
+
+// The address or account a secret is tied to (see lib/credentials.js).
+function secretBound(options, row) {
+    return row.bound ?? row.bind.map(name => String(options[name])).join('|');
+}
+
+function expandHome(path) {
+    return path === '~' || path.startsWith('~/') ? GLib.get_home_dir() + path.slice(1) : path;
 }
 
 function validTitle(text) {
@@ -402,9 +413,81 @@ export function optionsGroup(widget, ctx) {
             for (const placeRow of placeRows(widget, row, ctx))
                 result.add(placeRow);
             break;
+        case 'server':
+            result.add(entryRow(row.label, options[row.key], text => {
+                const host = text.trim();
+                if (host && !HOST_PATTERN.test(host)) {
+                    ctx.toast(row.invalid);
+                    return;
+                }
+                setOption(row.key, host);
+            }));
+            break;
+        case 'file':
+            result.add(fileRow(row, options[row.key], path => {
+                const [pattern] = TEXT_PATTERNS.file;
+                if (path && !pattern.test(path)) {
+                    ctx.toast(row.invalid);
+                    return false;
+                }
+                return setOption(row.key, path);
+            }, ctx));
+            break;
+        case 'secret':
+            result.add(secretRow(row, ctx.current(id) ?? widget, ctx));
+            break;
         }
     }
     return result;
+}
+
+// A path entry with a file chooser button. onPath returns whether it saved.
+function fileRow(row, value, onPath, ctx) {
+    const entry = entryRow(row.label, value, text => onPath(expandHome(text.trim())));
+    const button = new Gtk.Button({
+        icon_name: 'document-open-symbolic', tooltip_text: 'Choose a file',
+        valign: Gtk.Align.CENTER, css_classes: ['flat'],
+    });
+    button.connect('clicked', () => {
+        const dialog = new Gtk.FileDialog({title: row.label, modal: true});
+        dialog.open(entry.get_root(), null, (source, result) => {
+            let file;
+            try {
+                file = source.open_finish(result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (path && !ctx.disposed?.() && onPath(path))
+                entry.set_text(path);
+        });
+    });
+    entry.add_suffix(button);
+    return entry;
+}
+
+// A password row whose value goes to lib/credentials.js, never config.json.
+function secretRow(row, widget, ctx) {
+    const entry = new Adw.PasswordEntryRow({show_apply_button: true, use_markup: false});
+    const update = () => {
+        const current = ctx.current(widget.id) ?? widget;
+        entry.set_title(hasSecret(current.id, row.key, secretBound(current.options, row))
+            ? `${row.label} (saved)` : row.label);
+    };
+    entry.connect('apply', () => {
+        const current = ctx.current(widget.id) ?? widget;
+        const value = entry.get_text();
+        if (!putSecret(current.id, row.key, value, secretBound(current.options, row))) {
+            ctx.toast(`Could not save the ${row.label.toLowerCase()}`);
+            return;
+        }
+        entry.set_text('');
+        update();
+        ctx.toast(value ? `${row.label} saved` : `${row.label} removed`);
+        ctx.refresh?.();
+    });
+    update();
+    return entry;
 }
 
 // The current city, and a search row whose results open a chooser. The

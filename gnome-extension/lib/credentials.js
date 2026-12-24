@@ -35,8 +35,23 @@ function save(data) {
         null, false, Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
 }
 
+// Cards ask for secrets on every refresh; keep the parsed file for a few
+// seconds so GNOME Shell isn't reading it on each frame.
+const CACHE_SECONDS = 5;
+let cached = null;
+let cachedAt = 0;
+
+function loadCached() {
+    const now = GLib.get_monotonic_time() / 1e6;
+    if (!cached || now - cachedAt > CACHE_SECONDS) {
+        cached = load();
+        cachedAt = now;
+    }
+    return cached;
+}
+
 export function getSecret(id, name, bound = '') {
-    const entry = load().widgets[id]?.[name];
+    const entry = loadCached().widgets[id]?.[name];
     if (!entry || typeof entry.value !== 'string' || (entry.bound ?? '') !== bound)
         return null;
     return entry.value || null;
@@ -47,6 +62,7 @@ export function hasSecret(id, name, bound = '') {
 }
 
 export function putSecret(id, name, value, bound = '') {
+    cached = null;
     const data = load();
     data.widgets[id] ??= {};
     if (value) {
@@ -65,6 +81,7 @@ export function putSecret(id, name, value, bound = '') {
 }
 
 export function forgetSecrets(id) {
+    cached = null;
     const data = load();
     if (!(id in data.widgets))
         return;

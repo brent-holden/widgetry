@@ -245,6 +245,54 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "appointment-soon-symbolic",
         "refresh": 30.0,
     },
+    "github": {
+        "name": "GitHub",
+        "description": "Unread GitHub notifications: reviews, mentions, and issues",
+        "icon": "preferences-system-notifications-symbolic",
+        "refresh": 300.0,
+    },
+    "home_assistant": {
+        "name": "Home Assistant",
+        "description": "Sensors and switches from your Home Assistant",
+        "icon": "go-home-symbolic",
+        "refresh": 30.0,
+    },
+    "pihole": {
+        "name": "Pi-hole",
+        "description": "Ad blocking status and today's blocked queries",
+        "icon": "security-high-symbolic",
+        "refresh": 300.0,
+    },
+    "syncthing": {
+        "name": "Syncthing",
+        "description": "Folder sync progress and connected devices",
+        "icon": "view-refresh-symbolic",
+        "refresh": 120.0,
+    },
+    "email": {
+        "name": "Email",
+        "description": "Unread messages in an IMAP mailbox",
+        "icon": "mail-unread-symbolic",
+        "refresh": 300.0,
+    },
+    "packages": {
+        "name": "Package Tracker",
+        "description": "Where your parcels are and when they arrive",
+        "icon": "package-x-generic-symbolic",
+        "refresh": 3600.0,
+    },
+    "tasks": {
+        "name": "Tasks",
+        "description": "Open tasks from a todo.txt file, soonest due first",
+        "icon": "checkbox-checked-symbolic",
+        "refresh": 60.0,
+    },
+    "backup": {
+        "name": "Backup Status",
+        "description": "When your last backup ran, with a warning when it's overdue",
+        "icon": "drive-harddisk-symbolic",
+        "refresh": 600.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -309,6 +357,14 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "stargazing": {"location": "", "latitude": None, "longitude": None},
     "transit": {"provider": "mbta", "stop": "", "count": 5},
     "next_meeting": {"lookahead": 12},
+    "github": {"count": 5, "participating": False},
+    "home_assistant": {"url": "http://homeassistant.local:8123", "entities": []},
+    "pihole": {"url": "http://pi.hole"},
+    "syncthing": {"url": "http://127.0.0.1:8384"},
+    "email": {"host": "", "port": 993, "username": "", "folder": "INBOX"},
+    "packages": {"parcels": []},
+    "tasks": {"file": "", "count": 5, "show_done": False},
+    "backup": {"file": "", "warn_days": 7},
 }
 
 _OPTION_CHOICES = {
@@ -327,11 +383,12 @@ _OPTION_CHOICES = {
 _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
-    "show_hourly", "system", "flatpak", "show_pollen",
+    "show_hourly", "system", "flatpak", "show_pollen", "participating", "show_done",
 )
 _INTEGER_OPTIONS = {
     "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),
     "timeout": (1, 30), "max_lines": (1, 12), "lookahead": (1, 48),
+    "port": (1, 65535), "warn_days": (1, 90),
 }
 # String lists: (item pattern, what an item is). Up to MAX_LIST_ITEMS each.
 _URL_PATTERN = r"https?://[^\s\x00-\x1f\x7f]{1,490}"
@@ -340,10 +397,17 @@ _LIST_OPTIONS = {
     "feeds": (_URL_PATTERN, "an http(s) address"),
     "urls": (_URL_PATTERN, "an http(s) address"),
     "teams": (r"[A-Za-z0-9]{1,6}", "a team abbreviation such as BOS"),
+    "entities": (r"[a-z_]{1,32}\.[a-z0-9_]{1,64}", "an entity ID such as sensor.outside_temperature"),
+    "parcels": (r"(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}", "a tracking number, optionally label=NUMBER"),
 }
 _TEXT_PATTERNS = {
     "stop": (r"[A-Za-z0-9:_.\-]{1,100}", "a stop ID (letters, digits, ':', '_', '.', '-')"),
+    "url": (_URL_PATTERN, "an http(s) address"),
+    "username": (r"[^\x00-\x1f\x7f]{1,254}", "a user name without control characters"),
+    "folder": (r"[^\x00-\x1f\x7f]{1,100}", "a folder name without control characters"),
+    "file": (r"/[^\x00-\x1f\x7f]{0,511}", "an absolute path"),
 }
+MAX_PATTERN_TEXT = 512
 MAX_LIST_ITEMS = 8
 _HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$")
 MAX_ZONES = 6
@@ -535,7 +599,7 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
             result[key] = list(value)
         elif key in _TEXT_PATTERNS:
             pattern, what = _TEXT_PATTERNS[key]
-            item = _text(value, key, maximum=100)
+            item = _text(value, key, maximum=MAX_PATTERN_TEXT)
             if item and not re.fullmatch(pattern, item):
                 raise ValidationError(f"{key} must be {what}")
             result[key] = item

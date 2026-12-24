@@ -7,6 +7,7 @@ appear on the desktop immediately; there is no separate daemon to manage.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -50,6 +51,20 @@ PREVIEW_CSS = b"""
 .widgetry-canvas-hint { font-size: 0.9em; }
 """
 
+
+def _host_path(path: str) -> str:
+    """The real path of a file chosen through the Flatpak document portal.
+
+    Inside the sandbox the chooser returns /run/user/…/doc/… paths that the
+    desktop extension can't use; newer portals record the original path.
+    """
+
+    if "/doc/" not in path:
+        return path
+    try:
+        return os.getxattr(path, "user.document-portal.host-path").decode("utf-8").rstrip("\x00") or path
+    except (OSError, AttributeError, UnicodeDecodeError):
+        return path
 
 class WidgetryWindow(Adw.ApplicationWindow):
     def __init__(self, *, application: Adw.Application, store: ConfigStore):
@@ -866,9 +881,80 @@ class WidgetryWindow(Adw.ApplicationWindow):
             return entry
         if kind == "list":
             return self._list_editor(key, label, options[key])
+        if kind == "server":
+            entry = Adw.EntryRow(title=label)
+            entry.set_text(options[key])
+            entry.set_show_apply_button(True)
+            entry.connect("apply", lambda item: self._set_checked_option(
+                key, item.get_text().strip(), row.get("invalid")))
+            return entry
+        if kind == "file":
+            return self._file_row(key, label, options[key], row.get("invalid"))
         if kind == "secret":
             return self._secret_row(widget, row)
         raise ValueError(f"unknown option row kind: {kind}")
+
+    @staticmethod
+    def _secret_bound(widget: Widget, row: dict) -> str:
+        if "bound" in row:
+            return row["bound"]
+        return "|".join(str(widget.options[name]) for name in row["bind"])
+
+    def _secret_row(self, widget: Widget, row: dict) -> Gtk.Widget:
+        """A password row; the value goes to credentials.py, never config.json."""
+
+        from . import credentials
+
+        entry = Adw.PasswordEntryRow()
+        entry.set_show_apply_button(True)
+
+        def title() -> None:
+            current = self.selected_widget() or widget
+            saved = credentials.has(current.id, row["key"], self._secret_bound(current, row))
+            entry.set_title(f"{row['label']} (saved)" if saved else row["label"])
+
+        def apply(item: Adw.PasswordEntryRow) -> None:
+            current = self.selected_widget()
+            if current is None:
+                return
+            value = item.get_text()
+            try:
+                credentials.put(current.id, row["key"], value, self._secret_bound(current, row))
+            except OSError as exc:
+                self.toast(f"Could not save the {row['label'].lower()}: {exc.strerror or exc}")
+                return
+            item.set_text("")
+            title()
+            self.toast(f"{row['label']} saved" if value else f"{row['label']} removed")
+            self.canvas.queue_draw()
+
+        entry.connect("apply", apply)
+        title()
+        return entry
+
+    def _file_row(self, key: str, label: str, value: str, invalid: str | None) -> Gtk.Widget:
+        entry = Adw.EntryRow(title=label)
+        entry.set_text(value)
+        entry.set_show_apply_button(True)
+        entry.connect("apply", lambda item: self._set_checked_option(
+            key, os.path.expanduser(item.get_text().strip()), invalid))
+        button = Gtk.Button(icon_name="document-open-symbolic", tooltip_text="Choose a file")
+        button.set_valign(Gtk.Align.CENTER)
+        button.add_css_class("flat")
+
+        def chosen(dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
+            try:
+                file = dialog.open_finish(result)
+            except GLib.Error:
+                return  # cancelled
+            path = _host_path(file.get_path() or "")
+            if path and self._set_checked_option(key, path, invalid):
+                entry.set_text(path)
+
+        button.connect("clicked", lambda _button: Gtk.FileDialog(title=label, modal=True).open(
+            self, None, chosen))
+        entry.add_suffix(button)
+        return entry
 
     def _set_checked_option(self, key: str, value: Any, invalid: str | None = None) -> bool:
         widget = self.selected_widget()
@@ -1479,6 +1565,15 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._refresh_list(widget.id)
         self.toast(f"Added {widget.title}")
 
+    @staticmethod
+    def _forget_secrets(widget_id: str) -> None:
+        from . import credentials
+
+        try:
+            credentials.forget(widget_id)
+        except OSError:
+            pass  # nothing stored, or the file is unreadable: nothing to leak either way
+
     def remove_selected(self) -> None:
         widget = self.selected_widget()
         if widget is None:
@@ -1499,6 +1594,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
         def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
             if response == "remove":
                 self.config.remove(widget.id)
+                self._forget_secrets(widget.id)
                 self.selected_id = None
                 try:
                     self._save_store()

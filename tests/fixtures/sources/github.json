@@ -1,0 +1,4 @@
+[{"id":"1","unread":true,"reason":"review_requested","updated_at":"2026-12-23T19:20:00Z","subject":{"title":"Add rotating stacks","url":"https://api.github.com/repos/brent-holden/widgetry/pulls/42","type":"PullRequest"},"repository":{"full_name":"brent-holden/widgetry"}},
+ {"id":"2","reason":"mention","updated_at":"2026-12-22T10:00:00Z","subject":{"title":"Crash when <b>offline</b>","url":"https://api.github.com/repos/gnome/gtk/issues/7001","type":"Issue"},"repository":{"full_name":"gnome/gtk"}},
+ {"id":"3","reason":"ci_activity","updated_at":"2026-12-21T08:00:00Z","subject":{"title":"CI failed","url":null,"type":"CheckSuite"},"repository":{"full_name":"brent-holden/looky"}},
+ {"id":"4","subject":"broken"}]

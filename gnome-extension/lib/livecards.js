@@ -3,16 +3,18 @@
 // carry `tone` ("good"/"bad") and `link` (opened when the row is clicked).
 
 import {moonPhase, sunTimes} from './astro.js';
-import {roundHalfEven, formatFixed} from './stats.js';
+import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
-    LEAGUES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, formatCoordinate,
-    groupDigits, hostOf, pollenLevel, stargazingLabel,
+    LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, formatCoordinate,
+    groupDigits, hostOf, parseParcel, pollenLevel, stargazingLabel,
 } from './sources.js';
 
 export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
-    'transit', 'next_meeting',
+    'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
+    'packages', 'tasks', 'backup',
 ]);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -38,6 +40,12 @@ export function ago(seconds) {
     if (seconds < 86400)
         return `${Math.floor(seconds / 3600)} h ago`;
     return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+// Compact elapsed time: "Now", "12 min", "5 h", "3 d".
+function age(seconds) {
+    const text = ago(seconds);
+    return text === 'just now' ? 'Now' : text.replace(/ ago$/, '');
 }
 
 export function span(seconds) {
@@ -70,6 +78,67 @@ function pickCity(options) {
     if (options.latitude === null || options.latitude === undefined)
         return {layout: 'big', value: 'Pick a city', primary: 'Open Widgetry to choose a location'};
     return null;
+}
+
+const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+const shortDate = day => `${MONTHS[day.getMonth()]} ${day.getDate()}`;
+
+// A local Date at midnight for "YYYY-MM-DD", or null when it isn't a real day.
+function isoDay(text) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '');
+    if (!match)
+        return null;
+    const [year, month, day] = match.slice(1).map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+}
+
+// "today", "tomorrow", a weekday within the week, otherwise "Dec 30".
+function whenDay(day, today) {
+    const delta = dayIndex(day) - dayIndex(today);
+    if (delta === 0)
+        return 'today';
+    if (delta === 1)
+        return 'tomorrow';
+    if (delta > 1 && delta < 7)
+        return SHORT_DAYS[day.getDay()];
+    return shortDate(day);
+}
+
+// A card for provider errors (see online.js), or null when data is usable.
+function problem(data, service, secret = 'token') {
+    const error = data && typeof data === 'object' && !Array.isArray(data) ? data.error : null;
+    if (!error)
+        return null;
+    const messages = {
+        'no-token': [`Add ${'aeiou'.includes(secret[0]) ? 'an' : 'a'} ${secret}`,
+            `Enter your ${service} ${secret} in Widgetry`],
+        'auth': ['Sign-in failed', `${service} did not accept the ${secret}`],
+        'unreachable': ['Offline', `Can't reach ${service}`],
+        'bad-reply': ['Unexpected reply', `${service} sent something Widgetry can't read`],
+        'not-found': ['Not found', `${service} doesn't know that`],
+        'no-file': ['File not found', 'Check the file in Widgetry'],
+        'sandboxed': ['On the desktop', "The Flatpak preview can't read your files; the desktop card can"],
+    };
+    const [value, primary] = messages[error] ?? ['Error', `${service} failed`];
+    return {layout: 'big', value, primary};
+}
+
+const loading = text => ({layout: 'list', rows: [], empty: text});
+
+function checked(now, data) {
+    const moment = now.getTime() / 1000;
+    return `checked ${ago(moment - (data.updated_at ?? moment))}`;
+}
+
+function haValue(state) {
+    const value = state.state;
+    if (/^-?\d+(?:\.\d+)?$/.test(value)) {
+        const unit = state.unit;
+        return !unit || unit === '%' || unit === '°' ? `${value}${unit}` : `${value} ${unit}`;
+    }
+    const words = value.replaceAll('_', ' ');
+    return words ? capitalize(words) : '–';
 }
 
 export function liveModel(kind, options, now, data, clockFormat) {
@@ -391,6 +460,279 @@ const BUILDERS = {
         return {
             layout: 'system', value: `in ${span(event.start - moment)}`, primary: title,
             secondary: `${dayLabel(start, now)} ${times}`,
+        };
+    },
+
+    github(options, now, data) {
+        if (data === null || data === undefined)
+            return loading('Loading notifications…');
+        const failed = problem(data, 'GitHub');
+        if (failed)
+            return failed;
+        const items = data.items || [];
+        const moment = now.getTime() / 1000;
+        const rows = items.slice(0, options.count).map(item => {
+            const parts = [item.repo, item.reason.replaceAll('_', ' '),
+                item.updated ? ago(moment - item.updated) : ''].filter(Boolean);
+            const row = {label: item.title, detail: parts.join(' · ')};
+            if (item.link)
+                row.link = item.link;
+            return row;
+        });
+        return {
+            layout: 'list', rows, empty: '',
+            headline: String(items.length),
+            headlineDetail: items.length ? `unread · ${checked(now, data)}` : `All caught up · ${checked(now, data)}`,
+            headlineGood: !items.length,
+        };
+    },
+
+    home_assistant(options, now, data) {
+        if (!options.entities.length)
+            return loading('Add entities in Widgetry');
+        if (data === null || data === undefined)
+            return loading('Connecting to Home Assistant…');
+        const failed = problem(data, 'Home Assistant');
+        if (failed)
+            return failed;
+        const states = data.states || [];
+        const rows = options.entities.slice(0, states.length).map((entity, index) => {
+            const state = states[index];
+            if (!state)
+                return {label: entity, value: '–', detail: 'Not found'};
+            const row = {label: state.name || entity, value: haValue(state)};
+            if (['on', 'open', 'home', 'unlocked'].includes(state.state))
+                row.tone = 'good';
+            else if (['unavailable', 'problem'].includes(state.state))
+                row.tone = 'bad';
+            return row;
+        });
+        return {layout: 'list', rows, empty: 'No entities'};
+    },
+
+    pihole(options, now, data) {
+        if (data === null || data === undefined)
+            return loading('Connecting to Pi-hole…');
+        const failed = problem(data, 'Pi-hole', 'app password');
+        if (failed)
+            return failed;
+        const summary = data.summary || {};
+        const blocking = data.blocking ?? 'unknown';
+        const percent = summary.percent ?? null;
+        const count = key => summary[key] === null || summary[key] === undefined ? '–' : groupDigits(summary[key], 0);
+        const rows = [
+            {label: 'Blocking', value: capitalize(blocking), tone: blocking === 'enabled' ? 'good' : 'bad'},
+            {label: 'Queries today', value: count('total')},
+            {label: 'Blocked today', value: count('blocked')},
+            {label: 'Domains on blocklists', value: count('domains')},
+            {label: 'Active clients', value: count('clients')},
+        ];
+        return {
+            layout: 'list', rows, empty: '',
+            headline: percent === null ? '–' : `${formatFixed(percent, 1)}%`,
+            headlineDetail: `of queries blocked · ${checked(now, data)}`,
+            headlineGood: blocking === 'enabled',
+            fraction: percent === null ? null : Math.min(1, percent / 100),
+        };
+    },
+
+    syncthing(options, now, data) {
+        if (data === null || data === undefined)
+            return loading('Connecting to Syncthing…');
+        const failed = problem(data, 'Syncthing', 'API key');
+        if (failed)
+            return failed;
+        let syncing = 0, errors = 0;
+        const rows = (data.folders || []).map(folder => {
+            const status = folder.status;
+            const row = {label: folder.label};
+            if (folder.paused) {
+                Object.assign(row, {value: 'Paused', detail: ''});
+            } else if (!status) {
+                Object.assign(row, {value: '–', detail: 'No status'});
+            } else if (status.errors) {
+                errors += 1;
+                Object.assign(row, {value: `${formatFixed(status.errors)} errors`, detail: status.state, tone: 'bad'});
+            } else if (status.need_bytes > 0 || status.need_items > 0) {
+                syncing += 1;
+                const done = status.global_bytes ? 1 - status.need_bytes / status.global_bytes : 0;
+                Object.assign(row, {
+                    value: `${formatFixed(Math.max(0, done) * 100)}%`,
+                    detail: `${status.state.replaceAll('-', ' ')} · ${formatBytes(status.need_bytes)} to go`,
+                });
+            } else if (!['idle', ''].includes(status.state)) {
+                syncing += 1;
+                Object.assign(row, {
+                    value: capitalize(status.state.replaceAll('-', ' ')),
+                    detail: formatBytes(status.global_bytes),
+                });
+            } else {
+                Object.assign(row, {value: 'Up to date', detail: formatBytes(status.global_bytes), tone: 'good'});
+            }
+            return row;
+        });
+        let headline = 'Up to date';
+        if (errors)
+            headline = `${errors} with errors`;
+        else if (syncing)
+            headline = 'Syncing';
+        return {
+            layout: 'list', rows, empty: 'No folders', headline,
+            headlineDetail: `${data.connected ?? 0} of ${data.devices ?? 0} devices connected`,
+            headlineGood: !errors && !syncing,
+        };
+    },
+
+    email(options, now, data) {
+        if (!options.host || !options.username)
+            return {layout: 'big', value: 'Set up email', primary: 'Enter your IMAP server in Widgetry'};
+        if (data === null || data === undefined)
+            return loading('Checking mail…');
+        const failed = problem(data, options.host, 'password');
+        if (failed)
+            return failed;
+        const unread = data.unread ?? 0;
+        return {
+            layout: 'list', empty: '',
+            headline: groupDigits(unread, 0),
+            headlineDetail: `unread in ${options.folder || 'INBOX'} · ${groupDigits(data.total ?? 0, 0)} messages`,
+            headlineGood: unread === 0,
+            rows: [{label: options.username, value: '', detail: `${options.host} · ${checked(now, data)}`}],
+        };
+    },
+
+    packages(options, now, data) {
+        const parcels = options.parcels.map(parseParcel).filter(Boolean);
+        if (!parcels.length)
+            return loading('Add tracking numbers in Widgetry');
+        if (data === null || data === undefined)
+            return loading('Tracking parcels…');
+        const failed = problem(data, 'Ship24', 'API key');
+        if (failed)
+            return failed;
+        const moment = now.getTime() / 1000;
+        const results = data.parcels || [];
+        const rows = parcels.slice(0, results.length).map(([label, number], index) => {
+            const result = results[index];
+            if (!result)
+                return {label, value: '–', detail: `No updates for ${number}`};
+            const milestone = result.milestone;
+            const row = {label, value: MILESTONES[milestone]};
+            const parts = [];
+            if (result.eta && milestone !== 'delivered')
+                parts.push(`arrives ${whenDay(at(result.eta), now)}`);
+            if (result.location)
+                parts.push(result.location);
+            if (result.event_time)
+                parts.push(ago(moment - result.event_time));
+            row.detail = parts.join(' · ') || result.event || '';
+            if (milestone === 'delivered')
+                row.tone = 'good';
+            else if (['exception', 'failed_attempt'].includes(milestone))
+                row.tone = 'bad';
+            return row;
+        });
+        return {layout: 'list', rows, empty: 'No parcels'};
+    },
+
+    tasks(options, now, data) {
+        if (!options.file)
+            return {layout: 'big', value: 'Choose a file', primary: 'Pick a todo.txt file in Widgetry'};
+        if (data === null || data === undefined)
+            return loading('Reading tasks…');
+        const failed = problem(data, 'todo.txt');
+        if (failed)
+            return failed;
+        const tasks = data.tasks || [];
+        const pending = tasks.filter(task => !task.done);
+        const sortKey = task => [task.due || '9999-99-99', task.priority || '[', task.line];
+        pending.sort((a, b) => {
+            const [x, y] = [sortKey(a), sortKey(b)];
+            for (let index = 0; index < 2; index++) {
+                if (x[index] !== y[index])
+                    return x[index] < y[index] ? -1 : 1;
+            }
+            return x[2] - y[2];
+        });
+        const shown = options.show_done ? [...pending, ...tasks.filter(task => task.done)] : pending;
+        let overdue = 0, dueToday = 0;
+        for (const task of pending) {
+            const day = isoDay(task.due);
+            if (day) {
+                const delta = dayIndex(day) - dayIndex(now);
+                overdue += delta < 0;
+                dueToday += delta === 0;
+            }
+        }
+        const rows = shown.slice(0, options.count).map(task => {
+            const row = {label: task.text, value: '', detail: task.priority ? `Priority ${task.priority}` : ''};
+            if (task.done) {
+                Object.assign(row, {value: 'Done', tone: 'good'});
+            } else {
+                const day = isoDay(task.due);
+                if (day) {
+                    if (dayIndex(day) < dayIndex(now))
+                        Object.assign(row, {value: 'Overdue', tone: 'bad'});
+                    else
+                        row.value = capitalize(whenDay(day, now));
+                }
+            }
+            return row;
+        });
+        let detail = 'nothing due today';
+        if (overdue)
+            detail = `${overdue} overdue`;
+        else if (dueToday)
+            detail = `${dueToday} due today`;
+        return {
+            layout: 'list', rows, empty: 'Nothing to do',
+            headline: String(pending.length), headlineDetail: `open · ${detail}`,
+            headlineGood: !overdue,
+        };
+    },
+
+    backup(options, now, data, clockFormat) {
+        if (data === null || data === undefined)
+            return loading('Looking for backups…');
+        const failed = problem(data, 'the backup');
+        if (failed)
+            return failed;
+        if (data.source === null || data.source === undefined) {
+            return {
+                layout: 'big', value: 'No backups',
+                primary: 'Set up Déjà Dup, or choose a stamp file in Widgetry',
+            };
+        }
+        const moment = now.getTime() / 1000;
+        const last = data.last ?? null;
+        const warn = options.warn_days * 86400;
+        const twelve = twelveHour(clockFormat);
+        const rows = [];
+        if (last !== null) {
+            const when = at(last);
+            const days = dayIndex(now) - dayIndex(when);
+            let day = shortDate(when);
+            if (days < 2)
+                day = days > 0 ? 'Yesterday' : 'Today';
+            rows.push({label: 'Last backup', value: `${day} ${hm(when, twelve)}`, detail: data.name ?? ''});
+        } else {
+            rows.push({label: 'Last backup', value: 'Never', detail: data.name ?? '', tone: 'bad'});
+        }
+        const lastRun = data.last_run ?? null;
+        if (lastRun !== null && (last === null || lastRun > last + 60))
+            rows.push({label: 'Last attempt', value: ago(moment - lastRun), detail: 'did not finish', tone: 'bad'});
+        const period = data.period_days;
+        if (period)
+            rows.push({label: 'Schedule', value: period !== 1 ? `every ${period} days` : 'daily'});
+        else if (data.source === 'dejadup')
+            rows.push({label: 'Schedule', value: 'Manual', detail: 'automatic backups are off'});
+        const late = last === null || moment - last > warn;
+        return {
+            layout: 'list', rows, empty: '',
+            headline: last === null ? 'Never' : age(moment - last),
+            headlineDetail: last !== null ? `since the last backup · warn after ${options.warn_days} d` : 'no backup yet',
+            headlineGood: !late,
+            fraction: last === null ? null : Math.min(1, (moment - last) / warn),
         };
     },
 };

@@ -34,7 +34,7 @@ mockup.
 
 ## What it can show
 
-Thirty-five widgets:
+Forty-three widgets:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -81,6 +81,10 @@ Thirty-five widgets:
 - A Conky-style template with live system values
 - Output from an approved command, with a time limit and bounded output
 - An offline Linux/Fedora "Daily Discovery"
+- Tasks: open tasks from a [todo.txt](http://todotxt.org) file, overdue and
+  due-soon first (read-only)
+- Backup status: when Déjà Dup (or any tool that touches a stamp file) last
+  finished, with a warning when it's overdue
 
 **Online**
 
@@ -90,6 +94,22 @@ Thirty-five widgets:
 - Server status: whether your sites respond, with response times
 - Sports scores: live, upcoming, and final games for a league, optionally
   only your teams (ESPN's public scoreboard)
+
+**Accounts and home services**
+
+- Email: unread messages in an IMAP folder (counts only; nothing is downloaded)
+- GitHub: unread notifications, with links to the pull request or issue
+- Package tracker: where your parcels are and when they're due (Ship24)
+- Home Assistant: the state of the sensors, lights, and switches you list
+- Pi-hole: whether blocking is on, and today's queries and blocks (Pi-hole 6)
+- Syncthing: sync progress for each folder and how many devices are
+  connected
+
+Tokens and passwords for these are entered in the editor and stored in
+`~/.local/state/widgetry/credentials.json` (readable only by you), never in
+`config.json`. Each one is tied to the address it was entered for: change a
+widget's server and the old secret is withheld rather than sent to the new
+host. Removing a widget deletes its secrets.
 
 Cards are frosted glass: the wallpaper behind each card shows through,
 softly blurred, with rounded corners. Turn it off under **Appearance →
@@ -273,7 +293,7 @@ Extensions app (after logging out and back in once).
 ## Where the data comes from
 
 Everything except weather, the city search, an optional internet ping, and
-the online widgets below is read on this computer.
+the online and account widgets below is read on this computer.
 
 | Widget | Source | Leaves your computer? |
 |---|---|---|
@@ -295,6 +315,14 @@ the online widgets below is read on this computer.
 | Sports Scores | ESPN's public scoreboard for the league | Which league you follow |
 | ISS & Aurora | [wheretheiss.at](https://wheretheiss.at) and NOAA's planetary Kp index | Nothing about you; distance is calculated locally |
 | Transit Departures | The MBTA or TfL API, or [Transitous](https://transitous.org) | The stop ID you entered |
+| Email | Your IMAP server, over TLS (`STATUS` only) | Your user name and password, to your server only |
+| GitHub | The GitHub notifications API | Your token, to api.github.com only |
+| Package Tracker | [Ship24](https://www.ship24.com)'s tracking API | Your API key and the tracking numbers |
+| Home Assistant | Your Home Assistant's REST API | Your token, to your Home Assistant only |
+| Pi-hole | Your Pi-hole's API | Your app password, to your Pi-hole only |
+| Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
+| Tasks | The todo.txt file you choose | No |
+| Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 
 Commands run without a shell, with a time limit and capped output. Hosts for
 Network Performance are validated, so an entry such as `-oSomething` can never
@@ -473,6 +501,12 @@ it is.
   about 0.15 ms of main-loop time per second, measured on a ThinkPad P1 Gen 8;
   0.3.1 took about 7 ms. Drawing the cards costs more, and the cost grows with
   the number of widgets.
+- In the Flatpak editor, the preview can't read your files, so Tasks, Backup
+  Status and Syncthing's automatic key show "On the desktop" there; the
+  desktop cards read them normally.
+- Pi-hole support needs Pi-hole 6 or newer. Ship24's free plan tracks a
+  limited number of parcels a month, so the tracker checks at most every 30
+  minutes (hourly by default).
 - This is an early release. It does not claim feature parity with Conky or
   macOS widgets.
 

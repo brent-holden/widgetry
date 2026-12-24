@@ -72,6 +72,15 @@ def host_of(url: str) -> str:
     return host
 
 
+def hostname_of(url: str) -> str:
+    """The host without port or brackets: "127.0.0.1", "::1", "nas.lan"."""
+
+    host = host_of(url)
+    if host.startswith("["):
+        return host[1:host.find("]")] if "]" in host else host
+    return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+
+
 _MONTHS = {name: index for index, name in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
 _ZONES = {"gmt": 0, "ut": 0, "utc": 0, "z": 0, "est": -5, "edt": -4, "cst": -6, "cdt": -5,
@@ -543,3 +552,258 @@ def parse_transit(provider: str, raw: Any) -> list[dict[str, Any]] | None:
             })
     departures.sort(key=lambda item: item["time"])
     return departures
+
+
+# -- GitHub notifications ------------------------------------------------------
+GITHUB_API = "https://api.github.com"
+
+
+def github_url(participating: bool) -> str:
+    return f"{GITHUB_API}/notifications?participating={'true' if participating else 'false'}&per_page=50"
+
+
+def github_html_url(api_url: Any, repo: str) -> str:
+    """The web page for a notification subject (API URLs are not browsable)."""
+
+    match = re.fullmatch(r"https://api\.github\.com/repos/([^/]+/[^/]+)/(pulls|issues|commits|releases)/([^/?#]+)",
+                         api_url or "") if isinstance(api_url, str) else None
+    if match:
+        kind = {"pulls": "pull", "issues": "issues", "commits": "commit", "releases": "releases"}[match.group(2)]
+        return f"https://github.com/{match.group(1)}/{kind}/{match.group(3)}"
+    return f"https://github.com/{repo}" if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or "") else ""
+
+
+def parse_github_notifications(raw: Any) -> list[dict[str, Any]] | None:
+    data = _json(raw)
+    if not isinstance(data, list):
+        return None
+    items = []
+    for item in data[:MAX_ITEMS]:
+        if not isinstance(item, dict) or not isinstance(item.get("subject"), dict):
+            continue
+        subject = item["subject"]
+        repository = item.get("repository") if isinstance(item.get("repository"), dict) else {}
+        repo = text(repository.get("full_name"), 100)
+        items.append({
+            "title": text(subject.get("title")) or "Notification",
+            "repo": repo,
+            "type": text(subject.get("type"), 30),
+            "reason": text(item.get("reason"), 30),
+            "updated": parse_date(item.get("updated_at")),
+            "link": github_html_url(subject.get("url"), repo),
+        })
+    return items
+
+
+# -- Home Assistant ------------------------------------------------------------
+ENTITY_RE = re.compile(r"^[a-z_]{1,32}\.[a-z0-9_]{1,64}$")
+
+
+def ha_state_url(base: str, entity: str) -> str:
+    return f"{base.rstrip('/')}/api/states/{entity}"
+
+
+def parse_ha_state(raw: Any) -> dict[str, Any] | None:
+    data = _json(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("entity_id"), str):
+        return None
+    attributes = data.get("attributes") if isinstance(data.get("attributes"), dict) else {}
+    return {
+        "entity": text(data["entity_id"], 100),
+        "name": text(attributes.get("friendly_name"), 80),
+        "state": text(data.get("state"), 40) if not isinstance(data.get("state"), bool) else "",
+        "unit": text(attributes.get("unit_of_measurement"), 12),
+    }
+
+
+# -- Pi-hole (version 6 API) ---------------------------------------------------
+def parse_pihole_auth(raw: Any) -> str | None:
+    data = _json(raw)
+    session = data.get("session") if isinstance(data, dict) else None
+    if not isinstance(session, dict) or session.get("valid") is not True:
+        return None
+    sid = session.get("sid")
+    return sid if isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9+/=_-]{1,200}", sid) else None
+
+
+def parse_pihole_summary(raw: Any) -> dict[str, Any] | None:
+    data = _json(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("queries"), dict):
+        return None
+    queries = data["queries"]
+    gravity = data.get("gravity") if isinstance(data.get("gravity"), dict) else {}
+    clients = data.get("clients") if isinstance(data.get("clients"), dict) else {}
+    return {
+        "total": number(queries.get("total")),
+        "blocked": number(queries.get("blocked")),
+        "percent": number(queries.get("percent_blocked")),
+        "domains": number(gravity.get("domains_being_blocked")),
+        "clients": number(clients.get("active")),
+    }
+
+
+def parse_pihole_blocking(raw: Any) -> str:
+    data = _json(raw)
+    value = data.get("blocking") if isinstance(data, dict) else None
+    return value if value in ("enabled", "disabled", "failed", "unknown") else "unknown"
+
+
+# -- Syncthing -------------------------------------------------------------------
+def syncthing_api_key(config_xml: Any) -> str | None:
+    if not isinstance(config_xml, str):
+        return None
+    match = re.search(r"<apikey>\s*([A-Za-z0-9_-]{8,128})\s*</apikey>", config_xml)
+    return match.group(1) if match else None
+
+
+def parse_syncthing_folders(raw: Any) -> list[dict[str, Any]] | None:
+    data = _json(raw)
+    if not isinstance(data, list):
+        return None
+    folders = []
+    for item in data[:20]:
+        if isinstance(item, dict) and isinstance(item.get("id"), str):
+            folders.append({"id": text(item["id"], 64), "label": text(item.get("label"), 60) or text(item["id"], 60),
+                            "paused": item.get("paused") is True})
+    return folders
+
+
+def parse_syncthing_status(raw: Any) -> dict[str, Any] | None:
+    data = _json(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("state"), str):
+        return None
+    return {
+        "state": text(data["state"], 30),
+        "need_bytes": number(data.get("needBytes")) or 0.0,
+        "global_bytes": number(data.get("globalBytes")) or 0.0,
+        "need_items": number(data.get("needTotalItems")) or 0.0,
+        "errors": (number(data.get("errors")) or 0.0) + (number(data.get("pullErrors")) or 0.0),
+    }
+
+
+def parse_syncthing_connections(raw: Any, my_id: str | None = None) -> dict[str, int] | None:
+    data = _json(raw)
+    connections = data.get("connections") if isinstance(data, dict) else None
+    if not isinstance(connections, dict):
+        return None
+    devices = [value for key, value in connections.items() if key != my_id and isinstance(value, dict)]
+    return {"devices": len(devices), "connected": sum(1 for value in devices if value.get("connected") is True)}
+
+
+def parse_syncthing_my_id(raw: Any) -> str | None:
+    data = _json(raw)
+    value = data.get("myID") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and re.fullmatch(r"[A-Z0-9-]{10,80}", value) else None
+
+
+# -- Backup (Déjà Dup settings) ---------------------------------------------------------
+def deja_dup_state(last_backup: Any, last_run: Any, periodic: Any, period: Any) -> dict[str, Any]:
+    days = period if isinstance(period, int) and not isinstance(period, bool) and period > 0 else None
+    return {
+        "source": "dejadup", "name": "Déjà Dup",
+        "last": parse_date(last_backup) if last_backup else None,
+        "last_run": parse_date(last_run) if last_run else None,
+        "period_days": days if periodic is True else None,
+    }
+
+
+# -- IMAP ----------------------------------------------------------------------------
+def imap_quote(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def parse_imap_status(line: Any) -> dict[str, int] | None:
+    """``* STATUS "INBOX" (MESSAGES 231 UNSEEN 3)`` -> {"unread": 3, "total": 231}."""
+
+    if not isinstance(line, str):
+        return None
+    match = re.search(r"\*\s+STATUS\s+.*\(([^)]*)\)", line, re.I)
+    if not match:
+        return None
+    pairs = dict(re.findall(r"([A-Z]+)\s+(\d+)", match.group(1).upper()))
+    if "UNSEEN" not in pairs:
+        return None
+    return {"unread": int(pairs["UNSEEN"]), "total": int(pairs.get("MESSAGES", "0"))}
+
+
+# -- Package tracking (Ship24) --------------------------------------------------------
+SHIP24_URL = "https://api.ship24.com/public/v1/trackers/track"
+PARCEL_RE = re.compile(r"^(?:([^=\x00-\x1f]{1,40})=)?([A-Za-z0-9]{6,40})$")
+MILESTONES = {
+    "pending": "Pending", "info_received": "Label created", "in_transit": "In transit",
+    "out_for_delivery": "Out for delivery", "failed_attempt": "Delivery attempted",
+    "available_for_pickup": "Ready for pickup", "delivered": "Delivered", "exception": "Problem",
+}
+
+
+def parse_parcel(entry: str) -> tuple[str, str] | None:
+    match = PARCEL_RE.fullmatch(entry or "")
+    if not match:
+        return None
+    return (match.group(1) or "").strip() or match.group(2), match.group(2)
+
+
+def parse_ship24(raw: Any) -> dict[str, Any] | None:
+    data = _json(raw)
+    try:
+        tracking = data["data"]["trackings"][0]
+    except (KeyError, IndexError, TypeError):
+        return None
+    if not isinstance(tracking, dict):
+        return None
+    shipment = tracking.get("shipment") if isinstance(tracking.get("shipment"), dict) else {}
+    delivery = shipment.get("delivery") if isinstance(shipment.get("delivery"), dict) else {}
+    events = tracking.get("events") if isinstance(tracking.get("events"), list) else []
+    latest = None
+    for event in events:
+        if isinstance(event, dict):
+            when = parse_date(event.get("occurrenceDatetime") or event.get("datetime"))
+            if latest is None or (when or 0) > (latest[0] or 0):
+                latest = (when, event)
+    milestone = shipment.get("statusMilestone")
+    return {
+        "milestone": milestone if milestone in MILESTONES else "pending",
+        "eta": parse_date(delivery.get("estimatedDeliveryDate")),
+        "event": text(latest[1].get("status"), 80) if latest else "",
+        "location": text(latest[1].get("location"), 60) if latest else "",
+        "event_time": latest[0] if latest else None,
+    }
+
+
+def _real_day(text: str) -> bool:
+    year, month, day = (int(part) for part in text.split("-"))
+    return 1 <= month <= 12 and 1 <= day <= calendar.monthrange(year, month)[1] if year >= 1 else False
+
+
+# -- todo.txt --------------------------------------------------------------------------
+def parse_todo(raw: Any, limit: int = 200) -> list[dict[str, Any]]:
+    """Tasks from todo.txt text (http://todotxt.org), in file order."""
+
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw).decode("utf-8", "replace")
+    if not isinstance(raw, str):
+        return []
+    tasks = []
+    for number_, line in enumerate(raw.splitlines()[:2000], 1):
+        line = line.strip()
+        if not line:
+            continue
+        done = line.startswith("x ")
+        if done:
+            line = line[2:].lstrip()
+        priority = ""
+        match = re.match(r"\(([A-Z])\)\s+", line)
+        if match:
+            priority, line = match.group(1), line[match.end():]
+        line = re.sub(r"^(?:\d{4}-\d{2}-\d{2}\s+){1,2}", "", line)
+        due = None
+        match = re.search(r"(?:^|\s)due:(\d{4}-\d{2}-\d{2})(?=\s|$)", line)
+        if match:
+            due = match.group(1) if _real_day(match.group(1)) else None
+            line = (line[:match.start()] + line[match.end():]).strip()
+        line = re.sub(r"(?:^|\s)pri:[A-Z](?=\s|$)", "", line).strip()
+        tasks.append({"text": text(line, 200) or "(empty task)", "priority": priority,
+                      "due": due, "done": done, "line": number_})
+        if len(tasks) >= limit:
+            break
+    return tasks

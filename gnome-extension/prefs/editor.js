@@ -12,6 +12,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
+import {forgetSecrets} from '../lib/credentials.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
@@ -575,7 +576,10 @@ export class Editor {
     }
 
     removeWidget(id) {
-        return this.apply(ops.removeWidget(id), {structure: true});
+        const removed = this.apply(ops.removeWidget(id), {structure: true});
+        if (removed)
+            forgetSecrets(id);
+        return removed;
     }
 
     applyPreset(name) {

@@ -100,6 +100,145 @@
   ],
   "title": "Air Quality"
  },
+ "backup-dejadup-late-failed": {
+  "empty": "",
+  "fraction": 1.0,
+  "headline": "12 d",
+  "headline_detail": "since the last backup · warn after 3 d",
+  "headline_good": false,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Dec 10 9:00 PM"
+   },
+   {
+    "detail": "did not finish",
+    "label": "Last attempt",
+    "tone": "bad",
+    "value": "5 h ago"
+   },
+   {
+    "detail": "automatic backups are off",
+    "label": "Schedule",
+    "value": "Manual"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-dejadup-ok": {
+  "empty": "",
+  "fraction": 0.0714,
+  "headline": "11 h",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Today 02:37"
+   },
+   {
+    "label": "Schedule",
+    "value": "every 7 days"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-loading": {
+  "empty": "Looking for backups…",
+  "fraction": null,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [],
+  "title": "Backup"
+ },
+ "backup-missing-stamp": {
+  "fraction": null,
+  "kind": "backup",
+  "layout": "big",
+  "primary": "Check the file in Widgetry",
+  "title": "Backup",
+  "value": "File not found"
+ },
+ "backup-never": {
+  "empty": "",
+  "fraction": null,
+  "headline": "Never",
+  "headline_detail": "no backup yet",
+  "headline_good": false,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "tone": "bad",
+    "value": "Never"
+   },
+   {
+    "detail": "did not finish",
+    "label": "Last attempt",
+    "tone": "bad",
+    "value": "37 min ago"
+   },
+   {
+    "label": "Schedule",
+    "value": "every 7 days"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-none": {
+  "fraction": null,
+  "kind": "backup",
+  "layout": "big",
+  "primary": "Set up Déjà Dup, or choose a stamp file in Widgetry",
+  "title": "Backup",
+  "value": "No backups"
+ },
+ "backup-stamp": {
+  "empty": "",
+  "fraction": 0.0001,
+  "headline": "Now",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "done",
+    "label": "Last backup",
+    "value": "Today 14:36"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-yesterday-daily": {
+  "empty": "",
+  "fraction": 0.088,
+  "headline": "14 h",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Yesterday 23:50"
+   },
+   {
+    "label": "Schedule",
+    "value": "daily"
+   }
+  ],
+  "title": "Backup"
+ },
  "battery-absent": {
   "fraction": null,
   "kind": "battery",
@@ -608,6 +747,72 @@
   "title": "Disk",
   "value": "Unavailable"
  },
+ "email-auth": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "imap.example.com did not accept the password",
+  "title": "Email",
+  "value": "Sign-in failed"
+ },
+ "email-loading": {
+  "empty": "Checking mail…",
+  "fraction": null,
+  "kind": "email",
+  "layout": "list",
+  "rows": [],
+  "title": "Email"
+ },
+ "email-no-password": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "Enter your imap.example.com password in Widgetry",
+  "title": "Email",
+  "value": "Add a password"
+ },
+ "email-unread": {
+  "empty": "",
+  "fraction": null,
+  "headline": "1,234",
+  "headline_detail": "unread in INBOX · 56,789 messages",
+  "headline_good": false,
+  "kind": "email",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "imap.example.com · checked 7 min ago",
+    "label": "me@example.com",
+    "value": ""
+   }
+  ],
+  "title": "Email"
+ },
+ "email-unset": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "Enter your IMAP server in Widgetry",
+  "title": "Email",
+  "value": "Set up email"
+ },
+ "email-zero": {
+  "empty": "",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "unread in Work · 3 messages",
+  "headline_good": true,
+  "kind": "email",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "imap.example.com · checked just now",
+    "label": "me@example.com",
+    "value": ""
+   }
+  ],
+  "title": "Email"
+ },
  "fact-fedora": {
   "align": "left",
   "fraction": null,
@@ -634,6 +839,62 @@
   "secondary": "A new discovery tomorrow",
   "title": "Daily Discovery",
   "value": "Linux memory marked as cache or buffers can usually be reclaimed for applications."
+ },
+ "github-auth": {
+  "fraction": null,
+  "kind": "github",
+  "layout": "big",
+  "primary": "GitHub did not accept the token",
+  "title": "Github",
+  "value": "Sign-in failed"
+ },
+ "github-caught-up": {
+  "empty": "",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "All caught up · checked just now",
+  "headline_good": true,
+  "kind": "github",
+  "layout": "list",
+  "rows": [],
+  "title": "Github"
+ },
+ "github-list": {
+  "empty": "",
+  "fraction": null,
+  "headline": "3",
+  "headline_detail": "unread · checked 7 min ago",
+  "headline_good": false,
+  "kind": "github",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "brent-holden/widgetry · review requested · 17 min ago",
+    "label": "Add rotating stacks",
+    "link": "https://github.com/brent-holden/widgetry/pull/42"
+   },
+   {
+    "detail": "gnome/gtk · mention · 2 d ago",
+    "label": "Crash when offline"
+   }
+  ],
+  "title": "Github"
+ },
+ "github-loading": {
+  "empty": "Loading notifications…",
+  "fraction": null,
+  "kind": "github",
+  "layout": "list",
+  "rows": [],
+  "title": "Github"
+ },
+ "github-no-token": {
+  "fraction": null,
+  "kind": "github",
+  "layout": "big",
+  "primary": "Enter your GitHub token in Widgetry",
+  "title": "Github",
+  "value": "Add a token"
  },
  "gpu-amd-asleep": {
   "fraction": null,
@@ -698,6 +959,66 @@
   "secondary": "0 B of 16.0 GB · 45°C",
   "title": "Gpu",
   "value": "4%"
+ },
+ "ha-loading": {
+  "empty": "Connecting to Home Assistant…",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "rows": [],
+  "title": "Home Assistant"
+ },
+ "ha-no-entities": {
+  "empty": "Add entities in Widgetry",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "rows": [],
+  "title": "Home Assistant"
+ },
+ "ha-states": {
+  "empty": "No entities",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Living room",
+    "value": "21.4 °C"
+   },
+   {
+    "label": "Porch light",
+    "tone": "good",
+    "value": "On"
+   },
+   {
+    "label": "binary_sensor.door",
+    "tone": "bad",
+    "value": "Unavailable"
+   },
+   {
+    "label": "Humidity",
+    "value": "-3%"
+   },
+   {
+    "label": "Front door",
+    "value": "Not home"
+   },
+   {
+    "detail": "Not found",
+    "label": "sensor.missing",
+    "value": "–"
+   }
+  ],
+  "title": "Home Assistant"
+ },
+ "ha-unreachable": {
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "big",
+  "primary": "Can't reach Home Assistant",
+  "title": "Home Assistant",
+  "value": "Offline"
  },
  "iss-data": {
   "empty": "",
@@ -1075,6 +1396,157 @@
   "status": "Playing",
   "title": "Now Playing",
   "value": "Live radio"
+ },
+ "packages-empty": {
+  "empty": "Add tracking numbers in Widgetry",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "rows": [],
+  "title": "Packages"
+ },
+ "packages-list": {
+  "empty": "No parcels",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "arrives today · Boston, MA · 2 h ago",
+    "label": "Boots",
+    "value": "Out for delivery"
+   },
+   {
+    "detail": "1 d ago",
+    "label": "9400111899223397623910",
+    "tone": "good",
+    "value": "Delivered"
+   },
+   {
+    "detail": "No updates for LX123456789DE",
+    "label": "Gift",
+    "value": "–"
+   },
+   {
+    "detail": "arrives Jan 4",
+    "label": "Late",
+    "value": "In transit"
+   }
+  ],
+  "title": "Packages"
+ },
+ "packages-loading": {
+  "empty": "Tracking parcels…",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "rows": [],
+  "title": "Packages"
+ },
+ "packages-no-key": {
+  "fraction": null,
+  "kind": "packages",
+  "layout": "big",
+  "primary": "Enter your Ship24 API key in Widgetry",
+  "title": "Packages",
+  "value": "Add a API key"
+ },
+ "packages-problem": {
+  "empty": "No parcels",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "arrives Sat",
+    "label": "AB1234567",
+    "tone": "bad",
+    "value": "Problem"
+   }
+  ],
+  "title": "Packages"
+ },
+ "pihole-disabled-partial": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "of queries blocked · checked just now",
+  "headline_good": false,
+  "kind": "pihole",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Blocking",
+    "tone": "bad",
+    "value": "Disabled"
+   },
+   {
+    "label": "Queries today",
+    "value": "12"
+   },
+   {
+    "label": "Blocked today",
+    "value": "–"
+   },
+   {
+    "label": "Domains on blocklists",
+    "value": "–"
+   },
+   {
+    "label": "Active clients",
+    "value": "1"
+   }
+  ],
+  "title": "Pihole"
+ },
+ "pihole-enabled": {
+  "empty": "",
+  "fraction": 0.1888,
+  "headline": "18.9%",
+  "headline_detail": "of queries blocked · checked 2 min ago",
+  "headline_good": true,
+  "kind": "pihole",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Blocking",
+    "tone": "good",
+    "value": "Enabled"
+   },
+   {
+    "label": "Queries today",
+    "value": "48,213"
+   },
+   {
+    "label": "Blocked today",
+    "value": "9,102"
+   },
+   {
+    "label": "Domains on blocklists",
+    "value": "152,340"
+   },
+   {
+    "label": "Active clients",
+    "value": "14"
+   }
+  ],
+  "title": "Pihole"
+ },
+ "pihole-loading": {
+  "empty": "Connecting to Pi-hole…",
+  "fraction": null,
+  "kind": "pihole",
+  "layout": "list",
+  "rows": [],
+  "title": "Pihole"
+ },
+ "pihole-no-password": {
+  "fraction": null,
+  "kind": "pihole",
+  "layout": "big",
+  "primary": "Enter your Pi-hole app password in Widgetry",
+  "title": "Pihole",
+  "value": "Add an app password"
  },
  "processes-cpu": {
   "empty": "Measuring…",
@@ -1582,6 +2054,84 @@
   "rows": [],
   "title": "Stocks"
  },
+ "syncthing-idle": {
+  "empty": "No folders",
+  "fraction": null,
+  "headline": "Up to date",
+  "headline_detail": "1 of 1 devices connected",
+  "headline_good": true,
+  "kind": "syncthing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "999 B",
+    "label": "Documents",
+    "tone": "good",
+    "value": "Up to date"
+   }
+  ],
+  "title": "Syncthing"
+ },
+ "syncthing-loading": {
+  "empty": "Connecting to Syncthing…",
+  "fraction": null,
+  "kind": "syncthing",
+  "layout": "list",
+  "rows": [],
+  "title": "Syncthing"
+ },
+ "syncthing-mixed": {
+  "empty": "No folders",
+  "fraction": null,
+  "headline": "1 with errors",
+  "headline_detail": "2 of 3 devices connected",
+  "headline_good": false,
+  "kind": "syncthing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "syncing · 1.1 GB to go",
+    "label": "Documents",
+    "value": "80%"
+   },
+   {
+    "detail": "",
+    "label": "Photos",
+    "value": "Paused"
+   },
+   {
+    "detail": "2.5 GB",
+    "label": "Music",
+    "tone": "good",
+    "value": "Up to date"
+   },
+   {
+    "detail": "idle",
+    "label": "Code",
+    "tone": "bad",
+    "value": "2 errors"
+   },
+   {
+    "detail": "No status",
+    "label": "Gone",
+    "value": "–"
+   },
+   {
+    "detail": "0 B",
+    "label": "Scanning",
+    "value": "Scan waiting"
+   }
+  ],
+  "title": "Syncthing"
+ },
+ "syncthing-no-key": {
+  "fraction": null,
+  "kind": "syncthing",
+  "layout": "big",
+  "primary": "Enter your Syncthing API key in Widgetry",
+  "title": "Syncthing",
+  "value": "Add a API key"
+ },
  "system-first-frame": {
   "fraction": null,
   "kind": "system",
@@ -1608,6 +2158,135 @@
   "secondary": "Kernel 7.3.9-300.fc45.x86_64",
   "title": "System",
   "value": "Linux"
+ },
+ "tasks-list": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "8",
+  "headline_detail": "open · 1 overdue",
+  "headline_good": false,
+  "kind": "tasks",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Priority A",
+    "label": "Call the plumber +house",
+    "tone": "bad",
+    "value": "Overdue"
+   },
+   {
+    "detail": "",
+    "label": "Renew passport @errands",
+    "value": "Today"
+   },
+   {
+    "detail": "",
+    "label": "Pack",
+    "value": "Tomorrow"
+   },
+   {
+    "detail": "",
+    "label": "Plan the trip",
+    "value": "Sun"
+   },
+   {
+    "detail": "Priority B",
+    "label": "Write the year-end notes",
+    "value": "Dec 30"
+   },
+   {
+    "detail": "Priority C",
+    "label": "Send cards",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "No due date",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "Unprioritised",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "Buy wrapping paper",
+    "tone": "good",
+    "value": "Done"
+   }
+  ],
+  "title": "Tasks"
+ },
+ "tasks-loading": {
+  "empty": "Reading tasks…",
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "list",
+  "rows": [],
+  "title": "Tasks"
+ },
+ "tasks-missing": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "Check the file in Widgetry",
+  "title": "Tasks",
+  "value": "File not found"
+ },
+ "tasks-no-file": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "Pick a todo.txt file in Widgetry",
+  "title": "Tasks",
+  "value": "Choose a file"
+ },
+ "tasks-nothing": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "open · nothing due today",
+  "headline_good": true,
+  "kind": "tasks",
+  "layout": "list",
+  "rows": [],
+  "title": "Tasks"
+ },
+ "tasks-sandboxed": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "The Flatpak preview can't read your files; the desktop card can",
+  "title": "Tasks",
+  "value": "On the desktop"
+ },
+ "tasks-today": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "7",
+  "headline_detail": "open · 1 due today",
+  "headline_good": true,
+  "kind": "tasks",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "Renew passport @errands",
+    "value": "Today"
+   },
+   {
+    "detail": "",
+    "label": "Pack",
+    "value": "Tomorrow"
+   },
+   {
+    "detail": "",
+    "label": "Plan the trip",
+    "value": "Sun"
+   }
+  ],
+  "title": "Tasks"
  },
  "temperature-absent": {
   "fraction": null,

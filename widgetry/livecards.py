@@ -12,19 +12,23 @@ List rows may carry ``tone`` ("good"/"bad", colours the value) and ``link``
 from __future__ import annotations
 
 import math
+import re
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from .astro import moon_phase, sun_times
 from .sources import (
     LEAGUES, TRANSIT, aqi_category, aurora_outlook, distance_km, format_coordinate,
-    group_digits, host_of, pollen_level, stargazing_label,
+    MILESTONES, group_digits, host_of, parse_parcel, pollen_level, stargazing_label,
 )
+from .stats import format_bytes
 
 TYPES = {
     "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
-    "transit", "next_meeting",
+    "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
+    "packages", "tasks", "backup",
 }
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MINUS = "−"
 
 
@@ -47,6 +51,13 @@ def ago(seconds: float) -> str:
     if seconds < 86400:
         return f"{int(seconds // 3600)} h ago"
     return f"{int(seconds // 86400)} d ago"
+
+
+def _age(seconds: float) -> str:
+    """Compact elapsed time: "Now", "12 min", "5 h", "3 d"."""
+
+    text = ago(seconds)
+    return "Now" if text == "just now" else text.removesuffix(" ago")
 
 
 def span(seconds: float) -> str:
@@ -352,3 +363,322 @@ def _model_next_meeting(options, now, data, clock_format):
                 "fraction": (moment - event["start"]) / max(1.0, event["end"] - event["start"])}
     return {"layout": "system", "value": f"in {span(event['start'] - moment)}", "primary": title,
             "secondary": f"{_day_label(start, now.date())} {times}"}
+
+
+# -- Shared error handling for the account widgets ------------------------------------
+def _problem(data: Any, service: str, secret: str = "token") -> dict[str, Any] | None:
+    """A card for provider errors (see online.py), or None when data is usable."""
+
+    error = data.get("error") if isinstance(data, dict) else None
+    if not error:
+        return None
+    messages = {
+        "no-token": (f"Add {'an' if secret[0] in 'aeiou' else 'a'} {secret}",
+                     f"Enter your {service} {secret} in Widgetry"),
+        "auth": ("Sign-in failed", f"{service} did not accept the {secret}"),
+        "unreachable": ("Offline", f"Can't reach {service}"),
+        "bad-reply": ("Unexpected reply", f"{service} sent something Widgetry can't read"),
+        "not-found": ("Not found", f"{service} doesn't know that"),
+        "no-file": ("File not found", "Check the file in Widgetry"),
+        "sandboxed": ("On the desktop", "The Flatpak preview can't read your files; the desktop card can"),
+    }
+    value, primary = messages.get(error, ("Error", f"{service} failed"))
+    return {"layout": "big", "value": value, "primary": primary}
+
+
+def _loading(text: str) -> dict[str, Any]:
+    return {"layout": "list", "rows": [], "empty": text}
+
+
+def _checked(now: datetime, data: dict[str, Any]) -> str:
+    return f"checked {ago(now.timestamp() - data.get('updated_at', now.timestamp()))}"
+
+
+# -- GitHub notifications -----------------------------------------------------------
+def _model_github(options, now, data, clock_format):
+    if data is None:
+        return _loading("Loading notifications…")
+    problem = _problem(data, "GitHub")
+    if problem:
+        return problem
+    items = data.get("items") or []
+    moment = now.timestamp()
+    rows = []
+    for item in items[:options["count"]]:
+        parts = [part for part in (item["repo"], item["reason"].replace("_", " "),
+                                   ago(moment - item["updated"]) if item.get("updated") else "") if part]
+        row = {"label": item["title"], "detail": " · ".join(parts)}
+        if item.get("link"):
+            row["link"] = item["link"]
+        rows.append(row)
+    return {"layout": "list", "rows": rows, "empty": "",
+            "headline": str(len(items)),
+            "headline_detail": f"unread · {_checked(now, data)}" if items else f"All caught up · {_checked(now, data)}",
+            "headline_good": not items}
+
+
+# -- Home Assistant ----------------------------------------------------------------------
+def _ha_value(state: dict[str, Any]) -> str:
+    value = state["state"]
+    if re.fullmatch(r"-?\d+(?:\.\d+)?", value):
+        unit = state["unit"]
+        return f"{value}{unit}" if unit in ("%", "°") or not unit else f"{value} {unit}"
+    words = value.replace("_", " ")
+    return words[:1].upper() + words[1:] if words else "–"
+
+
+def _model_home_assistant(options, now, data, clock_format):
+    if not options["entities"]:
+        return _loading("Add entities in Widgetry")
+    if data is None:
+        return _loading("Connecting to Home Assistant…")
+    problem = _problem(data, "Home Assistant")
+    if problem:
+        return problem
+    rows = []
+    for entity, state in zip(options["entities"], data.get("states") or []):
+        if not state:
+            rows.append({"label": entity, "value": "–", "detail": "Not found"})
+            continue
+        row = {"label": state["name"] or entity, "value": _ha_value(state)}
+        if state["state"] in ("on", "open", "home", "unlocked"):
+            row["tone"] = "good"
+        elif state["state"] in ("unavailable", "problem"):
+            row["tone"] = "bad"
+        rows.append(row)
+    return {"layout": "list", "rows": rows, "empty": "No entities"}
+
+
+# -- Pi-hole -------------------------------------------------------------------------------
+def _model_pihole(options, now, data, clock_format):
+    if data is None:
+        return _loading("Connecting to Pi-hole…")
+    problem = _problem(data, "Pi-hole", "app password")
+    if problem:
+        return problem
+    summary = data.get("summary") or {}
+    blocking = data.get("blocking", "unknown")
+    percent = summary.get("percent")
+
+    def count(key):
+        return "–" if summary.get(key) is None else group_digits(summary[key], 0)
+
+    rows = [
+        {"label": "Blocking", "value": blocking.title(),
+         "tone": "good" if blocking == "enabled" else "bad"},
+        {"label": "Queries today", "value": count("total")},
+        {"label": "Blocked today", "value": count("blocked")},
+        {"label": "Domains on blocklists", "value": count("domains")},
+        {"label": "Active clients", "value": count("clients")},
+    ]
+    return {"layout": "list", "rows": rows, "empty": "",
+            "headline": "–" if percent is None else f"{percent:.1f}%",
+            "headline_detail": f"of queries blocked · {_checked(now, data)}",
+            "headline_good": blocking == "enabled",
+            "fraction": None if percent is None else min(1.0, percent / 100)}
+
+
+# -- Syncthing -------------------------------------------------------------------------------
+def _model_syncthing(options, now, data, clock_format):
+    if data is None:
+        return _loading("Connecting to Syncthing…")
+    problem = _problem(data, "Syncthing", "API key")
+    if problem:
+        return problem
+    rows = []
+    syncing = errors = 0
+    for folder in data.get("folders") or []:
+        status = folder.get("status")
+        row = {"label": folder["label"]}
+        if folder["paused"]:
+            row.update(value="Paused", detail="")
+        elif not status:
+            row.update(value="–", detail="No status")
+        elif status["errors"]:
+            errors += 1
+            row.update(value=f"{status['errors']:.0f} errors", detail=status["state"], tone="bad")
+        elif status["need_bytes"] > 0 or status["need_items"] > 0:
+            syncing += 1
+            done = 1 - status["need_bytes"] / status["global_bytes"] if status["global_bytes"] else 0.0
+            row.update(value=f"{max(0.0, done) * 100:.0f}%",
+                       detail=f"{status['state'].replace('-', ' ')} · {format_bytes(status['need_bytes'])} to go")
+        elif status["state"] not in ("idle", ""):
+            syncing += 1
+            words = status["state"].replace("-", " ")
+            row.update(value=words[:1].upper() + words[1:], detail=format_bytes(status["global_bytes"]))
+        else:
+            row.update(value="Up to date", detail=format_bytes(status["global_bytes"]), tone="good")
+        rows.append(row)
+    if errors:
+        headline = f"{errors} with errors"
+    elif syncing:
+        headline = "Syncing"
+    else:
+        headline = "Up to date"
+    devices = data.get("devices", 0)
+    return {"layout": "list", "rows": rows, "empty": "No folders",
+            "headline": headline,
+            "headline_detail": f"{data.get('connected', 0)} of {devices} devices connected",
+            "headline_good": not errors and not syncing}
+
+
+# -- Email ------------------------------------------------------------------------------------
+def _model_email(options, now, data, clock_format):
+    if not options["host"] or not options["username"]:
+        return {"layout": "big", "value": "Set up email", "primary": "Enter your IMAP server in Widgetry"}
+    if data is None:
+        return _loading("Checking mail…")
+    problem = _problem(data, options["host"], "password")
+    if problem:
+        return problem
+    unread = data.get("unread", 0)
+    return {"layout": "list", "empty": "",
+            "headline": group_digits(unread, 0),
+            "headline_detail": f"unread in {options['folder'] or 'INBOX'} · {group_digits(data.get('total', 0), 0)} messages",
+            "headline_good": unread == 0,
+            "rows": [{"label": options["username"], "value": "",
+                      "detail": f"{options['host']} · {_checked(now, data)}"}]}
+
+
+# -- Package tracking ----------------------------------------------------------------------------
+def _model_packages(options, now, data, clock_format):
+    parcels = [parsed for parsed in (parse_parcel(entry) for entry in options["parcels"]) if parsed]
+    if not parcels:
+        return _loading("Add tracking numbers in Widgetry")
+    if data is None:
+        return _loading("Tracking parcels…")
+    problem = _problem(data, "Ship24", "API key")
+    if problem:
+        return problem
+    moment = now.timestamp()
+    today = now.date()
+    rows = []
+    for (label, number), result in zip(parcels, data.get("parcels") or []):
+        if not result:
+            rows.append({"label": label, "value": "–", "detail": f"No updates for {number}"})
+            continue
+        milestone = result["milestone"]
+        row = {"label": label, "value": MILESTONES[milestone]}
+        parts = []
+        if result.get("eta") and milestone != "delivered":
+            parts.append(f"arrives {_when_day(datetime.fromtimestamp(result['eta']).date(), today)}")
+        if result.get("location"):
+            parts.append(result["location"])
+        if result.get("event_time"):
+            parts.append(ago(moment - result["event_time"]))
+        row["detail"] = " · ".join(parts) or result.get("event") or ""
+        if milestone == "delivered":
+            row["tone"] = "good"
+        elif milestone in ("exception", "failed_attempt"):
+            row["tone"] = "bad"
+        rows.append(row)
+    return {"layout": "list", "rows": rows, "empty": "No parcels"}
+
+
+def _short_date(day: date) -> str:
+    return f"{MONTHS[day.month - 1]} {day.day}"
+
+
+def _when_day(day: date, today: date) -> str:
+    """"today", "tomorrow", a weekday within the week, otherwise "Dec 30"."""
+
+    delta = (day - today).days
+    if delta == 0:
+        return "today"
+    if delta == 1:
+        return "tomorrow"
+    if 1 < delta < 7:
+        return day.strftime("%a")
+    return _short_date(day)
+
+
+# -- Tasks (todo.txt) ----------------------------------------------------------------------------
+def _model_tasks(options, now, data, clock_format):
+    if not options["file"]:
+        return {"layout": "big", "value": "Choose a file", "primary": "Pick a todo.txt file in Widgetry"}
+    if data is None:
+        return _loading("Reading tasks…")
+    problem = _problem(data, "todo.txt")
+    if problem:
+        return problem
+    today = now.date()
+    tasks = data.get("tasks") or []
+    pending = [task for task in tasks if not task["done"]]
+    pending.sort(key=lambda task: (task["due"] or "9999-99-99", task["priority"] or "[", task["line"]))
+    shown = pending + ([task for task in tasks if task["done"]] if options["show_done"] else [])
+    overdue = due_today = 0
+    rows = []
+    for task in pending:
+        if task["due"]:
+            try:
+                delta = (date.fromisoformat(task["due"]) - today).days
+            except ValueError:
+                continue
+            overdue += delta < 0
+            due_today += delta == 0
+    for task in shown[:options["count"]]:
+        row = {"label": task["text"], "value": "",
+               "detail": f"Priority {task['priority']}" if task["priority"] else ""}
+        if task["done"]:
+            row.update(value="Done", tone="good")
+        elif task["due"]:
+            try:
+                day = date.fromisoformat(task["due"])
+            except ValueError:
+                day = None
+            if day is not None:
+                delta = (day - today).days
+                if delta < 0:
+                    row.update(value="Overdue", tone="bad")
+                else:
+                    label = _when_day(day, today)
+                    row["value"] = label[:1].upper() + label[1:]
+        rows.append(row)
+    if overdue:
+        detail = f"{overdue} overdue"
+    elif due_today:
+        detail = f"{due_today} due today"
+    else:
+        detail = "nothing due today"
+    return {"layout": "list", "rows": rows, "empty": "Nothing to do",
+            "headline": str(len(pending)), "headline_detail": f"open · {detail}",
+            "headline_good": not overdue}
+
+
+# -- Backup status ------------------------------------------------------------------------------------
+def _model_backup(options, now, data, clock_format):
+    if data is None:
+        return _loading("Looking for backups…")
+    problem = _problem(data, "the backup")
+    if problem:
+        return problem
+    if data.get("source") is None:
+        return {"layout": "big", "value": "No backups",
+                "primary": "Set up Déjà Dup, or choose a stamp file in Widgetry"}
+    moment = now.timestamp()
+    last = data.get("last")
+    warn = options["warn_days"] * 86400
+    twelve = _twelve(clock_format)
+    rows = []
+    if last is not None:
+        when = datetime.fromtimestamp(last)
+        recent = (now.date() - when.date()).days < 2
+        day = ("Yesterday" if when.date() < now.date() else "Today") if recent else _short_date(when.date())
+        rows.append({"label": "Last backup", "value": f"{day} {_hm(when, twelve)}",
+                     "detail": data.get("name", "")})
+    else:
+        rows.append({"label": "Last backup", "value": "Never", "detail": data.get("name", ""), "tone": "bad"})
+    if data.get("last_run") is not None and (last is None or data["last_run"] > last + 60):
+        rows.append({"label": "Last attempt", "value": ago(moment - data["last_run"]),
+                     "detail": "did not finish", "tone": "bad"})
+    period = data.get("period_days")
+    if period:
+        rows.append({"label": "Schedule", "value": f"every {period} days" if period != 1 else "daily"})
+    elif data.get("source") == "dejadup":
+        rows.append({"label": "Schedule", "value": "Manual", "detail": "automatic backups are off"})
+    late = last is None or moment - last > warn
+    return {"layout": "list", "rows": rows, "empty": "",
+            "headline": "Never" if last is None else _age(moment - last),
+            "headline_detail": f"since the last backup · warn after {options['warn_days']} d" if last is not None else "no backup yet",
+            "headline_good": not late,
+            "fraction": None if last is None else min(1.0, (moment - last) / warn)}

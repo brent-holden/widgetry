@@ -104,6 +104,14 @@ export const WIDGET_DEFAULTS = {
     stargazing: {title: 'Stargazing', refresh: 1800, options: {location: '', latitude: null, longitude: null}},
     transit: {title: 'Transit Departures', refresh: 60, options: {provider: 'mbta', stop: '', count: 5}},
     next_meeting: {title: 'Next Meeting', refresh: 30, options: {lookahead: 12}},
+    github: {title: 'GitHub', refresh: 300, options: {count: 5, participating: false}},
+    home_assistant: {title: 'Home Assistant', refresh: 30, options: {url: 'http://homeassistant.local:8123', entities: []}},
+    pihole: {title: 'Pi-hole', refresh: 300, options: {url: 'http://pi.hole'}},
+    syncthing: {title: 'Syncthing', refresh: 120, options: {url: 'http://127.0.0.1:8384'}},
+    email: {title: 'Email', refresh: 300, options: {host: '', port: 993, username: '', folder: 'INBOX'}},
+    packages: {title: 'Package Tracker', refresh: 3600, options: {parcels: []}},
+    tasks: {title: 'Tasks', refresh: 60, options: {file: '', count: 5, show_done: false}},
+    backup: {title: 'Backup Status', refresh: 600, options: {file: '', warn_days: 7}},
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -113,10 +121,17 @@ export const LIST_OPTIONS = {
     feeds: [URL_PATTERN, 'an http(s) address'],
     urls: [URL_PATTERN, 'an http(s) address'],
     teams: [/^[A-Za-z0-9]{1,6}$/, 'a team abbreviation such as BOS'],
+    entities: [/^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/, 'an entity ID such as sensor.outside_temperature'],
+    parcels: [/^(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}$/u, 'a tracking number, optionally label=NUMBER'],
 };
 export const TEXT_PATTERNS = {
     stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
+    url: [URL_PATTERN, 'an http(s) address'],
+    username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
+    folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
+    file: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
 };
+const MAX_PATTERN_TEXT = 512;
 export const MAX_LIST_ITEMS = 8;
 
 export function defaultConfig() {
@@ -215,7 +230,8 @@ function normalizeWidget(raw) {
             options[key] = defaults.options[key];
     }
     for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
-        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48]]) {
+        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48],
+        ['port', 1, 65535], ['warn_days', 1, 90]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -349,11 +365,12 @@ const OPTION_CHOICES = {
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
-    'show_hourly', 'system', 'flatpak', 'show_pollen',
+    'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
     timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
+    port: [1, 65535], warn_days: [1, 90],
 };
 const MAX_ZONES = 6;
 
@@ -455,7 +472,7 @@ function validateOptions(type, raw, zoneExists) {
             result[key] = [...value];
         } else if (Object.hasOwn(TEXT_PATTERNS, key)) {
             const [pattern, what] = TEXT_PATTERNS[key];
-            const item = text(value, key, 100);
+            const item = text(value, key, MAX_PATTERN_TEXT);
             if (item && !pattern.test(item))
                 throw new Invalid(`${key} must be ${what}`);
             result[key] = item;

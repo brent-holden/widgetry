@@ -59,6 +59,36 @@ CALLS = [
     ("airQualityUrl", "air_quality_url", [42.3601, -71.0589], None),
     ("cloudsUrl", "clouds_url", [42.3601, -71.0589], None),
     ("scoreboardUrl", "scoreboard_url", ["epl"], None),
+    ("parseGithubNotifications", "parse_github_notifications", [], "github.json"),
+    ("githubUrl", "github_url", [True], None),
+    ("githubHtmlUrl", "github_html_url", ["https://api.github.com/repos/a/b/commits/abc123", "a/b"], None),
+    ("githubHtmlUrl", "github_html_url", [None, "bad repo"], None),
+    ("parseHaState", "parse_ha_state", [], "ha-sensor.json"),
+    ("parseHaState", "parse_ha_state", [], "ha-light.json"),
+    ("haStateUrl", "ha_state_url", ["http://homeassistant.local:8123/", "sensor.x"], None),
+    ("parsePiholeAuth", "parse_pihole_auth", [], "pihole-auth.json"),
+    ("parsePiholeAuth", "parse_pihole_auth", ['{"session": {"valid": false, "sid": null}}'], None),
+    ("parsePiholeSummary", "parse_pihole_summary", [], "pihole-summary.json"),
+    ("parsePiholeBlocking", "parse_pihole_blocking", ['{"blocking": "disabled", "timer": 30}'], None),
+    ("syncthingApiKey", "syncthing_api_key", [], "syncthing-config.xml"),
+    ("parseSyncthingFolders", "parse_syncthing_folders", [], "syncthing-folders.json"),
+    ("parseSyncthingStatus", "parse_syncthing_status", [], "syncthing-status.json"),
+    ("parseSyncthingConnections", "parse_syncthing_connections", ["MYID-0000"], None),
+    ("imapQuote", "imap_quote", ['pa"ss\\word'], None),
+    ("parseImapStatus", "parse_imap_status", ['* STATUS "INBOX" (MESSAGES 231 UNSEEN 3)'], None),
+    ("parseImapStatus", "parse_imap_status", ["* STATUS Archive (messages 9)"], None),
+    ("parseParcel", "parse_parcel", ["Boots=1Z999AA10123456784"], None),
+    ("parseParcel", "parse_parcel", ["9400111899223397623910"], None),
+    ("parseParcel", "parse_parcel", ["bad=no"], None),
+    ("parseShip24", "parse_ship24", [], "ship24.json"),
+    ("parseTodo", "parse_todo", [], "todo.txt"),
+    ("hostnameOf", "hostname_of", ["http://127.0.0.1:8384/"], None),
+    ("hostnameOf", "hostname_of", ["http://[::1]:8384"], None),
+    ("hostnameOf", "hostname_of", ["https://user@NAS.lan"], None),
+    ("parseSyncthingMyId", "parse_syncthing_my_id", ['{"myID": "ABCDEFG-HIJKLMN-OPQRSTU"}'], None),
+    ("parseSyncthingMyId", "parse_syncthing_my_id", ['{"myID": "x"}'], None),
+    ("dejaDupState", "deja_dup_state", ["2026-12-23T02:37:33.052323-05", "", True, 7], None),
+    ("dejaDupState", "deja_dup_state", ["", "2026-12-23T02:13:23-05", False, 7], None),
 ]
 
 
@@ -67,7 +97,9 @@ def _snake(name: str) -> str:
 
 
 def _python(name: str, args: list, file: str | None):
-    if file:
+    if name == "parse_syncthing_connections":  # the fixture is the first argument
+        args = [(FIXTURES / "syncthing-connections.json").read_text(encoding="utf-8"), *args]
+    elif file:
         args = [*args, (FIXTURES / file).read_text(encoding="utf-8")]
     return json.loads(json.dumps(getattr(sources, name)(*args)))
 

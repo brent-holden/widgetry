@@ -25,7 +25,9 @@ const LAYOUTS = {
     wind: ['list'], template: ['text'], command: ['list'],
     stocks: ['list'], rss: ['list'], server_status: ['list'], air_quality: ['big', 'list'],
     sports: ['list'], iss: ['big', 'list'], stargazing: ['big', 'list'], transit: ['big', 'list'],
-    next_meeting: ['system'],
+    next_meeting: ['system'], github: ['big', 'list'], home_assistant: ['big', 'list'],
+    pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
+    packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
 };
 
 const out = GLib.getenv('HELPER_OUT');

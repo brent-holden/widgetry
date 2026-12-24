@@ -11,6 +11,7 @@ the secret is withheld instead of being sent to the new host.
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 from .approvals import state_dir
@@ -37,10 +38,23 @@ def _save(data: dict[str, Any]) -> None:
     atomic_write(_path(), (json.dumps(data, sort_keys=True) + "\n").encode("utf-8"), mode=0o600)
 
 
+# Cards ask for secrets on every refresh; keep the parsed file for a few seconds.
+CACHE_SECONDS = 5.0
+_cache: dict[str, Any] = {"data": None, "at": 0.0, "path": None}
+
+
+def _load_cached() -> dict[str, Any]:
+    now = time.monotonic()
+    path = _path()
+    if _cache["data"] is None or _cache["path"] != path or now - _cache["at"] > CACHE_SECONDS:
+        _cache.update(data=_load(), at=now, path=path)
+    return _cache["data"]
+
+
 def get(widget_id: str, name: str, bound: str = "") -> str | None:
     """The secret, or None when missing or entered for a different address."""
 
-    entry = _load()["widgets"].get(widget_id, {}).get(name)
+    entry = _load_cached()["widgets"].get(widget_id, {}).get(name)
     if not isinstance(entry, dict) or not isinstance(entry.get("value"), str):
         return None
     if entry.get("bound", "") != bound:
@@ -53,6 +67,7 @@ def has(widget_id: str, name: str, bound: str = "") -> bool:
 
 
 def put(widget_id: str, name: str, value: str, bound: str = "") -> None:
+    _cache["data"] = None
     data = _load()
     secrets = data["widgets"].setdefault(widget_id, {})
     if value:
@@ -65,6 +80,7 @@ def put(widget_id: str, name: str, value: str, bound: str = "") -> None:
 
 
 def forget(widget_id: str) -> None:
+    _cache["data"] = None
     data = _load()
     if data["widgets"].pop(widget_id, None) is not None:
         _save(data)

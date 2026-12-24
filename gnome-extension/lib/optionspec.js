@@ -6,7 +6,10 @@
 // text (optionally checked against config.js TEXT_PATTERNS), list (one
 // item per line, checked against LIST_OPTIONS), path (absolute), host
 // (validated like config.js), zones (cities or IANA names) and place (a city
-// with coordinates: keys lists every option it sets). hidden rows are options
+// with coordinates: keys lists every option it sets), server (a host name
+// for a network service), file (empty or an absolute path) and secret (kept
+// by credentials.js, never in config.json; tied to `bound` or to the `bind`
+// option values joined with "|"). hidden rows are options
 // the editor does not show. widgetry/optionspec.py mirrors the rows of the
 // newer types for the Python editor.
 
@@ -48,6 +51,14 @@ export const WIDGET_TYPES = {
     stargazing: ['Stargazing', "Tonight's clouds, moonlight, and hours of darkness", 'night-light-symbolic'],
     transit: ['Transit Departures', 'The next departures from a stop or station', 'mark-location-symbolic'],
     next_meeting: ['Next Meeting', 'A countdown to your next calendar event', 'appointment-soon-symbolic'],
+    github: ['GitHub', 'Unread GitHub notifications: reviews, mentions, and issues', 'preferences-system-notifications-symbolic'],
+    home_assistant: ['Home Assistant', 'Sensors and switches from your Home Assistant', 'go-home-symbolic'],
+    pihole: ['Pi-hole', "Ad blocking status and today's blocked queries", 'security-high-symbolic'],
+    syncthing: ['Syncthing', 'Folder sync progress and connected devices', 'view-refresh-symbolic'],
+    email: ['Email', 'Unread messages in an IMAP mailbox', 'mail-unread-symbolic'],
+    packages: ['Package Tracker', 'Where your parcels are and when they arrive', 'package-x-generic-symbolic'],
+    tasks: ['Tasks', 'Open tasks from a todo.txt file, soonest due first', 'checkbox-checked-symbolic'],
+    backup: ['Backup Status', "When your last backup ran, with a warning when it's overdue", 'drive-harddisk-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -224,6 +235,68 @@ export const OPTION_SPEC = {
     next_meeting: {
         description: "Uses the calendars in GNOME's calendar menu. All-day events are skipped.",
         rows: [{key: 'lookahead', kind: 'int', label: 'Look ahead (hours)', min: 1, max: 48}],
+    },
+    github: {
+        description: 'Needs a classic personal access token with the notifications scope (github.com/settings/tokens). The token is kept in ~/.local/state/widgetry, never in the configuration file, and is only sent to api.github.com.',
+        rows: [
+            {key: 'token', keys: [], kind: 'secret', label: 'Access token', bound: 'https://api.github.com'},
+            {key: 'count', kind: 'int', label: 'Notifications to show', min: 1, max: 10},
+            {key: 'participating', kind: 'switch', label: 'Only threads I take part in'},
+        ],
+    },
+    home_assistant: {
+        description: 'Create a long-lived access token on your Home Assistant profile page. The token is only sent to the address it was entered for.',
+        rows: [
+            {key: 'url', kind: 'text', label: 'Address', invalid: 'Enter an address such as http://homeassistant.local:8123'},
+            {key: 'token', keys: [], kind: 'secret', label: 'Long-lived access token', bind: ['url']},
+            {key: 'entities', kind: 'list', label: 'Entity IDs, one per line (such as sensor.outside_temperature)'},
+        ],
+    },
+    pihole: {
+        description: 'For Pi-hole 6. Use an app password from Settings → Web interface / API, or leave it empty if your Pi-hole has no password.',
+        rows: [
+            {key: 'url', kind: 'text', label: 'Address', invalid: 'Enter an address such as http://pi.hole'},
+            {key: 'password', keys: [], kind: 'secret', label: 'App password', bind: ['url']},
+        ],
+    },
+    syncthing: {
+        description: "On this computer the API key is read from Syncthing's own settings. For another device, copy the key from its Settings → General page.",
+        rows: [
+            {key: 'url', kind: 'text', label: 'Address', invalid: 'Enter an address such as http://127.0.0.1:8384'},
+            {key: 'api_key', keys: [], kind: 'secret', label: 'API key (optional on this computer)', bind: ['url']},
+        ],
+    },
+    email: {
+        description: 'Counts unread messages over IMAP with TLS; messages are never downloaded. The password is kept in ~/.local/state/widgetry and only sent to this server. Gmail and Outlook need an app password.',
+        rows: [
+            {key: 'host', kind: 'server', label: 'IMAP server', invalid: 'Enter a server name such as imap.example.com'},
+            {key: 'port', kind: 'int', label: 'Port', min: 1, max: 65535},
+            {key: 'username', kind: 'text', label: 'User name', invalid: 'Enter your user name'},
+            {key: 'password', keys: [], kind: 'secret', label: 'Password', bind: ['username', 'host', 'port']},
+            {key: 'folder', kind: 'text', label: 'Folder', invalid: 'Enter a folder name such as INBOX'},
+        ],
+    },
+    packages: {
+        description: 'Tracking comes from Ship24, which covers most carriers. A free API key from ship24.com allows a few parcels a month; only tracking numbers are sent.',
+        rows: [
+            {key: 'api_key', keys: [], kind: 'secret', label: 'Ship24 API key', bound: 'https://api.ship24.com'},
+            {key: 'parcels', kind: 'list', label: 'Tracking numbers, one per line (label=NUMBER to name them)'},
+        ],
+    },
+    tasks: {
+        description: 'Reads a todo.txt file (todotxt.org): priorities like (A) and due:2026-12-31 are understood. Widgetry never changes the file.',
+        rows: [
+            {key: 'file', kind: 'file', label: 'todo.txt file', invalid: 'Enter the full path of a file'},
+            {key: 'count', kind: 'int', label: 'Tasks to show', min: 1, max: 10},
+            {key: 'show_done', kind: 'switch', label: 'Show finished tasks'},
+        ],
+    },
+    backup: {
+        description: "Reads Déjà Dup's last backup time. For other tools, choose a file your backup touches when it finishes; its change time counts as the last backup.",
+        rows: [
+            {key: 'file', kind: 'file', label: 'Stamp file (optional)', invalid: 'Enter the full path of a file'},
+            {key: 'warn_days', kind: 'int', label: 'Warn after (days)', min: 1, max: 90},
+        ],
     },
     command: {
         description: 'Runs only after you approve the exact argument list. No shell is used.',
