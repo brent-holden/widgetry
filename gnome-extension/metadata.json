@@ -3,6 +3,6 @@
   "name": "Widgetry",
   "description": "Draws Widgetry clocks, system statistics, weather, notes, and daily discoveries on the GNOME desktop as frosted-glass cards. Configure it with the Widgetry app. The optional weather widget fetches forecasts for your chosen city from Open-Meteo.",
   "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "version": 5,
+  "version": 6,
   "url": "https://github.com/brent-holden/widgetry"
 }

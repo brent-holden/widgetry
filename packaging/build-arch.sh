@@ -18,7 +18,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 sed "s/@VERSION@/$version/" "$here/packaging/arch/PKGBUILD" > "$work/PKGBUILD"
 # Same name and top-level directory as the GitHub release tarball.
-tar -C "$here" --exclude=.git --exclude=dist --exclude=__pycache__ --exclude=.pytest_cache \
+tar -C "$here" --exclude=.git --exclude=dist --exclude=__pycache__ \
+    --exclude=.pytest_cache --exclude=.flatpak-builder \
     --transform "s,^\.,widgetry-$version," -czf "$work/widgetry-$version.tar.gz" .
 (cd "$work" && PKGDEST="$work/out" makepkg --nodeps --noconfirm --cleanbuild >/dev/null)
 
