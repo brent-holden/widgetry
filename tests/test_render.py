@@ -8,8 +8,8 @@ from pathlib import Path
 import cairo
 import pytest
 
-from widgetry.canvas import card_origin, margins_for, nearest_anchor
-from widgetry.model import THEMES, WIDGET_TYPES, Widget
+from widgetry.canvas import card_origin, margins_for, nearest_anchor, next_open_position
+from widgetry.model import THEMES, WIDGET_TYPES, Widget, default_config
 from widgetry.render import (
     ACCENTS,
     CRITICAL,
@@ -19,6 +19,7 @@ from widgetry.render import (
     level_color,
     measure,
     palette,
+    palette_for,
     view_model,
 )
 
@@ -188,6 +189,35 @@ def test_nearest_anchor_uses_card_centre():
     assert nearest_anchor(1600, 40, 250, 150, area) == "top-right"
     assert nearest_anchor(10, 900, 250, 150, area) == "bottom-left"
     assert nearest_anchor(1600, 900, 250, 150, area) == "bottom-right"
+
+
+def test_next_open_position_stacks_vertically_without_overlap():
+    area = (0.0, 32.0, 1920.0, 1048.0)
+    first = Widget.create("clock", anchor="top-left", x=32, y=32)
+    second = Widget.create("cpu", anchor="top-left")
+    heights = {first.id: 100.0, second.id: 80.0}
+    position = next_open_position(
+        second, heights[second.id], [first, second], area, 1.0,
+        lambda widget: heights[widget.id],
+    )
+    assert position == (32, 144)
+    second.y = position[1]
+    third = Widget.create("memory", anchor="top-left")
+    heights[third.id] = 60.0
+    assert next_open_position(
+        third, heights[third.id], [first, second, third], area, 1.0,
+        lambda widget: heights[widget.id],
+    ) == (32, 236)
+
+
+def test_widget_palette_overrides_global_appearance():
+    appearance = default_config().appearance
+    inherited = Widget.create("clock")
+    assert palette_for(inherited, appearance) == palette(
+        appearance.theme, appearance.accent, appearance.opacity
+    )
+    custom = Widget.create("clock", accent="yellow", opacity=0.5)
+    assert palette_for(custom, appearance) == palette("auto", "yellow", 0.5)
 
 
 def test_javascript_weather_helpers_match_python():

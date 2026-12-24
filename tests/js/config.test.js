@@ -76,6 +76,19 @@ describe('normalizeConfig', () => {
         assert(isValidId('a') && isValidId('A-1_b') && isValidId('9'.repeat(64)));
         assert(!isValidId('_a') && !isValidId('9'.repeat(65)) && !isValidId(null));
     });
+
+    it('keeps per-widget accent and opacity, and drops invalid ones', () => {
+        const [kept] = normalizeConfig(config([
+            widget('a', 'clock', {accent: 'yellow', opacity: 0.5}),
+        ])).widgets;
+        assertEqual([kept.accent, kept.opacity], ['yellow', 0.5]);
+        const [plain] = normalizeConfig(config([widget('b', 'clock')])).widgets;
+        assert(!('accent' in plain) && !('opacity' in plain));
+        const [bad] = normalizeConfig(config([
+            widget('c', 'clock', {accent: 'chartreuse', opacity: 0.1}),
+        ])).widgets;
+        assert(!('accent' in bad) && bad.opacity === 0.25);
+    });
 });
 
 describe('validateConfig', () => {
@@ -88,6 +101,17 @@ describe('validateConfig', () => {
             {options: {zones: ['Mars/Olympus']}})]), zoneExists).ok, false);
         assertEqual(validateConfig(config([widget('w', 'world_clock',
             {options: {zones: ['Asia/Tokyo']}})]), zoneExists).ok, true);
+        const custom = validateConfig(config([
+            widget('a', 'clock', {accent: 'yellow', opacity: 0.5}),
+        ]), zoneExists);
+        assert(custom.ok);
+        assertEqual([custom.config.widgets[0].accent, custom.config.widgets[0].opacity], ['yellow', 0.5]);
+        assertEqual(validateConfig(config([
+            widget('a', 'clock', {accent: 'chartreuse'}),
+        ]), zoneExists).ok, false);
+        assertEqual(validateConfig(config([
+            widget('a', 'clock', {opacity: 0.1}),
+        ]), zoneExists).ok, false);
     });
 });
 
@@ -108,6 +132,8 @@ describe('onlyPositionsChanged', () => {
             c => (c.widgets[0].width = 300),
             c => (c.widgets[1].options.show_bar = false),
             c => (c.widgets[0].enabled = false),
+            c => (c.widgets[0].accent = 'yellow'),
+            c => (c.widgets[0].opacity = 0.5),
             c => (c.appearance.theme = 'dark'),
             c => c.widgets.reverse(),
             c => c.widgets.pop(),

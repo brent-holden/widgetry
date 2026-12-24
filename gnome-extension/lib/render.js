@@ -100,6 +100,15 @@ export function palette(theme, accent, opacity, darkSystem = false) {
     };
 }
 
+export function paletteFor(widget, appearance, darkSystem = false) {
+    return palette(
+        appearance.theme,
+        widget.accent ?? appearance.accent,
+        widget.opacity ?? appearance.opacity,
+        darkSystem,
+    );
+}
+
 export function levelColor(kind, fraction, accent) {
     if (fraction === null || fraction === undefined)
         return accent;

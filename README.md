@@ -191,7 +191,12 @@ Extensions app (after logging out and back in once).
   you want. They snap to a 4-pixel grid and re-attach to the nearest corner.
   Closing the editor makes the desktop widgets click-through again.
 - Select a widget to fine-tune its title, display, corner, margins, width,
-  refresh interval, and options.
+  refresh interval, and options. Its **Appearance** group can override the
+  accent color and opacity for that widget; by default it inherits the global
+  Appearance settings.
+- New widgets stack vertically in the nearest free spot, and changing a
+  widget's corner moves it to a free spot there instead of overlapping. While
+  dragging in the preview, a grid appears and cards snap to it.
 - The menu contains Starter, Minimal, and System layout presets plus global
   appearance settings.
 - Changes are saved immediately; there is no Apply button.

@@ -330,6 +330,20 @@ def _number(value: Any, field_name: str, low: float, high: float) -> float:
     return result
 
 
+def _optional_accent(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or value not in ACCENTS:
+        raise ValidationError(f"accent must be one of: {', '.join(ACCENTS)}")
+    return value
+
+
+def _optional_opacity(value: Any) -> float | None:
+    if value is None:
+        return None
+    return _number(value, "opacity", 0.25, 1.0)
+
+
 def default_options(widget_type: str) -> dict[str, Any]:
     if widget_type not in WIDGET_TYPES:
         raise ValidationError(f"unknown widget type: {widget_type!r}")
@@ -399,6 +413,8 @@ class Widget:
     width: int = 250
     refresh: float = 2.0
     enabled: bool = True
+    accent: str | None = None
+    opacity: float | None = None
     options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -447,6 +463,8 @@ class Widget:
                 width=_integer(raw.get("width", 250), "width", 140, 640),
                 refresh=_number(raw.get("refresh", 2.0), "refresh", 0.25, 86400.0),
                 enabled=_boolean(raw.get("enabled", True), "enabled"),
+                accent=_optional_accent(raw.get("accent")),
+                opacity=_optional_opacity(raw.get("opacity")),
                 options=_validate_options(widget_type, raw.get("options", {})),
             )
             widget.validate()
@@ -468,10 +486,12 @@ class Widget:
         self.width = _integer(self.width, "width", 140, 640)
         self.refresh = _number(self.refresh, "refresh", 0.25, 86400.0)
         self.enabled = _boolean(self.enabled, "enabled")
+        self.accent = _optional_accent(self.accent)
+        self.opacity = _optional_opacity(self.opacity)
         self.options = _validate_options(self.type, self.options)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "type": self.type,
             "title": self.title,
@@ -484,6 +504,12 @@ class Widget:
             "enabled": self.enabled,
             "options": dict(self.options),
         }
+        # Absent means "inherit the global appearance"; keep old configs clean.
+        if self.accent is not None:
+            result["accent"] = self.accent
+        if self.opacity is not None:
+            result["opacity"] = self.opacity
+        return result
 
 
 @dataclass

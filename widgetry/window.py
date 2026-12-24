@@ -32,7 +32,8 @@ from .model import (
     ConfigStore,
     Widget,
 )
-from .canvas import DesktopCanvas
+from .canvas import DesktopCanvas, next_open_position
+from .render import measure
 
 ANCHOR_LABELS = {
     "top-left": "Top left",
@@ -450,6 +451,30 @@ class WidgetryWindow(Adw.ApplicationWindow):
         )
         self.editor_box.append(placement)
 
+        look = self._group(
+            "Appearance",
+            "Overrides for this widget. The global defaults are in the Appearance menu.",
+        )
+        custom = widget.accent is not None or widget.opacity is not None
+        look.add(self._switch_row("Custom appearance", custom, self._set_custom_look))
+        accent_row = self._combo_row(
+            "Accent",
+            ["Use global"] + [accent.title() for accent in ACCENTS],
+            0 if widget.accent is None else ACCENTS.index(widget.accent) + 1,
+            self._set_widget_accent,
+        )
+        accent_row.set_sensitive(custom)
+        look.add(accent_row)
+        opacity_row = self._spin_row(
+            "Opacity", 0.25, 1.0, 0.05,
+            widget.opacity if widget.opacity is not None else self.config.appearance.opacity,
+            self._set_widget_opacity,
+            digits=2,
+        )
+        opacity_row.set_sensitive(custom)
+        look.add(opacity_row)
+        self.editor_box.append(look)
+
         options = self._option_group(widget)
         if options is not None:
             self.editor_box.append(options)
@@ -836,11 +861,25 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 break
         self._commit()
 
+    def _next_open_position(self, widget: Widget) -> tuple[int, int]:
+        scale = self.config.appearance.scale
+        area = self.canvas.work_area(widget.monitor)
+
+        def height_of(item: Widget) -> float:
+            return measure(self.canvas._model(item), item.width)
+
+        return next_open_position(
+            widget, height_of(widget), self.config.widgets, area, scale, height_of
+        )
+
     def _set_field(self, field: str, value: Any) -> None:
         widget = self.selected_widget()
         if widget is None:
             return
+        previous = getattr(widget, field)
         setattr(widget, field, value)
+        if field == "anchor" and value != previous:
+            widget.x, widget.y = self._next_open_position(widget)
         self._commit()
 
     def _set_option(self, key: str, value: Any) -> None:
@@ -848,6 +887,34 @@ class WidgetryWindow(Adw.ApplicationWindow):
         if widget is None:
             return
         widget.options[key] = value
+        self._commit()
+
+    def _set_custom_look(self, custom: bool) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        if custom:
+            widget.accent = widget.accent or self.config.appearance.accent
+            if widget.opacity is None:
+                widget.opacity = self.config.appearance.opacity
+        else:
+            widget.accent = None
+            widget.opacity = None
+        self._commit()
+        self._show_selected_widget()
+
+    def _set_widget_accent(self, index: int) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        widget.accent = None if index == 0 else ACCENTS[index - 1]
+        self._commit()
+
+    def _set_widget_opacity(self, value: float) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        widget.opacity = float(value)
         self._commit()
 
     def _save_store(self) -> None:
@@ -1064,8 +1131,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self.toast("The configuration is read-only; fix it before adding widgets")
             return
         try:
-            offset = (len(self.config.widgets) % 6) * 24
-            widget = Widget.create(kind, x=32 + offset, y=32 + offset)
+            widget = Widget.create(kind)
+            widget.x, widget.y = self._next_open_position(widget)
             self.config.add(widget)
             self._save_store()
         except ConfigError as exc:

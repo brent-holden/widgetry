@@ -107,6 +107,15 @@ def palette(theme: str, accent: str, opacity: float, dark_system: bool = False) 
     }
 
 
+def palette_for(widget: Any, appearance: Any, dark_system: bool = False) -> dict[str, Any]:
+    """The global palette, with a widget's optional accent/opacity overrides."""
+    accent = getattr(widget, "accent", None) or appearance.accent
+    opacity = getattr(widget, "opacity", None)
+    if opacity is None:
+        opacity = appearance.opacity
+    return palette(appearance.theme, accent, opacity, dark_system)
+
+
 def level_color(kind: str, fraction: float | None, accent: tuple[float, float, float]):
     if fraction is None:
         return accent

@@ -118,6 +118,7 @@ pump(0.1)
 assert len(window.config.widgets) == 4
 added_id = window.selected_id
 assert window.config.get(added_id).type == "disk"
+assert (window.config.get(added_id).x, window.config.get(added_id).y) != (32, 32)
 window._set_option("path", "/tmp")
 window._set_field("width", 310)
 window.move_selected(-1)
@@ -130,6 +131,10 @@ pump(0.1)
 window._set_option("show_seconds", True)
 window._set_appearance("theme", "dark")
 window._set_appearance("accent", "purple")
+# Per-widget overrides: yellow and more transparent, without changing globals.
+window._set_custom_look(True)
+window._set_widget_accent(4)  # "Use global" is index 0; yellow is index 4
+window._set_widget_opacity(0.5)
 pump(0.1)
 
 stored = ConfigStore(config_path).load()
@@ -138,6 +143,7 @@ assert len(stored.config.widgets) == 4  # before the weather widget is added
 assert stored.config.get(added_id).options["path"] == "/tmp"
 assert stored.config.get(added_id).width == 310
 assert stored.config.widgets[0].options["show_seconds"] is True
+assert (stored.config.widgets[0].accent, stored.config.widgets[0].opacity) == ("yellow", 0.5)
 assert stored.config.appearance.theme == "dark"
 assert stored.config.appearance.accent == "purple"
 

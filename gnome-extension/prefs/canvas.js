@@ -14,6 +14,7 @@ import {roundHalfEven} from '../lib/stats.js';
 export const PANEL_HEIGHT = 32; // GNOME's top bar (an assumption, as in the Python editor)
 const FRAME_MARGIN = 12;
 const SNAP = 4; // grid, as in widgetry/canvas.py
+const GRID = 32; // visible alignment grid while dragging (monitor pixels)
 const MOVE_THRESHOLD = 2; // widget pixels of |dx|+|dy| before a press becomes a drag
 const DEFAULT_MONITOR = {x: 0, y: 0, width: 1920, height: 1080};
 
@@ -193,6 +194,27 @@ export class DesktopCanvas {
         this.queueDraw();
     }
 
+    _drawGrid(cr, {ox, oy, scale, monitor}) {
+        const step = GRID * scale;
+        if (step < 6)
+            return;
+        const w = monitor.width * scale;
+        const h = monitor.height * scale;
+        cr.save();
+        cr.setSourceRGBA(1, 1, 1, 0.14);
+        cr.setLineWidth(1);
+        for (let x = ox; x <= ox + w + 0.5; x += step) {
+            cr.moveTo(x, oy);
+            cr.lineTo(x, oy + h);
+        }
+        for (let y = oy; y <= oy + h + 0.5; y += step) {
+            cr.moveTo(ox, y);
+            cr.lineTo(ox + w, y);
+        }
+        cr.stroke();
+        cr.restore();
+    }
+
     _draw(cr, width, height) {
         const frame = this.frame(width, height);
         const {ox, oy, scale, monitor} = frame;
@@ -216,8 +238,11 @@ export class DesktopCanvas {
         cr.setSourceRGBA(0, 0, 0, 0.85);
         cr.rectangle(ox, oy, monitor.width * scale, PANEL_HEIGHT * scale);
         cr.fill();
+        if (this._drag)
+            this._drawGrid(cr, frame);
         for (const card of this.cards(frame)) {
             const {entry} = card;
+            const cardColors = this._ctx.colors(entry.widget);
             const place = placeCard(entry.widget, entry.height, frame.area, appScale);
             const cardBackdrop = backdrop && colors.tint ? {
                 surface: backdrop.surface,
@@ -229,13 +254,13 @@ export class DesktopCanvas {
             cr.translate(ox + card.x * scale, oy + card.y * scale);
             cr.scale(scale * appScale, scale * appScale);
             try {
-                drawCard(cr, entry.model, entry.widget.width, colors, cardBackdrop);
+                drawCard(cr, entry.model, entry.widget.width, cardColors, cardBackdrop);
             } catch (error) {
                 console.error(`Widgetry: could not draw ${entry.widget.type}: ${error}`);
             }
             cr.restore();
             if (entry.widget.id === this.selectedId) {
-                cr.setSourceRGBA(...colors.accent, 1);
+                cr.setSourceRGBA(...cardColors.accent, 1);
                 cr.setLineWidth(2);
                 rounded(cr, ox + card.x * scale - 3, oy + card.y * scale - 3,
                     card.width * scale + 6, card.height * scale + 6, (22 + 3) * scale * appScale);

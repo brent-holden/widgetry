@@ -6,6 +6,7 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import {ACCENTS} from '../lib/config.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -76,7 +77,9 @@ function validPath(text) {
 // ctx: {apply(op) -> bool, toast(message), zones: string[], monitors: number}
 export function commonGroups(widget, ctx) {
     const id = widget.id;
-    const set = (key, value) => ctx.apply(ops.setField(id, key, value));
+    const set = (key, value) => key === 'anchor' && ctx.anchor
+        ? ctx.anchor(id, value)
+        : ctx.apply(ops.setField(id, key, value));
     const identity = group('Widget');
     identity.add(entryRow('Title', widget.title, text => {
         const title = validTitle(text);
@@ -107,7 +110,52 @@ export function commonGroups(widget, ctx) {
     placement.add(spinRow('Width', 140, 640, 10, widget.width, value => set('width', Math.round(value))));
     placement.add(spinRow('Refresh interval (seconds)', 0.25, 86400, 0.25, widget.refresh,
         value => set('refresh', Math.round(value * 100) / 100), 2));
-    return [identity, placement];
+
+    // Per-widget overrides; absent fields inherit the global Appearance page.
+    const appearance = ctx.appearance ?? {accent: 'blue', opacity: 0.9};
+    const look = group('Appearance', 'Overrides for this widget. The global defaults are on the Appearance page.');
+    const custom = widget.accent != null || widget.opacity != null;
+    const setLook = (accent, opacity) => ctx.apply(config => {
+        const target = config.widgets.find(item => item.id === id);
+        if (!target)
+            return false;
+        if (accent === null)
+            delete target.accent;
+        else
+            target.accent = accent;
+        if (opacity === null)
+            delete target.opacity;
+        else
+            target.opacity = opacity;
+        return true;
+    });
+    look.add(switchRow('Custom appearance', custom, value => {
+        if (value) {
+            setLook(widget.accent ?? appearance.accent, widget.opacity ?? appearance.opacity);
+        } else {
+            setLook(null, null);
+        }
+        ctx.refresh?.();
+    }));
+    const accent = comboRow('Accent', ['Use global', ...ACCENTS.map(name => name[0].toUpperCase() + name.slice(1))],
+        widget.accent == null ? 0 : ACCENTS.indexOf(widget.accent) + 1,
+        index => {
+            const current = ctx.current(id);
+            setLook(index === 0 ? null : ACCENTS[index - 1],
+                current?.opacity == null ? null : current.opacity);
+        });
+    accent.set_sensitive(custom);
+    look.add(accent);
+    const opacity = spinRow('Opacity', 0.25, 1, 0.05,
+        widget.opacity ?? appearance.opacity,
+        value => {
+            const current = ctx.current(id);
+            setLook(current?.accent == null ? null : current.accent,
+                Math.round(value * 100) / 100);
+        });
+    opacity.set_sensitive(custom);
+    look.add(opacity);
+    return [identity, placement, look];
 }
 
 // City names where they resolve back to the same zone, else the full name

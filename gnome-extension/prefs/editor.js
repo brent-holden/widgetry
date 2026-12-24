@@ -16,13 +16,13 @@ import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/co
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
 import {Providers} from '../lib/providers.js';
-import {palette} from '../lib/render.js';
-import {Scene} from '../lib/scene.js';
+import {palette, paletteFor} from '../lib/render.js';
+import {Scene, nextOpenPosition} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
 import {ConfigStore, ops} from '../lib/store.js';
 import {PlaceSearch, WeatherService} from '../lib/weather.js';
 import {loadZones} from '../lib/zones.js';
-import {DesktopCanvas, displayGeometries} from './canvas.js';
+import {DesktopCanvas, displayGeometries, workArea} from './canvas.js';
 import {addWidgetDialog, confirmEnableAll, confirmPreset, confirmRemove} from './dialogs.js';
 import {ANCHOR_LABELS, commonGroups, optionsGroup} from './forms.js';
 import {Registry} from './registry.js';
@@ -274,7 +274,7 @@ export class Editor {
     _canvas(minHeight) {
         return new DesktopCanvas({
             scene: this.scene, store: this.store, backdrops: this.backdrops,
-            colors: () => this._colors(), scale: () => this.store.config.appearance.scale,
+            colors: widget => this._colors(widget), scale: () => this.store.config.appearance.scale,
             monitors: displayGeometries,
             onSelect: id => this._selected(id),
             onMoved: id => this._moved(id),
@@ -336,7 +336,10 @@ export class Editor {
             toast: message => this.toast(message),
             zones: this.zones,
             monitors: displayGeometries().length,
+            appearance: this.store.config.appearance,
             current: id => this._widget(id),
+            anchor: (id, anchor) => this.placeAtAnchor(id, anchor),
+            refresh: () => this._fillEditor(),
             later: (key, run) => this.later(key, run),
             cancel: key => this._later.get(key)?.cancel(),
             search: query => this.places.search(query),
@@ -533,10 +536,31 @@ export class Editor {
         return this.apply(ops.move(id, offset), {structure: true});
     }
 
+    _nextOpenPosition(widget) {
+        const monitors = displayGeometries();
+        const monitor = monitors[Math.min(widget.monitor, monitors.length - 1)] ?? monitors[0];
+        const area = workArea(monitor);
+        const scale = this.store.config.appearance.scale;
+        // Scene entries are the enabled cards; disabled ones are placed when
+        // they are switched back on.
+        return nextOpenPosition(
+            widget, this.scene.measure(widget), this.scene.entries(), area, scale);
+    }
+
+    placeAtAnchor(id, anchor) {
+        const widget = this._widget(id);
+        if (!widget)
+            return false;
+        const candidate = {...widget, anchor};
+        const {x, y} = this._nextOpenPosition(candidate);
+        return this.apply(ops.place(id, {anchor, x, y}));
+    }
+
     addWidget(type) {
-        const count = this.store.config.widgets.length;
-        const offset = (count % 6) * 24;
-        const widget = newWidget(type, {x: 32 + offset, y: 32 + offset});
+        const widget = newWidget(type);
+        const {x, y} = this._nextOpenPosition(widget);
+        widget.x = x;
+        widget.y = y;
         if (!this.apply(ops.addWidget(widget), {structure: true}))
             return null;
         this.toast(`Added ${widget.title}`);
@@ -657,10 +681,12 @@ export class Editor {
         return this.store.config.widgets.find(widget => widget.id === id) ?? null;
     }
 
-    _colors() {
+    _colors(widget = null) {
         const appearance = this.store.config.appearance;
         const dark = this._interface?.get_string('color-scheme') === 'prefer-dark';
-        return palette(appearance.theme, appearance.accent, appearance.opacity, dark);
+        return widget
+            ? paletteFor(widget, appearance, dark)
+            : palette(appearance.theme, appearance.accent, appearance.opacity, dark);
     }
 
     _redraw() {

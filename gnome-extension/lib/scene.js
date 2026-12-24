@@ -58,6 +58,47 @@ export function placeCard(widget, height, area, scale) {
     };
 }
 
+// The first free margin position for a new card, stacking away from its
+// anchor. `entries` are Scene entries (with measured heights); `height` is the
+// new card's unscaled height. Returns {x, y} margins. Columns are only used
+// when a corner's vertical lane is full.
+export function nextOpenPosition(widget, height, entries, area, scale, gap = 12) {
+    const cardW = widget.width * scale;
+    const cardH = height * scale;
+    const rects = [];
+    for (const entry of entries) {
+        if (!entry.model || entry.height <= 0 || entry.widget.id === widget.id)
+            continue;
+        if (entry.widget.monitor !== widget.monitor)
+            continue;
+        const width = entry.widget.width * scale;
+        const entryH = entry.height * scale;
+        const [x, y] = cardOrigin(entry.widget, width, entryH, area);
+        rects.push({x, y, w: width, h: entryH});
+    }
+    const margin = 32;
+    const maxX = Math.max(margin, area.width - cardW - margin);
+    for (let xMargin = margin; xMargin <= maxX; xMargin += cardW + gap * 2) {
+        let yMargin = margin;
+        for (let attempt = 0; attempt < 100; attempt++) {
+            if (yMargin + cardH > area.height - margin)
+                break;
+            const candidate = {...widget, x: xMargin, y: yMargin};
+            const [x, y] = cardOrigin(candidate, cardW, cardH, area);
+            const clash = rects.find(rect =>
+                x < rect.x + rect.w + gap && x + cardW + gap > rect.x &&
+                y < rect.y + rect.h + gap && y + cardH + gap > rect.y);
+            if (!clash)
+                return {x: Math.round(xMargin), y: Math.round(yMargin)};
+            const clashMargin = widget.anchor.startsWith('bottom')
+                ? area.y + area.height - (clash.y + clash.h)
+                : clash.y - area.y;
+            yMargin = clashMargin + clash.h + gap;
+        }
+    }
+    return {x: margin, y: margin};
+}
+
 // -- Scene -------------------------------------------------------------------
 // Sources (all optional except stats):
 //   stats      StatsProvider          disks  DiskReader     gpu  GpuReader
@@ -198,32 +239,44 @@ export class Scene {
         }
     }
 
+    // Rebuilds one entry's model and height. No onUpdate: used to measure a
+    // widget before it is added to the scene.
+    _build(entry) {
+        const {widget} = entry;
+        const options = widget.options;
+        const extras = {clockFormat: this._clockFormat()};
+        if (widget.type === 'disk')
+            extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
+        if (widget.type === 'fact')
+            extras.fact = dailyFact(options.category);
+        if (widget.type === 'weather')
+            extras.weather = this._weather?.get(widget) ?? null;
+        extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
+        if (widget.type === 'now_playing' && this._art)
+            extras.artSurface = this._art(extras.data?.artPath);
+        try {
+            entry.model = viewModel(widget, this._stats.snapshot, this.history, extras);
+            if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
+                entry.model.empty = this._calendar.missingHint;
+            entry.height = measure(entry.model, widget.width);
+        } catch (error) {
+            this._onError(`Widgetry: could not update ${widget.type}: ${error}`);
+        }
+    }
+
+    // The height a widget would have, without adding it to the scene.
+    measure(widget) {
+        const entry = {widget, model: null, height: 0, lastUpdate: -Infinity};
+        this._build(entry);
+        return entry.height;
+    }
+
     // Rebuilds one entry's model and height, then calls onUpdate.
     update(entry) {
         if (this._destroyed)
             return;
-        const {widget} = entry;
-        this._timer(`update:${widget.type}`, () => {
-            const options = widget.options;
-            const extras = {clockFormat: this._clockFormat()};
-            if (widget.type === 'disk')
-                extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
-            if (widget.type === 'fact')
-                extras.fact = dailyFact(options.category);
-            if (widget.type === 'weather')
-                extras.weather = this._weather?.get(widget) ?? null;
-            extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
-            if (widget.type === 'now_playing' && this._art)
-                extras.artSurface = this._art(extras.data?.artPath);
-            try {
-                entry.model = viewModel(widget, this._stats.snapshot, this.history, extras);
-                if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
-                    entry.model.empty = this._calendar.missingHint;
-                entry.height = measure(entry.model, widget.width);
-            } catch (error) {
-                this._onError(`Widgetry: could not update ${widget.type}: ${error}`);
-                return;
-            }
+        this._timer(`update:${entry.widget.type}`, () => {
+            this._build(entry);
             this._onUpdate(entry);
         });
     }

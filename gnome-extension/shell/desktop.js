@@ -17,7 +17,7 @@ import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
-import {SHADOW, drawCard, palette, rounded} from '../lib/render.js';
+import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
 import {Scene, marginsFor, nearestAnchor, placeCard} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
@@ -393,9 +393,10 @@ export class Desktop {
         try {
             this._time(`paint:${entry.widget.type}`, () => {
                 const scale = this._config.appearance.scale;
+                const colors = paletteFor(entry.widget, this._config.appearance, this._isDark());
                 cr.scale(scale, scale);
                 cr.translate(SHADOW, SHADOW);
-                drawCard(cr, entry.model, entry.widget.width, this._colors, this._backdropFor(entry));
+                drawCard(cr, entry.model, entry.widget.width, colors, this._backdropFor(entry));
                 if (this._editMode) {
                     // A visible affordance that the desktop itself is editable.
                     rounded(cr, 0, 0, entry.widget.width, entry.height, 22);

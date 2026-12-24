@@ -44,6 +44,18 @@ def test_widget_round_trip_preserves_options():
     assert restored == original
 
 
+def test_widget_appearance_overrides_round_trip_and_validate():
+    custom = Widget.create("clock", accent="yellow", opacity=0.5)
+    restored = Widget.from_dict(json.loads(json.dumps(custom.to_dict())))
+    assert (restored.accent, restored.opacity) == ("yellow", 0.5)
+    plain = Widget.create("cpu")
+    assert "accent" not in plain.to_dict() and "opacity" not in plain.to_dict()
+    with pytest.raises(ValidationError):
+        Widget.create("cpu", accent="chartreuse")
+    with pytest.raises(ValidationError):
+        Widget.create("cpu", opacity=0.1)
+
+
 def test_widget_rejects_unknown_type_and_options():
     with pytest.raises(ValidationError):
         Widget.create("spreadsheet")
