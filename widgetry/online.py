@@ -185,6 +185,28 @@ class Online:
         return self._get(f"air_quality:{url}", widget,
                          lambda: sources.parse_air_quality(self._body(url)), minimum=600.0)
 
+    def _radar(self, widget, options):
+        if options["latitude"] is None:
+            return None
+        from .radar import compose
+
+        latitude, longitude = options["latitude"], options["longitude"]
+        area, style = options["area"], options["basemap"]
+
+        def fetch():
+            status, body = self._fetch(sources.RADAR_MAPS_URL)
+            if not _ok(status):
+                return _status_error(status)
+            frame = sources.parse_radar_maps(body)
+            if frame is None:
+                return _error("bad-reply")
+            path = compose(frame, latitude, longitude, area, style, lambda url: self._body(url))
+            if path is None:
+                return _error("unreachable")
+            return {"path": path, "time": frame["time"], "updated_at": time.time()}
+
+        return self._get(f"radar:{latitude:.4f},{longitude:.4f}:{area}:{style}", widget, fetch, minimum=300.0)
+
     def _sports(self, widget, options):
         url = sources.scoreboard_url(options["league"])
         return self._get(f"sports:{url}", widget, lambda: sources.parse_scoreboard(self._body(url)))

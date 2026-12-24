@@ -29,6 +29,7 @@ const LAYOUTS = {
     pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
     packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
     pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'], plugin: ['big', 'list'],
+    radar: ['photo', 'big'],
 };
 
 const out = GLib.getenv('HELPER_OUT');

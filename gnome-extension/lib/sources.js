@@ -854,3 +854,85 @@ export function fileUri(path) {
     }
     return uri;
 }
+
+// -- Forecast page and rain radar (RainViewer + NASA GIBS basemap, no key) ----------
+export const RADAR_MAPS_URL = 'https://api.rainviewer.com/public/weather-maps.json';
+export const RADAR_ZOOM = {local: 7, regional: 6, wide: 5}; // RainViewer's free tiles stop at 7
+export const RADAR_WIDTH = 512;
+export const RADAR_HEIGHT = 320;
+export const TILE = 256;
+// NASA GIBS imagery: public, keyless, and fine for apps. [layer, date, format]
+const BASEMAPS = {
+    dark: ['VIIRS_Black_Marble', '2016-01-01', 'png'],
+    light: ['BlueMarble_ShadedRelief_Bathymetry', '2004-08-01', 'jpeg'],
+};
+export const RADAR_CREDIT = 'RainViewer · NASA GIBS';
+const RADAR_PATH = /^\/v2\/radar\/[A-Za-z0-9_-]{1,64}$/;
+
+// The full forecast for a place on yr.no (Norwegian Meteorological Institute).
+export function forecastUrl(latitude, longitude) {
+    return `https://www.yr.no/en/forecast/daily-table/${formatFixed(latitude, 3)},${formatFixed(longitude, 3)}`;
+}
+
+export function radarPageUrl(latitude, longitude, area) {
+    const zoom = RADAR_ZOOM[area] ?? 7;
+    return `https://www.rainviewer.com/map.html?loc=${formatFixed(latitude, 4)},${formatFixed(longitude, 4)},${zoom}`;
+}
+
+// {host, path, time} of RainViewer's newest past radar frame.
+export function parseRadarMaps(raw) {
+    const data = json(raw);
+    if (!data || typeof data !== 'object' || Array.isArray(data))
+        return null;
+    const host = data.host;
+    const radar = data.radar;
+    const frames = radar && typeof radar === 'object' ? radar.past : null;
+    if (typeof host !== 'string' || !/^https:\/\/[A-Za-z0-9.-]{1,253}$/.test(host))
+        return null;
+    if (!Array.isArray(frames))
+        return null;
+    for (const frame of [...frames].reverse()) {
+        if (!frame || typeof frame !== 'object')
+            continue;
+        const {path, time} = frame;
+        if (typeof path === 'string' && RADAR_PATH.test(path) && typeof time === 'number' && Number.isFinite(time))
+            return {host, path, time: Math.trunc(time)};
+    }
+    return null;
+}
+
+// Web Mercator tiles covering a width x height image centred on a place.
+// Each tile is {x, y, left, top}: its tile coordinates (x wraps around the
+// world) and where its top-left corner lands in the image.
+export function radarTiles(latitude, longitude, zoom, width = RADAR_WIDTH, height = RADAR_HEIGHT) {
+    const count = 2 ** zoom;
+    latitude = Math.max(-85.0511, Math.min(85.0511, latitude));
+    const world = count * TILE;
+    const centreX = (longitude + 180) / 360 * world;
+    const centreY = (1 - Math.asinh(Math.tan(latitude * Math.PI / 180)) / Math.PI) / 2 * world;
+    const originX = Math.floor(centreX - width / 2);
+    const originY = Math.floor(centreY - height / 2);
+    const tiles = [];
+    for (let row = Math.floor(originY / TILE); row <= Math.floor((originY + height - 1) / TILE); row++) {
+        if (row < 0 || row >= count)
+            continue;
+        for (let column = Math.floor(originX / TILE); column <= Math.floor((originX + width - 1) / TILE); column++) {
+            tiles.push({
+                x: ((column % count) + count) % count, y: row,
+                left: column * TILE - originX, top: row * TILE - originY,
+            });
+        }
+    }
+    return tiles;
+}
+
+export function basemapUrl(style, zoom, x, y) {
+    const [layer, day, extension] = BASEMAPS[style] ?? BASEMAPS.dark;
+    return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${day}` +
+        `/GoogleMapsCompatible_Level8/${zoom}/${y}/${x}.${extension}`;
+}
+
+// 256 px tiles, colour scheme 2 (the only one RainViewer still serves), smoothed, snow shown.
+export function radarTileUrl(host, path, zoom, x, y) {
+    return `${host}${path}/${TILE}/${zoom}/${x}/${y}/2/1_1.png`;
+}

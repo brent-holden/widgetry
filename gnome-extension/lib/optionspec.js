@@ -63,6 +63,7 @@ export const WIDGET_TYPES = {
     clipboard: ['Clipboard History', 'Recently copied text; click an entry to copy it again', 'edit-paste-symbolic'],
     photo: ['Photo Frame', 'Pictures from a folder, changing on a schedule', 'image-x-generic-symbolic'],
     plugin: ['Community Widget', 'A widget from an installed plugin: news, prices, your own data', 'application-x-addon-symbolic'],
+    radar: ['Rain Radar', 'Live rain and snow radar around your city', 'weather-showers-scattered-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -330,6 +331,15 @@ export const OPTION_SPEC = {
     plugin: {
         description: 'Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch from the hosts and read the files it declares, and cannot run commands.',
         rows: [{key: 'plugin', keys: ['plugin', 'settings'], kind: 'plugin', label: 'Plugin'}],
+    },
+    radar: {
+        description: 'Radar images come from RainViewer and the map imagery from NASA GIBS. Only the tiles around the city you choose are requested. Click the card to open the full radar map.',
+        rows: [
+            place,
+            {key: 'area', kind: 'choice', label: 'Area',
+                choices: [['local', 'Local (about 600 km)'], ['regional', 'Regional'], ['wide', 'Wide']]},
+            {key: 'basemap', kind: 'choice', label: 'Map', choices: [['dark', 'City lights'], ['light', 'Satellite']]},
+        ],
     },
     command: {
         description: 'Runs only after you approve the exact argument list. No shell is used.',

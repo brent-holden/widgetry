@@ -116,6 +116,10 @@ export const WIDGET_DEFAULTS = {
     clipboard: {title: 'Clipboard History', refresh: 2, options: {count: 5}},
     photo: {title: 'Photo Frame', refresh: 10, options: {directory: '', interval: 300, shuffle: true, show_caption: false}},
     plugin: {title: 'Community Widget', refresh: 600, options: {plugin: '', settings: {}}},
+    radar: {
+        title: 'Rain Radar', refresh: 600,
+        options: {location: '', latitude: null, longitude: null, area: 'local', basemap: 'dark'},
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -377,6 +381,8 @@ const OPTION_CHOICES = {
     index: ['us', 'european'],
     league: ['nfl', 'ncaaf', 'nba', 'wnba', 'ncaab', 'mlb', 'nhl', 'mls', 'epl'],
     provider: ['mbta', 'tfl', 'transitous'],
+    area: ['local', 'regional', 'wide'],
+    basemap: ['dark', 'light'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',

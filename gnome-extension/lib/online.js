@@ -14,6 +14,8 @@ import {getSecret} from './credentials.js';
 import {decodeText} from './io.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Throttle} from './providers.js';
+import * as radar from './radar.js';
+import {formatFixed} from './stats.js';
 import * as sources from './sources.js';
 import {USER_AGENT} from './weather.js';
 
@@ -301,6 +303,7 @@ export class Online {
         this._throttle = new Throttle();
         this._keys = new Map(); // widget id -> its last cache key, for refresh()
         this._pluginRefresh = new Map(); // plugin id -> the manifest's shortest refresh
+        this._radarImages = new Map(); // radar cache key -> {time, path} of the newest image
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
@@ -406,6 +409,36 @@ export class Online {
         const url = sources.airQualityUrl(options.latitude, options.longitude);
         return this._get(`air_quality:${url}`, widget,
             async () => sources.parseAirQuality(await this._body(url)), 600);
+    }
+
+    _radar(widget, options) {
+        if (options.latitude === null)
+            return null;
+        const {latitude, longitude, area, basemap} = options;
+        const key = `radar:${formatFixed(latitude, 4)},${formatFixed(longitude, 4)}:${area}:${basemap}`;
+        return this._get(key, widget, async () => {
+            const [status, body] = await this._fetch(sources.RADAR_MAPS_URL);
+            if (!ok(status))
+                return statusError(status);
+            const frame = sources.parseRadarMaps(body);
+            if (!frame)
+                return failure('bad-reply');
+            const previous = this._radarImages.get(key);
+            let path = previous?.time === frame.time ? previous.path : null;
+            if (!path) {
+                path = await radar.compose(frame, latitude, longitude, area, basemap, {
+                    fetch: url => this._body(url),
+                    read: file => readLocal(file, {limit: 512 * 1024, cancellable: this._cancellable}),
+                    cancellable: this._cancellable,
+                });
+                if (!path)
+                    return failure('unreachable');
+                if (previous && previous.path !== path)
+                    radar.forget(previous.path);
+                this._radarImages.set(key, {time: frame.time, path});
+            }
+            return {path, time: frame.time, updated_at: now()};
+        }, 300);
     }
 
     _sports(widget, options) {

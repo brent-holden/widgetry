@@ -98,6 +98,16 @@ CALLS = [
     ("parseSyncthingMyId", "parse_syncthing_my_id", ['{"myID": "x"}'], None),
     ("dejaDupState", "deja_dup_state", ["2026-12-23T02:37:33.052323-05", "", True, 7], None),
     ("dejaDupState", "deja_dup_state", ["", "2026-12-23T02:13:23-05", False, 7], None),
+    ("forecastUrl", "forecast_url", [42.3601, -71.0589], None),
+    ("radarPageUrl", "radar_page_url", [52.52, 13.405, "regional"], None),
+    ("parseRadarMaps", "parse_radar_maps", [], "radar-maps.json"),
+    ("parseRadarMaps", "parse_radar_maps", ['{"host": "http://evil", "radar": {"past": []}}'], None),
+    ("parseRadarMaps", "parse_radar_maps", ['{"host": "https://t.example", "radar": {"past": [{"time": 5, "path": "/v2/radar/ok1"}, {"time": 9, "path": "../x"}]}}'], None),
+    ("radarTiles", "radar_tiles", [42.3601, -71.0589, 7], None),
+    ("radarTiles", "radar_tiles", [52.52, 179.9, 5], None),
+    ("radarTiles", "radar_tiles", [89.0, 0.0, 5], None),
+    ("basemapUrl", "basemap_url", ["light", 7, 38, 47], None),
+    ("radarTileUrl", "radar_tile_url", ["https://tilecache.rainviewer.com", "/v2/radar/abc", 7, 38, 47], None),
 ]
 
 

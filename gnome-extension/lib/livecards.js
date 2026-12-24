@@ -7,13 +7,14 @@ import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
     LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, fileUri, formatCoordinate,
-    groupDigits, hostOf, parseParcel, pickPhoto, pollenLevel, stargazingLabel,
+    groupDigits, hostOf, parseParcel, pickPhoto, pollenLevel, RADAR_CREDIT, radarPageUrl, stargazingLabel,
 } from './sources.js';
 
 export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
     'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
+    'radar',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -845,6 +846,25 @@ const BUILDERS = {
         return {
             layout: 'photo', artPath: path, value: name,
             caption: options.show_caption ? stem : '', next: true,
+        };
+    },
+
+    radar(options, now, data) {
+        const missing = pickCity(options);
+        if (missing)
+            return missing;
+        const location = options.location || 'Rain radar';
+        const link = radarPageUrl(options.latitude, options.longitude, options.area);
+        if (data === null || data === undefined)
+            return {layout: 'photo', artPath: null, value: 'Loading radar…', caption: location, link};
+        const failed = problem(data, 'RainViewer');
+        if (failed)
+            return {...failed, link};
+        const moment = now.getTime() / 1000;
+        return {
+            layout: 'photo', artPath: data.path ?? null, value: 'Radar unavailable',
+            caption: `${location} · ${ago(moment - (data.time ?? moment))}`,
+            marker: true, credit: RADAR_CREDIT, link,
         };
     },
 };

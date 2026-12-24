@@ -1,0 +1,25 @@
+{
+ "version": "2.0",
+ "generated": 1798136134,
+ "host": "https://tilecache.rainviewer.com",
+ "radar": {
+  "past": [
+   {
+    "time": 1798134600,
+    "path": "/v2/radar/9c9d2cac713b"
+   },
+   {
+    "time": 1798135200,
+    "path": "/v2/radar/76dc56a240c0"
+   },
+   {
+    "time": 1798135800,
+    "path": "/v2/radar/605dfefbfc7b"
+   }
+  ],
+  "nowcast": []
+ },
+ "satellite": {
+  "infrared": []
+ }
+}

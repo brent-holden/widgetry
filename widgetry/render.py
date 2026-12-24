@@ -345,6 +345,7 @@ def _degrees(value: float | None) -> str:
 
 def weather_model(widget: Any, weather: dict[str, Any] | None,
                   now: datetime | None = None) -> dict[str, Any]:
+    from .sources import forecast_url
     from .weather import age_text, condition
 
     options = widget.options
@@ -352,8 +353,9 @@ def weather_model(widget: Any, weather: dict[str, Any] | None,
     if options["latitude"] is None:
         return {"layout": "big", "value": "Pick a city",
                 "primary": "Open Widgetry to choose a location"}
+    link = forecast_url(options["latitude"], options["longitude"])
     if not weather:
-        return {"layout": "big", "value": "–", "primary": f"{location} · waiting for data"}
+        return {"layout": "big", "value": "–", "primary": f"{location} · waiting for data", "link": link}
     description, icon = condition(weather.get("code"))
     days = weather.get("daily") or []
     today = days[0] if days else None
@@ -385,6 +387,7 @@ def weather_model(widget: Any, weather: dict[str, Any] | None,
         "icon": icon,
         "is_day": bool(weather.get("is_day", True)),
         "forecast": forecast,
+        "link": link,
     }
 
 

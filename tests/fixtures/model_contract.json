@@ -17,6 +17,6 @@
   "sky": ["value", "sunrise", "sunset", "primary", "sun", "moon_age", "moon", "show_moon"],
   "cores": ["cores", "value", "primary"],
   "timer": ["value", "primary", "phase", "secondary"],
-  "photo": ["value", "art_path", "caption", "next"]
+  "photo": ["value", "art_path", "caption", "next", "marker", "credit"]
  }
 }

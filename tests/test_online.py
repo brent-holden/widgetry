@@ -245,3 +245,58 @@ def test_photo_lists_pictures_only(tmp_path):
     data = fetcher.data(widget("photo", directory=str(tmp_path)))
     assert data == {"directory": str(tmp_path), "names": ["a.png", "b.JPG"], "offset": 0}
     assert fetcher.data(widget("photo", directory=str(tmp_path / "gone")))["error"] == "no-folder"
+
+
+def _png(rgba: int) -> bytes:
+    import gi
+
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 256, 256)
+    pixbuf.fill(rgba)
+    ok, data = pixbuf.save_to_bufferv("png", [], [])
+    assert ok
+    return bytes(data)
+
+
+def test_radar_composes_one_picture_and_caches_the_basemap(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    maps = json.dumps({"host": "https://tiles.example",
+                       "radar": {"past": [{"time": 1798125600, "path": "/v2/radar/abc"}]}}).encode()
+    base, rain = _png(0x203040FF), _png(0x00FF0080)
+    calls = []
+
+    def fetch(url, *, method="GET", headers=None, body=None, timeout=None):
+        calls.append(url)
+        if url == sources.RADAR_MAPS_URL:
+            return 200, maps
+        if url.startswith("https://gibs.earthdata.nasa.gov/"):
+            return 200, base
+        if url.startswith("https://tiles.example/v2/radar/abc/256/7/"):
+            return 200, rain
+        return 404, b""
+
+    card = widget("radar", location="Boston", latitude=42.3601, longitude=-71.0589)
+    data = online.Online(NowBackground(), fetch=fetch).data(card)
+    assert data["time"] == 1798125600
+    assert data["path"].startswith(str(tmp_path / "cache" / "widgetry" / "radar"))
+    from gi.repository import GdkPixbuf
+
+    picture = GdkPixbuf.Pixbuf.new_from_file(data["path"])
+    assert (picture.get_width(), picture.get_height()) == (512, 320)
+    assert 4 <= sum(url.startswith("https://gibs") for url in calls) <= 9
+
+    calls.clear()
+    again = online.Online(NowBackground(), fetch=fetch).data(card)
+    assert again["path"] == data["path"]
+    assert calls == [sources.RADAR_MAPS_URL]  # same frame, basemap from disk
+
+
+def test_radar_errors(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    card = widget("radar", latitude=52.52, longitude=13.405)
+    assert online.Online(NowBackground(), fetch=FakeHttp({})).data(card)["error"] == "unreachable"
+    bad = FakeHttp({("GET", sources.RADAR_MAPS_URL): [(200, b"{}")]})
+    assert online.Online(NowBackground(), fetch=bad).data(card)["error"] == "bad-reply"
+    assert online.Online(NowBackground(), fetch=bad).data(widget("radar")) is None

@@ -436,6 +436,24 @@ export function buttonRects(width, y, buttons) {
     }));
 }
 
+// The place marker and image credit drawn over a radar picture.
+function photoOverlay(cr, model, top, inner, height, colors) {
+    if (model.marker) {
+        const x = PAD + inner / 2, y = top + height / 2;
+        cr.newPath();
+        cr.arc(x, y, 6, 0, 2 * Math.PI);
+        cr.setSourceRGBA(1, 1, 1, 0.95);
+        cr.fill();
+        cr.arc(x, y, 4, 0, 2 * Math.PI);
+        cr.setSourceRGBA(...colors.accent, 1);
+        cr.fill();
+    }
+    if (model.credit) {
+        const credit = makeLayout(cr, model.credit, 9, 500, {width: inner - 12, align: 'right'});
+        show(cr, credit, PAD + 6, top + height - logicalExtent(credit).height - 5, [1, 1, 1, 0.9], true);
+    }
+}
+
 function photoHeight(width) {
     return Math.round((width - PAD * 2) * PHOTO_ASPECT);
 }
@@ -648,6 +666,9 @@ const DRAWERS = {
             cr.scale(scale, scale);
             cr.setSourceSurface(surface, 0, 0);
             cr.paint();
+            cr.restore();
+            cr.save();
+            photoOverlay(cr, model, top, inner, height, colors);
         } else {
             cr.setSourceRGBA(...colors.accent, 0.18);
             cr.paint();

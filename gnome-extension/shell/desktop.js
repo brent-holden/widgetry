@@ -94,7 +94,10 @@ export class Desktop {
         this._providers = new Providers(type => this._refreshType(type));
         this._online = new Online(type => this._refreshType(type));
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
-        this._photoArt = new ArtLoader(() => this._refreshType('photo'), {size: 720, maxCached: 8});
+        this._photoArt = new ArtLoader(() => {
+            this._refreshType('photo');
+            this._refreshType('radar');
+        }, {size: 720, maxCached: 8});
         this._photos = new PhotoFolders(() => this._refreshType('photo'));
         this._timers = new PomodoroTimers({
             onChange: () => this._refreshType('pomodoro'),
