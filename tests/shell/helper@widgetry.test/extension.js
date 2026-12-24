@@ -360,6 +360,18 @@ async function desktopDrag() {
         'desktop widgets stayed reactive after the configurator closed');
     check(entries().some(entry => entry.actor.reactive === false),
         'cards without links or buttons took clicks');
+    // Screen readers get a name for every card; the keyboard reaches clickable ones.
+    check(entries().every(entry => !entry.model || entry.actor.accessible_name),
+        'a card had no accessible name');
+    const before = new Map(entries().map(entry => [entry, entry.actor.accessible_name]));
+    check(desktop()._moveFocus(1, true), 'no card took keyboard focus');
+    const focused = entries().find(entry => entry.actor.has_key_focus());
+    check(focused && desktop()._focusedTarget(focused), 'the focused card had no focused target');
+    const name = focused?.actor.accessible_name ?? '';
+    check(name.length > before.get(focused).length && name.endsWith(before.get(focused)),
+        'the focused card named no control');
+    global.stage.set_key_focus(null);
+    check(desktop()._focus === null, 'focus stayed on a card after leaving it');
 }
 
 let started = false;

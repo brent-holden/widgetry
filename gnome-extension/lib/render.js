@@ -818,7 +818,7 @@ export function drawCard(cr, model, width, colors, backdrop = null) {
         cr.setSource(gradient);
         cr.fillPreserve();
         cr.setSourceRGBA(...colors.border);
-        cr.setLineWidth(1);
+        cr.setLineWidth(colors.highContrast ? 2 : 1);
         cr.stroke();
     }
 

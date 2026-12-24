@@ -140,6 +140,14 @@ less often. Clocks, the focus timer, templates and the next-meeting countdown
 keep their pace, and focus-timer alerts always fire. The editor keeps
 everything live while it is open.
 
+Accessibility: every card has a screen-reader name describing what it shows.
+**Ctrl+Alt+Tab → Desktop Widgets** moves keyboard focus onto the cards; Tab
+or the arrow keys step through rows and buttons (a focus ring shows where),
+Enter or Space activates, and Escape leaves. With High Contrast on, cards are
+opaque with full-strength text and clear borders and are not frosted, on the
+desktop and in the editor. With animations off (or Reduced Motion), stacks no
+longer turn by themselves; each stack keeps showing its current card.
+
 Widgets support drag-to-place, per-display placement, corner anchoring,
 margins, width, refresh interval, enable/disable, and type-specific options. Global appearance
 settings include system/light/dark/transparent themes, accent color, scale,

@@ -5,6 +5,7 @@
 // Nothing here waits for the disk on the main loop: the configuration, the
 // statistics and every cache are read asynchronously (see lib/io.js).
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -12,6 +13,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {cardDescription, highContrast, readingOrder, stepFocus, targetLabel} from '../lib/a11y.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {actionAt, actionTargets} from '../lib/cards.js';
@@ -67,6 +69,15 @@ function watchClipboard(callback) {
 }
 
 const MEDIA_METHODS = {previous: 'Previous', playpause: 'PlayPause', next: 'Next'};
+const FORWARD_KEYS = new Set([Clutter.KEY_Tab, Clutter.KEY_Right, Clutter.KEY_Down]);
+const BACKWARD_KEYS = new Set([Clutter.KEY_ISO_Left_Tab, Clutter.KEY_Left, Clutter.KEY_Up]);
+const ACTIVATE_KEYS = new Set([Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space]);
+
+// Settings from a schema that older GNOME releases may not ship.
+function optionalSettings(schemaId) {
+    const schema = Gio.SettingsSchemaSource.get_default()?.lookup(schemaId, true);
+    return schema ? new Gio.Settings({settings_schema: schema}) : null;
+}
 
 export class Desktop {
     constructor() {
@@ -138,6 +149,17 @@ export class Desktop {
             'changed::gtk-theme', () => this._rebuild());
         this._clockFormatId = this._interfaceSettings.connect(
             'changed::clock-format', () => this._rebuild());
+        this._a11ySettings = optionalSettings('org.gnome.desktop.a11y.interface');
+        this._highContrastId = this._a11ySettings?.settings_schema.has_key('high-contrast')
+            ? this._a11ySettings.connect('changed::high-contrast', () => this._repaintAll()) : 0;
+        // Keyboard focus: {id, index} into a card's action targets.
+        this._focus = null;
+        // Ctrl+Alt+Tab offers "Desktop Widgets" while a card can be used.
+        this._focusAnchor = new St.Widget({width: 0, height: 0, visible: false});
+        (Main.layoutManager._backgroundGroup || global.window_group).add_child(this._focusAnchor);
+        Main.ctrlAltTabManager.addGroup(this._focusAnchor, 'Desktop Widgets', 'shell-focus-desktop-symbolic', {
+            focusCallback: () => this._moveFocus(1, true),
+        });
         this._monitorsId = Main.layoutManager.connect(
             'monitors-changed', () => {
                 this._publishWorkAreas();
@@ -213,6 +235,11 @@ export class Desktop {
         this._interfaceSettings.disconnect(this._colorSchemeId);
         this._interfaceSettings.disconnect(this._themeNameId);
         this._interfaceSettings.disconnect(this._clockFormatId);
+        if (this._highContrastId)
+            this._a11ySettings.disconnect(this._highContrastId);
+        this._a11ySettings = null;
+        this._focusAnchor.destroy(); // also leaves Ctrl+Alt+Tab
+        this._focusAnchor = null;
         Main.layoutManager.disconnect(this._monitorsId);
         global.display.disconnect(this._workAreasId);
         Main.overview.disconnect(this._overviewShowingId);
@@ -402,6 +429,7 @@ export class Desktop {
     _setActorEditMode(entry) {
         entry.actor.reactive = this._editMode || this._interactive(entry);
         entry.actor.track_hover = this._editMode;
+        this._updateAccessible(entry);
     }
 
     // Cards with links or buttons take clicks; the rest let them through.
@@ -413,6 +441,7 @@ export class Desktop {
     // -- Actor lifecycle ------------------------------------------------
     _destroyActors() {
         this._cancelDrag();
+        this._focus = null;
         for (const entry of this._actors.values())
             entry.actor.destroy();
         this._actors.clear();
@@ -490,7 +519,7 @@ export class Desktop {
     }
 
     _rotateStacks() {
-        if (this._destroyed || this._hidden || this._editMode || this._drag)
+        if (this._destroyed || this._hidden || this._editMode || this._drag || this._reducedMotion())
             return;
         const now = GLib.get_monotonic_time() / 1e6;
         let changed = false;
@@ -584,6 +613,8 @@ export class Desktop {
                 this._onWidgetButtonPress(entry, actor, event));
             entry.actor.connect('button-release-event', (actor, event) =>
                 this._onWidgetButtonRelease(entry, actor, event));
+            entry.actor.connect('key-press-event', (_actor, event) => this._onWidgetKey(entry, event));
+            entry.actor.connect('key-focus-out', () => this._focusLeft(entry));
             parent.add_child(entry.actor);
             this._actors.set(entry.widget.id, entry);
         }
@@ -605,6 +636,7 @@ export class Desktop {
         if (entry.actor.width !== width || entry.actor.height !== height)
             entry.actor.set_size(width, height);
         entry.actor.reactive = this._editMode || this._interactive(entry);
+        this._updateAccessible(entry);
         if (this._stackPlacements.size)
             this._reposition();
         else
@@ -619,10 +651,20 @@ export class Desktop {
         try {
             this._time(`paint:${entry.widget.type}`, () => {
                 const scale = this._config.appearance.scale;
-                const colors = paletteFor(entry.widget, this._config.appearance, this._isDark());
+                const contrast = this._highContrast();
+                let colors = paletteFor(entry.widget, this._config.appearance, this._isDark());
+                if (contrast)
+                    colors = highContrast(colors);
                 cr.scale(scale, scale);
                 cr.translate(SHADOW, SHADOW);
-                drawCard(cr, entry.model, entry.widget.width, colors, this._backdropFor(entry));
+                drawCard(cr, entry.model, entry.widget.width, colors, contrast ? null : this._backdropFor(entry));
+                const focused = this._focusedTarget(entry);
+                if (focused) {
+                    rounded(cr, focused.x + 1, focused.y + 1, focused.width - 2, focused.height - 2, 10);
+                    cr.setSourceRGBA(...(contrast ? colors.fg.slice(0, 3) : colors.accent), 1);
+                    cr.setLineWidth(2);
+                    cr.stroke();
+                }
                 if (this._editMode) {
                     // A visible affordance that the desktop itself is editable.
                     rounded(cr, 0, 0, entry.widget.width, entry.height, 22);
@@ -706,6 +748,11 @@ export class Desktop {
         const action = actionAt(entry.model, entry.widget.width, entry.height, localX, localY);
         if (!action)
             return false;
+        this._activate(entry, action);
+        return true;
+    }
+
+    _activate(entry, action) {
         switch (action.kind) {
         case 'media':
             this._providers.mpris(entry.model.busName, MEDIA_METHODS[action.id]);
@@ -721,7 +768,101 @@ export class Desktop {
             this._scene.update(entry);
             break;
         }
+    }
+
+    // -- Keyboard and screen readers ----------------------------------------
+    _highContrast() {
+        return this._highContrastId ? this._a11ySettings.get_boolean('high-contrast') : false;
+    }
+
+    // Stacks stop turning by themselves when animations are off.
+    _reducedMotion() {
+        if (!this._interfaceSettings.get_boolean('enable-animations'))
+            return true;
+        return this._a11ySettings?.settings_schema.has_key('reduced-motion')
+            ? this._a11ySettings.get_string('reduced-motion') === 'reduce' : false;
+    }
+
+    _targets(entry) {
+        return entry.model ? actionTargets(entry.model, entry.widget.width, entry.height) : [];
+    }
+
+    _focusedTarget(entry) {
+        if (this._editMode || this._focus?.id !== entry.widget.id || !entry.actor.has_key_focus())
+            return null;
+        return this._targets(entry)[this._focus.index] ?? null;
+    }
+
+    // Cards the keyboard can reach, in reading order.
+    _focusableCards() {
+        if (this._editMode || this._hidden)
+            return [];
+        return [...this._actors.values()]
+            .filter(entry => entry.actor.visible && entry.monitor)
+            .map(entry => ({entry, count: this._targets(entry).length,
+                monitor: entry.monitor.index ?? 0, x: entry.cardX ?? 0, y: entry.cardY ?? 0}))
+            .filter(card => card.count > 0)
+            .sort(readingOrder)
+            .map(card => ({id: card.entry.widget.id, count: card.count}));
+    }
+
+    _moveFocus(step, restart = false) {
+        const next = stepFocus(this._focusableCards(), restart ? null : this._focus, step);
+        if (!next)
+            return false;
+        const previous = this._focus && this._actors.get(this._focus.id);
+        this._focus = next;
+        const entry = this._actors.get(next.id);
+        entry.actor.grab_key_focus();
+        if (previous && previous !== entry) {
+            this._updateAccessible(previous);
+            previous.actor.queue_repaint();
+        }
+        this._updateAccessible(entry);
+        entry.actor.queue_repaint();
         return true;
+    }
+
+    _onWidgetKey(entry, event) {
+        const key = event.get_key_symbol();
+        if (FORWARD_KEYS.has(key))
+            return this._moveFocus(1) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+        if (BACKWARD_KEYS.has(key))
+            return this._moveFocus(-1) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+        if (key === Clutter.KEY_Escape) {
+            global.stage.set_key_focus(null);
+            return Clutter.EVENT_STOP;
+        }
+        if (ACTIVATE_KEYS.has(key)) {
+            const target = this._focusedTarget(entry);
+            if (target) {
+                this._activate(entry, target.action);
+                return Clutter.EVENT_STOP;
+            }
+        }
+        return Clutter.EVENT_PROPAGATE;
+    }
+
+    _focusLeft(entry) {
+        if (this._destroyed)
+            return;
+        if (this._focus?.id === entry.widget.id)
+            this._focus = null;
+        this._updateAccessible(entry);
+        entry.actor.queue_repaint();
+    }
+
+    // What a screen reader says: the focused control, then the card.
+    _updateAccessible(entry) {
+        const description = cardDescription(entry.model);
+        const target = this._focus?.id === entry.widget.id ? this._targets(entry)[this._focus.index] : null;
+        const name = target ? `${targetLabel(entry.model, target)}. ${description}` : description;
+        if (entry.actor.accessible_name !== name)
+            entry.actor.accessible_name = name;
+        if (this._focusAnchor) {
+            this._focusAnchor.visible = !this._editMode && !this._hidden &&
+                [...this._actors.values()].some(item => item.actor.reactive && item.actor.visible);
+        }
     }
 
     // http(s) and file:// links open in their default app; app:ID launches

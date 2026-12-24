@@ -118,6 +118,27 @@ def palette_for(widget: Any, appearance: Any, dark_system: bool = False) -> dict
     return palette(appearance.theme, accent, opacity, dark_system)
 
 
+def high_contrast(colors: dict[str, Any]) -> dict[str, Any]:
+    """Opaque cards, full-strength text, clear borders, no blur (lib/a11y.js)."""
+    dark = colors["name"] != "light"
+    ink = (1.0, 1.0, 1.0) if dark else (0.0, 0.0, 0.0)
+    paper = (0.0, 0.0, 0.0) if dark else (1.0, 1.0, 1.0)
+    return {
+        **colors,
+        "high_contrast": True,
+        "bg": (*paper, 1.0),
+        "bg_top": (*paper, 1.0),
+        "border": (*ink, 0.9),
+        "fg": (*ink, 1.0),
+        "dim": (*ink, 0.88),
+        "track": (*ink, 0.3),
+        "shadow": 0,
+        "text_shadow": False,
+        "tint": None,
+        "tint_top": None,
+    }
+
+
 def level_color(kind: str, fraction: float | None, accent: tuple[float, float, float]):
     if fraction is None:
         return accent
@@ -788,7 +809,7 @@ def draw_card(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
         cr.set_source(gradient)
         cr.fill_preserve()
         cr.set_source_rgba(*colors["border"])
-        cr.set_line_width(1)
+        cr.set_line_width(2 if colors.get("high_contrast") else 1)
         cr.stroke()
     if selected:
         _rounded(cr, -3, -3, width + 6, height + 6, RADIUS + 3)

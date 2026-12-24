@@ -3,6 +3,7 @@
 # tests/test_packaging.py requires every install path and the zip to match it.
 extension.js
 lib/approvals.js
+lib/a11y.js
 lib/art.js
 lib/astro.js
 lib/backdrop.js
