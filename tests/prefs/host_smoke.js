@@ -385,6 +385,10 @@ async function listOps(dialog, editor) {
     const addDialog = editor.showAddDialog();
     check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
     await sleep(600); // a user picks after the dialog has opened
+    check(JSON.stringify(addDialog.search('music')) === '["now_playing"]', 'gallery search failed');
+    check(!addDialog.rows.disk.visible && addDialog.rows.now_playing.visible, 'search did not filter rows');
+    addDialog.search('');
+    check(addDialog.rows.disk.visible, 'clearing the search did not show every row');
     addDialog.rows.disk.activate();
     check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));

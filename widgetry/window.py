@@ -1607,42 +1607,157 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self.toast(message)
 
     def show_add_dialog(self) -> None:
-        dialog = Adw.MessageDialog(
-            transient_for=self,
-            heading="Add a Widget",
-            body="Pick something useful, interesting, or both.",
-        )
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("add", "Add Widget")
-        dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_default_response("add")
-        dialog.set_close_response("cancel")
+        from .gallery import CATEGORIES, gather_signals, search, suggest
 
-        listbox = Gtk.ListBox()
-        listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        listbox.add_css_class("boxed-list")
-        for kind, info in WIDGET_TYPES.items():
-            row = Adw.ActionRow(title=info["name"], subtitle=info["description"])
-            row.set_activatable(True)
+        dialog = Adw.Window(transient_for=self, modal=True, title="Add a Widget",
+                            default_width=820, default_height=620)
+        self._gallery = dialog
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        entry = Gtk.SearchEntry(placeholder_text="Search widgets", hexpand=True)
+        entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search widgets"])
+        header.set_title_widget(entry)
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage(hexpand=True)
+        rows: dict[str, list[Adw.ActionRow]] = {}
+        groups: list[tuple[Adw.PreferencesGroup, list[str]]] = []
+        state = {"kind": None}
+
+        preview = Gtk.DrawingArea(content_width=300, content_height=240, valign=Gtk.Align.START)
+        name = Gtk.Label(xalign=0, wrap=True, css_classes=["title-3"])
+        about = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        add_button = Gtk.Button(label="Add Widget", css_classes=["suggested-action", "pill"],
+                                halign=Gtk.Align.START, sensitive=False)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, width_request=332,
+                       margin_top=18, margin_bottom=18, margin_start=6, margin_end=18)
+        for item in (preview, name, about, add_button):
+            side.append(item)
+
+        def add(kind: str) -> None:
+            dialog.close()
+            self.add_widget(kind)
+
+        def show(kind: str) -> None:
+            state["kind"] = kind
+            info = WIDGET_TYPES[kind]
+            name.set_label(info["name"])
+            about.set_label(info["description"])
+            add_button.set_sensitive(True)
+            preview.queue_draw()
+
+        def draw(_area, cr, width: int, _height: int) -> None:
+            kind = state["kind"]
+            if kind is None:
+                return
+            height = self._draw_preview(cr, kind, width)
+            if height and preview.get_content_height() != height:
+                GLib.idle_add(lambda: preview.set_content_height(height) or False)
+
+        preview.set_draw_func(draw)
+        add_button.connect("clicked", lambda _button: state["kind"] and add(state["kind"]))
+
+        def make_row(kind: str, subtitle: str | None = None) -> Adw.ActionRow:
+            info = WIDGET_TYPES[kind]
+            row = Adw.ActionRow(title=info["name"], subtitle=subtitle or info["description"],
+                                activatable=True, use_markup=False)
             row.add_prefix(Gtk.Image.new_from_icon_name(info["icon"]))
-            row.widget_type = kind
-            listbox.append(row)
-        listbox.select_row(listbox.get_row_at_index(0))
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_min_content_height(330)
-        scroll.set_child(listbox)
-        dialog.set_extra_child(scroll)
+            plus = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.CENTER,
+                              css_classes=["flat"], tooltip_text=f"Add {info['name']}")
+            plus.update_property([Gtk.AccessibleProperty.LABEL], [f"Add {info['name']}"])
+            plus.connect("clicked", lambda _button: add(kind))
+            row.add_suffix(plus)
+            row.connect("activated", lambda _row: show(kind))
+            rows.setdefault(kind, []).append(row)
+            return row
 
-        def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
-            if response == "add":
-                row = listbox.get_selected_row()
-                if row is not None:
-                    self.add_widget(row.widget_type)
-            dialog.destroy()
+        existing = [widget.type for widget in self.config.widgets]
+        try:
+            apps = [app.get_id() for app in Gio.AppInfo.get_all() if app.get_id()]
+        except GLib.Error:
+            apps = []
+        picks = suggest(gather_signals(apps), existing)
+        suggested = Adw.PreferencesGroup(title="Suggested for You")
+        for kind, reason in picks:
+            suggested.add(make_row(kind, reason))
+        if picks:
+            page.add(suggested)
+        for _category, label, types in CATEGORIES:
+            group = Adw.PreferencesGroup(title=GLib.markup_escape_text(label))
+            for kind in types:
+                group.add(make_row(kind))
+            page.add(group)
+            groups.append((group, types))
 
-        dialog.connect("response", on_response)
+        empty = Adw.StatusPage(icon_name="edit-find-symbolic", title="No Widgets Found",
+                               description="Try another word, such as weather, music or disk.",
+                               visible=False, vexpand=True)
+
+        def on_search(_entry) -> None:
+            query = entry.get_text()
+            found = set(search(query))
+            for kind, items in rows.items():
+                for row in items:
+                    row.set_visible(kind in found)
+            suggested.set_visible(not query.strip() and bool(picks))
+            for group, types in groups:
+                group.set_visible(any(kind in found for kind in types))
+            page.set_visible(bool(found))
+            empty.set_visible(not found)
+
+        entry.connect("search-changed", on_search)
+
+        def on_activate(_entry) -> None:
+            found = search(entry.get_text())
+            if found and entry.get_text().strip():
+                add(found[0])
+
+        entry.connect("activate", on_activate)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        lists.append(page)
+        lists.append(empty)
+        body.append(lists)
+        body.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        body.append(side)
+        toolbar.set_content(body)
+        dialog.set_content(toolbar)
+        first = picks[0][0] if picks else CATEGORIES[0][2][0]
+        show(first)
+        dialog.connect("close-request", lambda _window: setattr(self, "_gallery", None) or False)
         dialog.present()
+        entry.grab_focus()
+
+    # Data a gallery preview may show: local readings only. Types that would
+    # go online or run something show their empty state instead.
+    _PREVIEW_OFFLINE = {"weather", "wind", "netperf", "command", "updates", "devices"}
+
+    def _draw_preview(self, cr, kind: str, width: int) -> int:
+        """Draws `kind` as it would look with this layout's appearance;
+        returns the height it needs."""
+        from datetime import datetime as _datetime
+
+        from . import livecards
+        from .render import draw_card, high_contrast, palette_for, view_model
+
+        widget = Widget.create(kind)
+        widget.width = min(widget.width, width - 2 * 16)
+        canvas = self.canvas
+        offline = kind in self._PREVIEW_OFFLINE or kind in livecards.TYPES
+        try:
+            model = view_model(
+                widget, canvas.snapshot, canvas.history, _datetime.now(),
+                clock_format=canvas._clock_format(), weather=None,
+                data=None if offline else canvas._data(widget),
+            )
+        except Exception:  # noqa: BLE001 - a preview must never break the dialog
+            return 0
+        colors = palette_for(widget, self.config.appearance, canvas._dark())
+        if canvas._high_contrast():
+            colors = high_contrast(colors)
+        cr.translate(16, 12)
+        return int(draw_card(cr, model, widget.width, colors)) + 24
 
     def add_widget(self, kind: str) -> None:
         if self.store.read_only:

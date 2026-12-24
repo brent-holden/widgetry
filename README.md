@@ -287,7 +287,13 @@ Extensions app (after logging out and back in once).
 
 ## Visual editor
 
-- **Add Widget** opens a catalog with descriptions.
+- **Add Widget** opens a gallery: widgets grouped by category, a search box
+  (try "music", "ram" or "rain"), and up to four suggestions based on what
+  this computer has — a calendar or music app, a battery, Syncthing, Déjà Dup,
+  a `todo.txt` file or photos in Pictures. Suggestions look only at installed
+  apps and local files. Click **+** to add a widget at once; in the Python
+  editor, clicking a row shows a live preview with your appearance settings
+  (widgets that go online show their empty state until added).
 - The top of the window is a live preview of your display, with your real
   wallpaper. **Drag any widget** to move it. On release it attaches to the
   nearest screen corner, so it stays in place if your resolution changes.
@@ -308,8 +314,9 @@ Extensions app (after logging out and back in once).
 - New widgets stack vertically in the nearest free spot, and changing a
   widget's corner moves it to a free spot there instead of overlapping. While
   dragging in the preview, a grid appears and cards snap to it.
-- The menu contains Starter, Minimal, and System layout presets plus global
-  appearance settings.
+- The menu contains Starter, Minimal, and System layout presets, global
+  appearance settings, and Export Layout / Import Layout (see
+  [Sharing and syncing layouts](#sharing-and-syncing-layouts)).
 - Changes are saved immediately; there is no Apply button.
 - If the CLI or another editor changes the JSON file, the open editor notices
   and reloads it instead of overwriting it with stale state. If the change

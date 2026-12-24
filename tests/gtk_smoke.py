@@ -47,7 +47,7 @@ gi.require_version("Adw", "1")
 from gi.repository import GLib
 
 from widgetry.application import WidgetryApplication
-from widgetry.model import Config, ConfigStore, config_lock, preset_config, save_config
+from widgetry.model import WIDGET_TYPES, Config, ConfigStore, config_lock, preset_config, save_config
 from widgetry.window import WidgetryWindow
 
 
@@ -275,6 +275,18 @@ assert len(ConfigStore(config_path).load().config.widgets) == count + 1, toasts[
 window._import_layout(shared, "replace")
 assert [w.id for w in ConfigStore(config_path).load().config.widgets] == [w["id"] for w in shared.widgets]
 window._import_layout(shared, "cancel")
+
+# The gallery opens, and every type draws a preview without going online.
+import cairo
+
+surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 340, 900)
+for kind in WIDGET_TYPES:
+    assert window._draw_preview(cairo.Context(surface), kind, 332) > 0, kind
+window.show_add_dialog()
+pump(0.2)
+assert window._gallery is not None
+window._gallery.close()
+pump(0.1)
 
 # The About dialog opens (regression: Gtk.License.MIT does not exist).
 window.show_about()

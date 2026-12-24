@@ -603,7 +603,8 @@ export class Editor {
 
     // -- Dialogs ---------------------------------------------------------------
     showAddDialog() {
-        this.dialog = addWidgetDialog(type => this.addWidget(type));
+        this.dialog = addWidgetDialog(type => this.addWidget(type),
+            (this.store.config?.widgets ?? []).map(widget => widget.type));
         this.dialog.present(this.window);
         return this.dialog;
     }
