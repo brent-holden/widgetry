@@ -287,6 +287,8 @@ async function editorForms(dialog, editor) {
     const theme = editor.appearanceRows.theme;
     theme.set_selected(2);
     await landed('theme', config => config.appearance.theme === 'dark');
+    editor.appearanceRows.accent.set_selected(6);
+    await landed('accent', config => config.appearance.accent === 'purple');
     editor.appearanceRows.blur.set_active(false);
     await landed('frosted glass', config => config.appearance.blur === false);
     steps.push('forms');
@@ -298,6 +300,17 @@ async function listOps(dialog, editor) {
     addDialog.rows.disk.activate();
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
     const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
+    editor.openEditor(disk.id);
+    await until(() => editor.editing?.page.get_mapped());
+    const path = rowTitled(editor.editing.groups, Adw.EntryRow, 'Folder or mount point');
+    path.set_text('relative/path');
+    path.emit('apply');
+    await sleep(100);
+    check(onDisk(disk.id)?.options.path === '/', 'a relative disk path was saved');
+    path.set_text('/tmp');
+    path.emit('apply');
+    await landed('disk path', () => onDisk(disk.id)?.options.path === '/tmp');
+    dialog.pop_subpage();
     editor.rows.get(disk.id).upButton.emit('clicked');
     await landed('move up', config => config.widgets.at(-2).id === disk.id);
     const removeDialog = editor.showRemoveDialog(disk.id);
