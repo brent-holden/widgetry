@@ -51,6 +51,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.8.0" date="2026-12-24">
+      <description>
+        <p>A Rain Radar widget showing live rain and snow around your city over a city-lights or satellite map, and the Weather card now opens the full forecast when clicked.</p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-24">
       <description>
         <p>Twenty-one new widgets (stocks, news, sports, transit, air quality, GitHub, email, Home Assistant, Pi-hole, Syncthing, parcels, tasks, backups, a focus timer, clipboard history, a photo frame and more), clickable cards, community plugins with reviewed permissions, a widget gallery with search and suggestions, layout export, import and sync, battery and fullscreen power saving, and keyboard, screen reader and high-contrast support.</p>
