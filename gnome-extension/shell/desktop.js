@@ -73,6 +73,10 @@ export class Desktop {
         this._drag = null;
         this._stackPlacements = new Map();
         this._stackLeaders = new Map();
+        this._stackMembers = new Map();
+        this._stackRotation = new Map();
+        this._stackHidden = new Set();
+        this._stackTimer = 0;
         this._dragGrab = null;
         this._dragMotionId = 0;
         this._dragReleaseId = 0;
@@ -111,6 +115,11 @@ export class Desktop {
         this._loadConfig();
         this._watchConfigurators();
         this._publishWorkAreas();
+        this._stackTimer = GLib.timeout_add_seconds(
+            GLib.PRIORITY_DEFAULT, 1, () => {
+                this._rotateStacks();
+                return GLib.SOURCE_CONTINUE;
+            });
 
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
             this._time('tick', () => this._tick());
@@ -133,6 +142,10 @@ export class Desktop {
         if (this._tickId) {
             GLib.source_remove(this._tickId);
             this._tickId = 0;
+        }
+        if (this._stackTimer) {
+            GLib.source_remove(this._stackTimer);
+            this._stackTimer = 0;
         }
         if (this._configPollId) {
             GLib.source_remove(this._configPollId);
@@ -318,6 +331,8 @@ export class Desktop {
             this._cancelDrag();
         for (const entry of this._actors.values())
             this._setActorEditMode(entry);
+        // Edit mode lays out every stack member so each one can be dragged.
+        this._reposition();
         this._repaintAll();
     }
 
@@ -338,7 +353,7 @@ export class Desktop {
     _setActorsVisible(visible) {
         this._hidden = !visible;
         for (const entry of this._actors.values())
-            entry.actor.visible = visible;
+            entry.actor.visible = visible && !this._stackHidden.has(entry.widget.id);
         if (visible && this._config)
             this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
     }
@@ -359,10 +374,42 @@ export class Desktop {
         if (!this._config)
             return;
         const scale = this._config.appearance.scale;
+        // Rotating stacks show one member at a time at the first member's place.
+        this._stackMembers = new Map();
+        for (const entry of this._scene.entries()) {
+            const stack = entry.widget.stack;
+            if (!stack)
+                continue;
+            if (!this._stackMembers.has(stack))
+                this._stackMembers.set(stack, []);
+            this._stackMembers.get(stack).push(entry);
+        }
+        this._stackHidden = new Set();
+        const visibleEntries = [];
+        const leaders = new Map();
+        for (const [stack, members] of this._stackMembers) {
+            const rotate = members[0].widget.stack_rotate || 0;
+            if (rotate <= 0 || members.length < 2 || this._editMode) {
+                visibleEntries.push(...members);
+                continue;
+            }
+            const index = (this._stackRotation.get(stack)?.index ?? 0) % members.length;
+            leaders.set(stack, members[0]);
+            members.forEach((member, memberIndex) => {
+                if (memberIndex === index)
+                    visibleEntries.push(member);
+                else
+                    this._stackHidden.add(member.widget.id);
+            });
+        }
+        for (const entry of this._scene.entries()) {
+            if (!entry.widget.stack)
+                visibleEntries.push(entry);
+        }
         this._stackPlacements = stackPlacements(
-            this._scene.entries(),
+            visibleEntries,
             index => Main.layoutManager.getWorkAreaForMonitor(index),
-            scale,
+            scale, 12, leaders,
         );
         this._stackLeaders = new Map();
         for (const [id, placement] of this._stackPlacements) {
@@ -370,6 +417,42 @@ export class Desktop {
             if (leader)
                 this._stackLeaders.set(id, leader);
         }
+        for (const entry of this._actors.values())
+            entry.actor.visible = !this._hidden && !this._stackHidden.has(entry.widget.id);
+    }
+
+    _rotateStacks() {
+        if (this._destroyed || this._hidden || this._editMode || this._drag)
+            return;
+        const now = GLib.get_monotonic_time() / 1e6;
+        let changed = false;
+        for (const [stack, members] of this._stackMembers) {
+            const rotate = members[0]?.widget.stack_rotate || 0;
+            if (rotate <= 0 || members.length < 2)
+                continue;
+            const state = this._stackRotation.get(stack) ?? {index: 0, at: now};
+            if (now - state.at >= rotate) {
+                state.index = (state.index + 1) % members.length;
+                state.at = now;
+                changed = true;
+            }
+            this._stackRotation.set(stack, state);
+        }
+        if (changed)
+            this._reposition();
+    }
+
+    cycleStack(widgetId, step = 1) {
+        const widget = this._actors.get(widgetId)?.widget;
+        const members = widget?.stack ? this._stackMembers.get(widget.stack) : null;
+        if (!members || members.length < 2)
+            return false;
+        const state = this._stackRotation.get(widget.stack) ?? {index: 0, at: 0};
+        state.index = (state.index + step + members.length) % members.length;
+        state.at = GLib.get_monotonic_time() / 1e6;
+        this._stackRotation.set(widget.stack, state);
+        this._reposition();
+        return true;
     }
 
     // Tells the GTK editors the real work area, so their previews match panels

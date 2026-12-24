@@ -217,6 +217,12 @@ Extensions app (after logging out and back in once).
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
   Appearance settings.
+- **Size** picks a standard card width: Small (180), Medium (250) or Large
+  (340). Setting the width by hand switches it back to Custom.
+- Widgets that share a **Stack** name flow below the first member. Give the
+  first member a **Rotate stack** interval (in seconds) and the stack shows
+  one member at a time in that slot, advancing on the interval. Rotation
+  pauses while an editor is open, so every member can be dragged.
 - New widgets stack vertically in the nearest free spot, and changing a
   widget's corner moves it to a free spot there instead of overlapping. While
   dragging in the preview, a grid appears and cards snap to it.

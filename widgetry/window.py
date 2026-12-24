@@ -24,6 +24,8 @@ from .model import (
     ANCHORS,
     APP_NAME,
     EXTENSION_UUID,
+    SIZES,
+    SIZE_WIDTHS,
     THEMES,
     WIDGET_TYPES,
     ConfigBusy,
@@ -436,6 +438,20 @@ class WidgetryWindow(Adw.ApplicationWindow):
             lambda row: self._set_field("stack", row.get_text().strip() or None),
         )
         placement.add(stack_row)
+        placement.add(
+            self._spin_row(
+                "Rotate stack (seconds, 0 = off)", 0, 3600, 5, widget.stack_rotate,
+                lambda value: self._set_field("stack_rotate", int(value)),
+            )
+        )
+        placement.add(
+            self._combo_row(
+                "Size",
+                ["Custom", "Small", "Medium", "Large"],
+                0 if widget.size is None else SIZES.index(widget.size) + 1,
+                self._set_size,
+            )
+        )
         placement.add(
             self._spin_row(
                 "Horizontal margin", 0, 4096, 4, widget.x,
@@ -1000,12 +1016,25 @@ class WidgetryWindow(Adw.ApplicationWindow):
             widget, height_of(widget), self.config.widgets, area, scale, height_of
         )
 
+    def _set_size(self, index: int) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        if index == 0:
+            widget.size = None
+        else:
+            widget.size = SIZES[index - 1]
+            widget.width = SIZE_WIDTHS[widget.size]
+        self._commit()
+
     def _set_field(self, field: str, value: Any) -> None:
         widget = self.selected_widget()
         if widget is None:
             return
         previous = getattr(widget, field)
         setattr(widget, field, value)
+        if field == "width" and widget.size is not None:
+            widget.size = None
         if field == "anchor" and value != previous:
             widget.x, widget.y = self._next_open_position(widget)
         self._commit()
@@ -1589,7 +1618,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
             comments="Friendly, configurable desktop widgets for Fedora and GNOME.",
             website="https://github.com/brent-holden/widgetry",
             issue_url="https://github.com/brent-holden/widgetry/issues",
-            license_type=Gtk.License.MIT,
+            license_type=Gtk.License.MIT_X11,
         )
         about.present()
 

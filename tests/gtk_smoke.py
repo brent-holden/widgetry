@@ -261,6 +261,13 @@ window._set_appearance("blur", True)
 assert ConfigStore(config_path).load().config.appearance.blur is True
 assert not config_path.with_name("config.json.lock").exists()
 
+# The About dialog opens (regression: Gtk.License.MIT does not exist).
+window.show_about()
+pump(0.1)
+for extra in app.get_windows():
+    if extra is not window:
+        extra.destroy()
+
 window._on_close_request(window)
 window.destroy()
 pump(0.1)

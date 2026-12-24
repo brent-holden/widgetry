@@ -7,7 +7,7 @@ import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {approve, isApproved} from '../lib/approvals.js';
-import {ACCENTS} from '../lib/config.js';
+import {ACCENTS, SIZE_WIDTHS} from '../lib/config.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -106,6 +106,23 @@ export function commonGroups(widget, ctx) {
         index => set('anchor', ANCHORS[index])));
     placement.add(entryRow('Stack (optional)', widget.stack ?? '', text =>
         set('stack', text.trim() || null)));
+    placement.add(spinRow('Rotate stack (seconds, 0 = off)', 0, 3600, 5,
+        widget.stack_rotate ?? 0, value => set('stack_rotate', Math.round(value))));
+    const sizes = ['small', 'medium', 'large'];
+    placement.add(comboRow('Size', ['Custom', 'Small', 'Medium', 'Large'],
+        widget.size ? sizes.indexOf(widget.size) + 1 : 0,
+        index => {
+            const size = index === 0 ? null : sizes[index - 1];
+            ctx.apply(config => {
+                const target = config.widgets.find(item => item.id === id);
+                if (!target)
+                    return false;
+                target.size = size;
+                if (size)
+                    target.width = SIZE_WIDTHS[size];
+                return true;
+            });
+        }));
     // The model's ranges (wider than the Python editor's spin buttons), so a
     // value set elsewhere is shown as it is and not clamped on the first step.
     placement.add(spinRow('Horizontal margin', 0, 8192, 4, widget.x, value => set('x', Math.round(value))));

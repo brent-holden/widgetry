@@ -102,7 +102,7 @@ export function nextOpenPosition(widget, height, entries, area, scale, gap = 12)
 // Vertical flow groups. Members share the first member's corner, x and
 // width, and stack away from that corner with `gap` pixels between cards.
 // Returns Map(widget id -> {x, y, width, height, leaderId}) in monitor pixels.
-export function stackPlacements(entries, areaFor, scale, gap = 12) {
+export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = null) {
     const groups = new Map();
     for (const entry of entries) {
         if (!entry.model || entry.height <= 0 || !entry.widget.stack)
@@ -113,7 +113,7 @@ export function stackPlacements(entries, areaFor, scale, gap = 12) {
     }
     const placements = new Map();
     for (const members of groups.values()) {
-        const leader = members[0];
+        const leader = leaders?.get(members[0].widget.stack) ?? members[0];
         const area = areaFor(leader.widget.monitor);
         const anchor = leader.widget.anchor;
         const width = leader.widget.width * scale;

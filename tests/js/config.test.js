@@ -77,6 +77,21 @@ describe('normalizeConfig', () => {
         assert(!isValidId('_a') && !isValidId('9'.repeat(65)) && !isValidId(null));
     });
 
+    it('keeps valid sizes and stack rotation and drops invalid ones', () => {
+        const [good] = normalizeConfig(config([
+            widget('a', 'clock', {stack: 'desk', stack_rotate: 15, size: 'small'}),
+        ])).widgets;
+        assertEqual([good.stack_rotate, good.size], [15, 'small']);
+        const [bad] = normalizeConfig(config([
+            widget('b', 'clock', {stack_rotate: -4, size: 'huge'}),
+        ])).widgets;
+        assert(!('size' in bad));
+        assert(!bad.stack_rotate);
+        assert(validateConfig(config([widget('c', 'clock', {size: 'medium'})]), zoneExists).ok);
+        assert(!validateConfig(config([widget('d', 'clock', {size: 'huge'})]), zoneExists).ok);
+        assert(!validateConfig(config([widget('e', 'clock', {stack_rotate: 9999})]), zoneExists).ok);
+    });
+
     it('keeps a valid stack and drops an invalid one', () => {
         const [stacked] = normalizeConfig(config([
             widget('a', 'clock', {stack: 'desk'}),

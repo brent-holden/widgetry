@@ -29,6 +29,8 @@ MAX_CONFIG_BYTES = 1024 * 1024
 MAX_WIDGETS = 40
 
 ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right")
+SIZES = ("small", "medium", "large")
+SIZE_WIDTHS = {"small": 180, "medium": 250, "large": 340}
 THEMES = ("auto", "light", "dark", "transparent")
 ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "purple")
 
@@ -394,6 +396,14 @@ def _optional_stack(value: Any) -> str | None:
     return value
 
 
+def _optional_size(value: Any) -> str | None:
+    if value is None:
+        return None
+    if value not in SIZES:
+        raise ValidationError(f"size must be one of: {', '.join(SIZES)}")
+    return value
+
+
 def default_options(widget_type: str) -> dict[str, Any]:
     if widget_type not in WIDGET_TYPES:
         raise ValidationError(f"unknown widget type: {widget_type!r}")
@@ -481,6 +491,8 @@ class Widget:
     accent: str | None = None
     opacity: float | None = None
     stack: str | None = None
+    stack_rotate: int = 0
+    size: str | None = None
     options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -532,6 +544,8 @@ class Widget:
                 accent=_optional_accent(raw.get("accent")),
                 opacity=_optional_opacity(raw.get("opacity")),
                 stack=_optional_stack(raw.get("stack")),
+                stack_rotate=_integer(raw.get("stack_rotate", 0), "stack_rotate", 0, 3600),
+                size=_optional_size(raw.get("size")),
                 options=_validate_options(widget_type, raw.get("options", {})),
             )
             widget.validate()
@@ -556,6 +570,8 @@ class Widget:
         self.accent = _optional_accent(self.accent)
         self.opacity = _optional_opacity(self.opacity)
         self.stack = _optional_stack(self.stack)
+        self.stack_rotate = _integer(self.stack_rotate, "stack_rotate", 0, 3600)
+        self.size = _optional_size(self.size)
         self.options = _validate_options(self.type, self.options)
 
     def to_dict(self) -> dict[str, Any]:
@@ -579,6 +595,10 @@ class Widget:
             result["opacity"] = self.opacity
         if self.stack is not None:
             result["stack"] = self.stack
+        if self.stack_rotate:
+            result["stack_rotate"] = self.stack_rotate
+        if self.size is not None:
+            result["size"] = self.size
         return result
 
 

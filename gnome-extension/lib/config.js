@@ -131,6 +131,8 @@ export function defaultConfig() {
 // so anything else (for example "../x") is dropped, never repaired.
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const STACK_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+const SIZES = ['small', 'medium', 'large'];
+export const SIZE_WIDTHS = {small: 180, medium: 250, large: 340};
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
 const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
@@ -206,6 +208,10 @@ function normalizeWidget(raw) {
         widget.opacity = opacity;
     if (typeof raw.stack === 'string' && STACK_PATTERN.test(raw.stack))
         widget.stack = raw.stack;
+    if (Number.isInteger(raw.stack_rotate) && raw.stack_rotate > 0)
+        widget.stack_rotate = Math.min(3600, raw.stack_rotate);
+    if (SIZES.includes(raw.size))
+        widget.size = raw.size;
     return widget;
 }
 
@@ -432,6 +438,12 @@ function validateWidget(raw, zoneExists) {
     const stack = field(raw, 'stack', null);
     if (stack !== null && (typeof stack !== 'string' || !STACK_PATTERN.test(stack)))
         throw new Invalid("stack must be 1-32 letters, digits, '_' or '-'");
+    const stackRotate = field(raw, 'stack_rotate', 0);
+    if (!Number.isInteger(stackRotate) || stackRotate < 0 || stackRotate > 3600)
+        throw new Invalid('stack_rotate must be between 0 and 3600');
+    const size = field(raw, 'size', null);
+    if (size !== null && !SIZES.includes(size))
+        throw new Invalid(`size must be one of: ${SIZES.join(', ')}`);
     const widget = {
         id: raw.id,
         type: raw.type,
@@ -451,6 +463,10 @@ function validateWidget(raw, zoneExists) {
         widget.opacity = opacity;
     if (stack !== null)
         widget.stack = stack;
+    if (stackRotate)
+        widget.stack_rotate = stackRotate;
+    if (size !== null)
+        widget.size = size;
     return widget;
 }
 

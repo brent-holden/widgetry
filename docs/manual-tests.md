@@ -88,6 +88,11 @@ extension's settings window first (one prefs window per host).
       to the nearest corner on release. A grid is visible during the drag.
 - [ ] Add several widgets to one corner: they stack vertically with a gap and
       do not overlap. Changing a widget's corner moves it to a free slot there.
+- [ ] Rotating stack: three widgets in one stack, first member Rotate stack
+      = 5. With the editor closed, one card shows and advances every 5 s;
+      opening the editor shows all three stacked.
+- [ ] Size: choosing Small/Medium/Large sets the width; editing the width
+      flips Size back to Custom.
 - [ ] Per-widget Appearance: Custom appearance overrides accent and opacity;
       leaving it off inherits the global Appearance values.
 - [ ] With the Widgetry app open, drag each widget on the desktop itself: the
