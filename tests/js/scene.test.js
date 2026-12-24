@@ -3,8 +3,9 @@ import GLib from 'gi://GLib';
 
 import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calendar-copy.js';
 import {defaultConfig} from '../../gnome-extension/lib/config.js';
+import {palette, paletteFor} from '../../gnome-extension/lib/render.js';
 import {
-    Scene, cardOrigin, marginsFor, nearestAnchor, placeCard,
+    Scene, cardOrigin, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
 } from '../../gnome-extension/lib/scene.js';
 import {emptySnapshot} from '../../gnome-extension/lib/stats.js';
 import {assert, assertEqual, describe, it} from './harness.js';
@@ -37,6 +38,31 @@ describe('placement (ported from test_render.py)', () => {
         const place = placeCard({anchor: 'top-right', x: 36, y: 36, width: 250}, 150, AREA, 1);
         assertEqual([place.actorX, place.actorY, place.cardX, place.cardY], [1620, 54, 1634, 68]);
         assertEqual([place.width, place.height], [278, 178]);
+    });
+
+    it('stacks new cards vertically without overlap', () => {
+        const first = {id: 'a', anchor: 'top-left', x: 32, y: 32, width: 250, monitor: 0, enabled: true};
+        const second = {id: 'b', anchor: 'top-left', x: 32, y: 32, width: 250, monitor: 0, enabled: true};
+        const entries = [{widget: first, model: {}, height: 100}];
+        assertEqual(nextOpenPosition(second, 80, entries, AREA, 1), {x: 32, y: 144});
+        entries.push({widget: {...second, y: 144}, model: {}, height: 80});
+        const third = {id: 'c', anchor: 'top-left', x: 32, y: 32, width: 250, monitor: 0, enabled: true};
+        assertEqual(nextOpenPosition(third, 60, entries, AREA, 1), {x: 32, y: 236});
+    });
+});
+
+describe('per-widget appearance', () => {
+    const appearance = {theme: 'dark', accent: 'blue', opacity: 0.9};
+
+    it('inherits the global palette by default', () => {
+        assertEqual(paletteFor({}, appearance, true), palette('dark', 'blue', 0.9, true));
+    });
+
+    it('uses accent and opacity overrides', () => {
+        assertEqual(
+            paletteFor({accent: 'yellow', opacity: 0.5}, appearance, true),
+            palette('dark', 'yellow', 0.5, true),
+        );
     });
 });
 

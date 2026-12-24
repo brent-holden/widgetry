@@ -24,7 +24,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import backdrop as backdrops
 from .model import Config, Widget
-from .render import History, SHADOW, draw_card, measure, palette, view_model
+from .render import History, SHADOW, draw_card, measure, palette_for, view_model
 from .stats import StatsCollector
 from .providers import Providers
 from .stats import read_gpu
@@ -32,6 +32,7 @@ from .weather import WeatherCache
 
 PANEL_HEIGHT = 32  # GNOME's top bar, in logical pixels.
 SNAP = 4
+GRID = 32  # visible alignment grid while dragging (monitor pixels)
 DEFAULT_MONITOR = (1920, 1080)
 
 
@@ -79,6 +80,55 @@ def nearest_anchor(x: float, y: float, card_w: float, card_h: float,
     vertical = "bottom" if y + card_h / 2 > ay + ah / 2 else "top"
     horizontal = "right" if x + card_w / 2 > ax + aw / 2 else "left"
     return f"{vertical}-{horizontal}"
+
+
+def next_open_position(
+    widget: Widget,
+    height: float,
+    widgets: list[Widget],
+    area: tuple[float, float, float, float],
+    scale: float,
+    height_of: Callable[[Widget], float],
+    gap: float = 12,
+) -> tuple[int, int]:
+    """First free margin position, stacking away from the widget's corner.
+
+    ``height`` and ``height_of`` are unscaled card heights; ``widgets`` is the
+    current config. Existing cards are measured so the new one does not overlap.
+    """
+    ax, ay, aw, ah = area
+    card_w = widget.width * scale
+    card_h = height * scale
+    rects = []
+    for other in widgets:
+        if other.id == widget.id or not other.enabled or other.monitor != widget.monitor:
+            continue
+        other_h = height_of(other) * scale
+        if other_h <= 0:
+            continue
+        other_w = other.width * scale
+        x, y = card_origin(other, other_w, other_h, area)
+        rects.append((x, y, other_w, other_h))
+    margin = 32
+    max_x = max(margin, aw - card_w - margin)
+    x_margin = margin
+    while x_margin <= max_x:
+        y_margin = margin
+        for _ in range(100):
+            if y_margin + card_h > ah - margin:
+                break
+            x = ax + aw - card_w - x_margin if widget.anchor.endswith("right") else ax + x_margin
+            y = ay + ah - card_h - y_margin if widget.anchor.startswith("bottom") else ay + y_margin
+            clash = next((rect for rect in rects
+                          if x < rect[0] + rect[2] + gap and x + card_w + gap > rect[0]
+                          and y < rect[1] + rect[3] + gap and y + card_h + gap > rect[1]), None)
+            if clash is None:
+                return int(round(x_margin)), int(round(y_margin))
+            clash_margin = (ay + ah - (clash[1] + clash[3])
+                            if widget.anchor.startswith("bottom") else clash[1] - ay)
+            y_margin = clash_margin + clash[3] + gap
+        x_margin += card_w + gap * 2
+    return margin, margin
 
 
 class DesktopCanvas(Gtk.DrawingArea):
@@ -259,6 +309,28 @@ class DesktopCanvas(Gtk.DrawingArea):
                 self._wallpaper = None
         return self._wallpaper
 
+    def _draw_grid(self, cr: cairo.Context, ox: float, oy: float,
+                 width: float, height: float, scale: float) -> None:
+        """A subtle monitor-space grid, shown only while placing a card."""
+        step = GRID * scale
+        if step < 6:
+            return
+        cr.save()
+        cr.set_source_rgba(1, 1, 1, 0.14)
+        cr.set_line_width(1)
+        x = ox
+        while x <= ox + width + 0.5:
+            cr.move_to(x, oy)
+            cr.line_to(x, oy + height)
+            x += step
+        y = oy
+        while y <= oy + height + 0.5:
+            cr.move_to(ox, y)
+            cr.line_to(ox + width, y)
+            y += step
+        cr.stroke()
+        cr.restore()
+
     def _draw(self, _area: Gtk.DrawingArea, cr: cairo.Context, width: int, height: int) -> None:
         config = self._get_config()
         monitor = self.current_monitor()
@@ -304,13 +376,13 @@ class DesktopCanvas(Gtk.DrawingArea):
         cr.rectangle(offset_x, offset_y, w, PANEL_HEIGHT * scale)
         cr.fill()
 
-        colors = palette(
-            config.appearance.theme, config.appearance.accent,
-            config.appearance.opacity, self._dark(),
-        )
+        if self._drag is not None:
+            self._draw_grid(cr, offset_x, offset_y, w, h, scale)
+
         self._placements = self.placements()
         backdrop = self.backdrop(mon_w, mon_h) if config.appearance.blur else None
         for placement in self._placements:
+            colors = palette_for(placement.widget, config.appearance, self._dark())
             cr.save()
             cr.translate(offset_x + placement.x * scale, offset_y + placement.y * scale)
             factor = scale * config.appearance.scale

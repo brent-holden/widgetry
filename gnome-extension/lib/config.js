@@ -118,7 +118,7 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
 const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
-const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
+export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 export const MAX_WIDGETS = 40;
 export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
 
@@ -160,7 +160,11 @@ function normalizeWidget(raw) {
         if (key in options && !(typeof options[key] === 'number' && Number.isFinite(options[key])))
             options[key] = null;
     }
-    return {
+    const accent = raw.accent === null || raw.accent === undefined ? null
+        : (ACCENTS.includes(raw.accent) ? raw.accent : null);
+    const opacity = typeof raw.opacity === 'number' && Number.isFinite(raw.opacity)
+        ? Math.max(0.25, Math.min(1, raw.opacity)) : null;
+    const widget = {
         id: raw.id,
         type: raw.type,
         title: typeof raw.title === 'string' && raw.title
@@ -174,6 +178,12 @@ function normalizeWidget(raw) {
         enabled: raw.enabled !== false,
         options,
     };
+    // Missing means "inherit the global appearance" (model.py omits these).
+    if (accent !== null)
+        widget.accent = accent;
+    if (opacity !== null)
+        widget.opacity = opacity;
+    return widget;
 }
 
 // Returns a usable configuration, or null when the file is not schema 1.
@@ -373,7 +383,13 @@ function validateWidget(raw, zoneExists) {
     const anchor = field(raw, 'anchor', 'top-right');
     if (!ANCHORS.includes(anchor))
         throw new Invalid(`anchor must be one of: ${ANCHORS.join(', ')}`);
-    return {
+    const accent = field(raw, 'accent', null);
+    if (accent !== null && !ACCENTS.includes(accent))
+        throw new Invalid(`accent must be one of: ${ACCENTS.join(', ')}`);
+    const opacity = field(raw, 'opacity', null);
+    if (opacity !== null)
+        number(opacity, 'opacity', 0.25, 1);
+    const widget = {
         id: raw.id,
         type: raw.type,
         title: text(field(raw, 'title', WIDGET_DEFAULTS[raw.type].title), 'title', 80, false),
@@ -386,6 +402,11 @@ function validateWidget(raw, zoneExists) {
         enabled: boolean(field(raw, 'enabled', true), 'enabled'),
         options: validateOptions(raw.type, field(raw, 'options', {}), zoneExists),
     };
+    if (accent !== null)
+        widget.accent = accent;
+    if (opacity !== null)
+        widget.opacity = opacity;
+    return widget;
 }
 
 // {ok: true, config} or {ok: false, error}. zoneExists(name) reports whether

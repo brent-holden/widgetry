@@ -31,6 +31,7 @@ const OUT = env('WIDGETRY_PREFS_OUT');
 const extensionDir = Gio.File.new_for_path(env('WIDGETRY_PREFS_EXTENSION'));
 const {CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, CONFIGURATOR_PREFS_NAME} =
     await import(extensionDir.get_child('lib/editorlink.js').get_uri());
+const {cardOrigin} = await import(extensionDir.get_child('lib/scene.js').get_uri());
 const [, metadataBytes] = extensionDir.get_child('metadata.json').load_contents(null);
 const metadata = JSON.parse(new TextDecoder().decode(metadataBytes));
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
@@ -356,6 +357,17 @@ async function editorForms(dialog, editor) {
     const corner = rowTitled(groups, Adw.ComboRow, 'Corner');
     corner.set_selected(0);
     await landed('corner', () => onDisk(clock.id)?.anchor === 'top-left');
+
+    // Per-widget appearance: custom yellow at 50%, globals untouched.
+    rowTitled(editor.editing.groups, Adw.SwitchRow, 'Custom appearance').set_active(true);
+    await sleep(100);
+    rowTitled(editor.editing.groups, Adw.ComboRow, 'Accent').set_selected(4);
+    rowTitled(editor.editing.groups, Adw.SpinRow, 'Opacity').set_value(0.5);
+    await landed('widget appearance', config => {
+        const widget = config.widgets.find(item => item.id === clock.id);
+        return widget.accent === 'yellow' && widget.opacity === 0.5;
+    });
+    check(readConfig().appearance.accent !== 'yellow', 'the widget accent changed the global accent');
     dialog.pop_subpage();
     await sleep(50);
 
@@ -377,6 +389,24 @@ async function listOps(dialog, editor) {
     check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
     const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
+    // The new card occupies a free rectangle, not an overlapping one.
+    const area = editor.canvas.frame().area;
+    const scale = editor.store.config.appearance.scale;
+    const rect = entry => {
+        const width = entry.widget.width * scale;
+        const height = entry.height * scale;
+        const [x, y] = cardOrigin(entry.widget, width, height, area);
+        return {x, y, width, height};
+    };
+    const placed = rect(editor.scene.entry(disk.id));
+    const overlaps = editor.scene.entries().some(entry => {
+        if (entry.widget.id === disk.id)
+            return false;
+        const other = rect(entry);
+        return placed.x < other.x + other.width && placed.x + placed.width > other.x &&
+            placed.y < other.y + other.height && placed.y + placed.height > other.y;
+    });
+    check(!overlaps, 'the new widget overlaps an existing card');
     editor.openEditor(disk.id);
     await until(() => editor.editing?.page.get_mapped());
     const path = rowTitled(editor.editing.groups, Adw.EntryRow, 'Folder or mount point');

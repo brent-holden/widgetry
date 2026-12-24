@@ -85,7 +85,11 @@ extension's settings window first (one prefs window per host).
       without restarting the editor or shell.
 - [ ] Drag each widget on the editor's desktop preview: the real desktop card
       follows while dragging, lands where the preview shows it, and re-anchors
-      to the nearest corner on release.
+      to the nearest corner on release. A grid is visible during the drag.
+- [ ] Add several widgets to one corner: they stack vertically with a gap and
+      do not overlap. Changing a widget's corner moves it to a free slot there.
+- [ ] Per-widget Appearance: Custom appearance overrides accent and opacity;
+      leaving it off inherits the global Appearance values.
 - [ ] With the Widgetry app open, drag each widget on the desktop itself: the
       card follows the pointer, snaps to the 4 px grid, and saves on release.
       Closing the app makes the cards click-through again.
