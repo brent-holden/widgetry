@@ -123,7 +123,17 @@ Packages require GNOME Shell 46–51. Network Performance uses `ping`
 (iputils), Device Batteries uses UPower, and Updates counts dnf, apt, or
 pacman updates plus Flatpak apps when those are installed.
 
-### Flatpak (local build)
+### Flatpak
+
+Install from Widgetry's signed Flatpak repository (updates then arrive with
+`flatpak update` and GNOME Software), or from the
+[project page](https://brent-holden.github.io/widgetry/):
+
+```bash
+flatpak install --user https://brent-holden.github.io/widgetry/widgetry.flatpakref
+```
+
+To build a bundle locally instead:
 
 ```bash
 packaging/build-flatpak.sh                 # needs flatpak-builder and GNOME 51 runtime/SDK
@@ -189,6 +199,12 @@ packaging/build-arch.sh     # Arch Linux: needs makepkg, run as a normal user
 Packages are written to `dist/`. All three use `packaging/stage.sh`, so they
 install identical files. CI builds each one and checks that it installs and
 runs on a clean Fedora, Ubuntu, or Arch system.
+
+`packaging/publish-pages.sh` publishes the project page (`site/index.html`)
+and the signed Flatpak repository to the `gh-pages` branch. It signs with a
+dedicated key in `~/.local/share/widgetry-release/gnupg`; back that directory
+up, because installs only accept updates signed with it. Run it from a
+checkout of the release tag so the repository carries released code.
 
 ### Running from `main`
 

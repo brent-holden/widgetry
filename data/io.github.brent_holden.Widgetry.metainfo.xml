@@ -35,7 +35,12 @@
   <provides>
     <binary>widgetry</binary>
   </provides>
-  <url type="homepage">https://github.com/brent-holden/widgetry</url>
+  <url type="homepage">https://brent-holden.github.io/widgetry/</url>
+  <url type="vcs-browser">https://github.com/brent-holden/widgetry</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#99c1f1</color>
+    <color type="primary" scheme_preference="dark">#1a5fb4</color>
+  </branding>
   <developer id="io.github.brent_holden">
     <name>Widgetry contributors</name>
   </developer>
