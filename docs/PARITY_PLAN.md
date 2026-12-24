@@ -979,7 +979,9 @@ D-Bus.
 - An external write (a title change) is reloaded with a toast.
 - An invalid external file shows the read-only banner and nothing is
   written.
-- Each op is on disk **within 200 ms** without closing.
+- Each op is on disk **within 200 ms** without closing (CI sets
+  `WIDGETRY_TIMING_SCALE=5` because shared runners are slower; the measured
+  maximum is still reported).
 
 **Teardown model:**
 

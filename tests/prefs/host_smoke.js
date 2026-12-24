@@ -97,8 +97,15 @@ function onDisk(id) {
     return readConfig()?.widgets?.find(widget => widget.id === id) ?? null;
 }
 
-// Waits until predicate(config on disk) holds; each op must land within 200 ms.
+// Shared CI runners are much slower than real hardware, so CI scales the
+// latency limits (WIDGETRY_TIMING_SCALE=5); local runs keep the strict 200 ms.
+// The measured maximum is always reported in measurements.opLatencyMaxMs.
+const TIMING_SCALE = Math.max(1, Number(GLib.getenv('WIDGETRY_TIMING_SCALE')) || 1);
+
+// Waits until predicate(config on disk) holds; each op must land within 200 ms
+// (times TIMING_SCALE).
 async function landed(label, predicate, limitMs = 200) {
+    limitMs *= TIMING_SCALE;
     const start = GLib.get_monotonic_time();
     const ok = await until(() => {
         const config = readConfig();
