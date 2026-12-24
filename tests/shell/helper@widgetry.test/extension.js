@@ -258,8 +258,14 @@ async function preferences() {
     const widths = prefsWindows().map(window => window.get_frame_rect().width);
     check(opened, `no Settings window at least 1000 px wide (windows: ${JSON.stringify(widths)})`);
     log(`prefs windows ${JSON.stringify(widths)}`);
-    check(await until(() => GLib.file_test(`${out}/prefs-probe.json`, GLib.FileTest.EXISTS), 5000),
-        'the prefs host wrote no environment probe');
+    const loaded = () => {
+        try {
+            return JSON.parse(new TextDecoder().decode(GLib.file_get_contents(`${out}/prefs-probe.json`)[1])).loaded;
+        } catch (_error) {
+            return false;
+        }
+    };
+    check(await until(loaded, 10000), 'Settings did not finish loading (no loaded probe)');
     for (const window of prefsWindows())
         window.delete(global.get_current_time());
     check(await until(() => prefsWindows().length === 0, 5000), 'the Settings window did not close');

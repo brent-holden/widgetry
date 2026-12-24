@@ -299,6 +299,19 @@ async function editorForms(dialog, editor) {
     title.set_text('Studio');
     title.emit('apply');
     await landed('title', () => onDisk(clock.id)?.title === 'Studio');
+    // Typing saves after a short pause, without Enter (like the Python editor).
+    title.set_text('Studio typed');
+    await landed('title typed without Enter', () => onDisk(clock.id)?.title === 'Studio typed', 600);
+    title.set_text('Studio');
+    title.emit('apply');
+    await landed('title applied', () => onDisk(clock.id)?.title === 'Studio');
+    // The editor's switch and the list's switch stay in step.
+    rowTitled(groups, Adw.SwitchRow, 'Show on desktop').set_active(false);
+    await landed('hidden from the editor', () => onDisk(clock.id)?.enabled === false);
+    check(editor.rows.get(clock.id).toggle.get_active() === false, 'the list switch did not follow the editor');
+    editor.rows.get(clock.id).toggle.set_active(true);
+    await landed('shown from the list', () => onDisk(clock.id)?.enabled === true);
+    check(rowTitled(groups, Adw.SwitchRow, 'Show on desktop').get_active(), 'the editor switch did not follow the list');
     const seconds = rowTitled(groups, Adw.SwitchRow, 'Show seconds');
     seconds.set_active(true);
     await landed('show_seconds', () => onDisk(clock.id)?.options.show_seconds === true);
@@ -391,6 +404,7 @@ async function zonesAndHosts(dialog, editor) {
 
 async function everyType(dialog, editor) {
     const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
+    const registrySize = editor.registry.size;
     for (const type of Object.keys(WIDGET_TYPES)) {
         const id = editor.addWidget(type);
         check(id, `could not add ${type}`);
@@ -402,6 +416,9 @@ async function everyType(dialog, editor) {
         dialog.pop_subpage();
         await until(() => !page.get_mapped());
     }
+    await sleep(500); // the last page's 'hidden' runs after its transition
+    check(editor.registry.size <= registrySize,
+        `opening and closing 23 editor pages grew the registry ${registrySize} -> ${editor.registry.size}`);
     await landed('all types saved', config => Object.keys(WIDGET_TYPES).every(type =>
         config.widgets.some(widget => widget.type === type)), 1000);
     steps.push('all-types');
@@ -545,6 +562,8 @@ async function pendingSearch(editor) {
     search.set_text('Portland');
     search.emit('apply');
     check(await until(() => release !== null), 'the search did not start');
+    // Text typed just before the window closes is saved on close.
+    rowTitled(editor.editing.groups, Adw.EntryRow, 'Title').set_text('Typed at close');
     return () => release?.(portland);
 }
 
@@ -593,6 +612,8 @@ async function main() {
             check(editor.dialog === dialogs && editor.toasts.length === toasts,
                 'a search finished after close still opened a dialog or toast');
             check(editor.places.cancelled, 'closing did not cancel the city search');
+            check(readConfig()?.widgets.some(widget => widget.title === 'Typed at close'),
+                'a title typed just before close was lost');
             steps.push('search-cancelled');
         }
         steps.push(`teardown-${round}`);

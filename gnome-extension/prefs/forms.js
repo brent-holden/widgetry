@@ -27,7 +27,7 @@ function group(title, description = null) {
 
 function switchRow(title, active, onChange) {
     const row = new Adw.SwitchRow({title, active, use_markup: false});
-    row.connect('notify::active', () => onChange(row.get_active()));
+    row.handlerId = row.connect('notify::active', () => onChange(row.get_active()));
     return row;
 }
 
@@ -48,11 +48,29 @@ function spinRow(title, min, max, step, value, onChange, digits = 0) {
     return row;
 }
 
-function entryRow(title, text, onApply) {
+// An entry that saves on Enter/apply (onApply, which may toast about bad
+// input) and, with `live`, also while typing: ctx.later debounces it, the
+// window flushes it on close, and invalid text is simply not saved yet.
+function entryRow(title, text, onApply, live = null) {
     const row = new Adw.EntryRow({title, show_apply_button: true, use_markup: false});
     row.set_text(text);
-    row.connect('apply', () => onApply(row.get_text()));
+    row.connect('apply', () => {
+        live?.ctx.cancel(live.key);
+        onApply(row.get_text());
+    });
+    if (live)
+        row.connect('changed', () => live.ctx.later(live.key, () => live.save(row.get_text())));
     return row;
+}
+
+function validTitle(text) {
+    const title = text.trim();
+    return title && [...title].length <= 80 ? title : null;
+}
+
+function validPath(text) {
+    const path = text.trim();
+    return path.startsWith('/') && [...path].length <= 512 ? path : null;
 }
 
 // ctx: {apply(op) -> bool, toast(message), zones: string[], monitors: number}
@@ -61,14 +79,20 @@ export function commonGroups(widget, ctx) {
     const set = (key, value) => ctx.apply(ops.setField(id, key, value));
     const identity = group('Widget');
     identity.add(entryRow('Title', widget.title, text => {
-        const title = text.trim();
-        if (!title || [...title].length > 80) {
+        const title = validTitle(text);
+        if (!title) {
             ctx.toast('A title needs 1 to 80 characters');
             return;
         }
         set('title', title);
-    }));
-    identity.add(switchRow('Show on desktop', widget.enabled, value => set('enabled', value)));
+    }, {ctx, key: `${id}:title`, save: text => {
+        const title = validTitle(text);
+        if (title)
+            set('title', title);
+    }}));
+    const enabled = switchRow('Show on desktop', widget.enabled, value => set('enabled', value));
+    identity.enabledRow = enabled;
+    identity.add(enabled);
 
     const placement = group('Placement', 'Margins are measured from the selected corner of the display.');
     const displays = Math.max(ctx.monitors, widget.monitor + 1);
@@ -76,16 +100,23 @@ export function commonGroups(widget, ctx) {
         widget.monitor, index => set('monitor', index)));
     placement.add(comboRow('Corner', ANCHORS.map(anchor => ANCHOR_LABELS[anchor]), ANCHORS.indexOf(widget.anchor),
         index => set('anchor', ANCHORS[index])));
-    placement.add(spinRow('Horizontal margin', 0, 4096, 4, widget.x, value => set('x', Math.round(value))));
-    placement.add(spinRow('Vertical margin', 0, 4096, 4, widget.y, value => set('y', Math.round(value))));
+    // The model's ranges (wider than the Python editor's spin buttons), so a
+    // value set elsewhere is shown as it is and not clamped on the first step.
+    placement.add(spinRow('Horizontal margin', 0, 8192, 4, widget.x, value => set('x', Math.round(value))));
+    placement.add(spinRow('Vertical margin', 0, 8192, 4, widget.y, value => set('y', Math.round(value))));
     placement.add(spinRow('Width', 140, 640, 10, widget.width, value => set('width', Math.round(value))));
-    placement.add(spinRow('Refresh interval (seconds)', 0.25, 3600, 0.25, widget.refresh,
+    placement.add(spinRow('Refresh interval (seconds)', 0.25, 86400, 0.25, widget.refresh,
         value => set('refresh', Math.round(value * 100) / 100), 2));
     return [identity, placement];
 }
 
-function zonesText(zones) {
-    return zones.map(zone => zone.split('/').pop().replaceAll('_', ' ')).join(', ');
+// City names where they resolve back to the same zone, else the full name
+// ("Brazil/West" would otherwise come back as Australia/West).
+function zonesText(zones, known) {
+    return zones.map(zone => {
+        const city = zone.split('/').pop().replaceAll('_', ' ');
+        return !known.length || resolveZone(city, known) === zone ? city : zone;
+    }).join(', ');
 }
 
 // The type's options group, or null for types without options.
@@ -106,18 +137,26 @@ export function optionsGroup(widget, ctx) {
             break;
         case 'choice': {
             const values = row.choices.map(([value]) => value);
-            result.add(comboRow(row.label, row.choices.map(([, label]) => label), values.indexOf(options[row.key]),
+            let reverting = false;
+            const combo = comboRow(row.label, row.choices.map(([, label]) => label), values.indexOf(options[row.key]),
                 index => {
+                    if (reverting)
+                        return;
                     const value = values[index];
                     if (widget.type === 'netperf' && row.key === 'target') {
                         hostRow?.set_sensitive(value === 'custom');
                         if (value === 'custom' && !ctx.current(id)?.options.host) {
                             ctx.toast('Enter a host name, then press Enter');
+                            // Show what is saved; the host row sets "custom".
+                            reverting = true;
+                            combo.set_selected(values.indexOf(ctx.current(id)?.options.target ?? 'gateway'));
+                            reverting = false;
                             return;
                         }
                     }
                     setOption(row.key, value);
-                }));
+                });
+            result.add(combo);
             break;
         }
         case 'int':
@@ -125,17 +164,22 @@ export function optionsGroup(widget, ctx) {
                 value => setOption(row.key, Math.round(value))));
             break;
         case 'text':
-            result.add(entryRow(row.label, options[row.key], text => setOption(row.key, text)));
+            result.add(entryRow(row.label, options[row.key], text => setOption(row.key, text),
+                {ctx, key: `${id}:${row.key}`, save: text => setOption(row.key, text)}));
             break;
         case 'path':
             result.add(entryRow(row.label, options[row.key], text => {
-                const path = text.trim();
-                if (!path.startsWith('/') || [...path].length > 512) {
+                const path = validPath(text);
+                if (!path) {
                     ctx.toast(row.invalid);
                     return;
                 }
                 setOption(row.key, path);
-            }));
+            }, {ctx, key: `${id}:${row.key}`, save: text => {
+                const path = validPath(text);
+                if (path)
+                    setOption(row.key, path);
+            }}));
             break;
         case 'host':
             hostRow = entryRow(row.label, options[row.key], text => {
@@ -157,7 +201,7 @@ export function optionsGroup(widget, ctx) {
             result.add(hostRow);
             break;
         case 'zones':
-            result.add(entryRow(row.label, zonesText(options.zones), text => {
+            result.add(entryRow(row.label, zonesText(options.zones, ctx.zones), text => {
                 const names = text.split(',').map(part => part.trim()).filter(Boolean);
                 const resolved = names.map(name => resolveZone(name, ctx.zones));
                 const unknown = names.filter((_name, index) => resolved[index] === null);

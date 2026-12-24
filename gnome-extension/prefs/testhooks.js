@@ -25,7 +25,10 @@ export function startTestChild(providers) {
 // HOME, runtime directory and display socket), so tests/shell/run.sh can
 // check that the activated prefs host stayed inside the private test
 // environment and never reached a real session (N17).
-export function writeProbe() {
+// Called once at start (where it runs) and again after the pages and the
+// first load (extra = {loaded, widgets, pages}), so a broken Settings window
+// cannot pass for a working one.
+export function writeProbe(extra = {}) {
     const path = GLib.getenv('WIDGETRY_PREFS_PROBE');
     if (!testMode() || !path)
         return;
@@ -35,6 +38,7 @@ export function writeProbe() {
         home: GLib.get_home_dir(), runtime,
         wayland: wayland ? (wayland.startsWith('/') ? wayland : `${runtime}/${wayland}`) : null,
         display: GLib.getenv('DISPLAY'), pid: new Gio.Credentials().get_unix_pid(),
+        loaded: false, ...extra,
     };
     GLib.file_set_contents(path, JSON.stringify(probe));
 }

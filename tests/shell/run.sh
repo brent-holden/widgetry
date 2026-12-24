@@ -91,8 +91,13 @@ PREFS_SERVICE=""
 for candidate in /usr/share/dbus-1/services/org.gnome.Shell.Extensions.service; do
     [[ -f "$candidate" ]] && PREFS_SERVICE="$candidate"
 done
-[[ -n "$PREFS_SERVICE" ]] && cp "$PREFS_SERVICE" "$SERVICES/"
-export HELPER_PREFS=$([[ -n "$PREFS_SERVICE" ]] && echo 1 || echo 0)
+if [[ -z "$PREFS_SERVICE" ]]; then
+    # Never drop the Settings step silently (on another layout, find the file).
+    echo "FAIL: org.gnome.Shell.Extensions.service not found; cannot check Settings" >&2
+    exit 1
+fi
+cp "$PREFS_SERVICE" "$SERVICES/"
+export HELPER_PREFS=1
 start_private_buses "$WORK" "$SERVICES" || skip "could not start a private D-Bus daemon"
 "$ROOT/tests/isolation_check.sh" "$WORK" || exit 1
 
@@ -167,6 +172,11 @@ if sys.argv[4] == "1":
             value = probe.get(key)
             if not value or not str(Path(value).resolve()).startswith(str(work.resolve()) + "/"):
                 problems.append(f"the prefs host's {key} is {value!r}, outside {work}")
+        if probe.get("display"):
+            problems.append(f"the prefs host had an X display: {probe['display']!r}")
+        # Written only after the pages are built and the configuration loaded.
+        if probe.get("loaded") is not True or not probe.get("widgets"):
+            problems.append(f"Settings did not finish loading (probe: {probe})")
         print(f"prefs probe: {json.dumps(probe)}")
 
 for pattern in ("JS ERROR", "Unhandled promise rejection", "Widgetry: could not update",

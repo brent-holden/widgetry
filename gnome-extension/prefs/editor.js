@@ -27,6 +27,8 @@ import {ANCHOR_LABELS, commonGroups, optionsGroup} from './forms.js';
 import {Registry} from './registry.js';
 import {startTestChild, testMode, writeProbe} from './testhooks.js';
 
+const TEXT_SAVE_MS = 300; // typing pauses this long before a text field saves
+
 const THEMES = [['auto', 'Follow system'], ['light', 'Light'], ['dark', 'Dark'], ['transparent', 'Transparent']];
 const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 const RELOAD_DELAY_MS = 150;
@@ -57,6 +59,7 @@ export class Editor {
         this.toasts = [];
         this.rows = new Map();
         this.editing = null; // {id, page}
+        this._later = new Map(); // key -> {cancel, run}: debounced text saves
         this.zones = [];
         this.loaded = false;
         this.closed = false;
@@ -119,6 +122,8 @@ export class Editor {
                 return;
             this.loaded = true;
             this._configChanged({structure: true});
+            writeProbe({loaded: true, widgets: this.rows.size, pages: [this.widgetsPage.get_title(),
+                this.appearancePage.get_title()]});
         });
     }
 
@@ -261,6 +266,8 @@ export class Editor {
         this.editing = {id, page, canvas, groups, clamp};
         this._fillEditor();
         page.connect('hidden', () => {
+            this.flushLater();
+            canvas.destroy();
             if (this.editing?.page === page)
                 this.editing = null;
         });
@@ -281,6 +288,8 @@ export class Editor {
             zones: this.zones,
             monitors: displayGeometries().length,
             current: id => this._widget(id),
+            later: (key, run) => this.later(key, run),
+            cancel: key => this._later.get(key)?.cancel(),
             search: query => this.places.search(query),
             disposed: () => this.registry.disposed,
             present: dialog => {
@@ -288,8 +297,10 @@ export class Editor {
                 dialog.present(this.window);
             },
         };
-        for (const group of commonGroups(widget, ctx))
+        const common = commonGroups(widget, ctx);
+        for (const group of common)
             editing.groups.append(group);
+        editing.enabledRow = common[0].enabledRow;
         const options = optionsGroup(widget, ctx);
         if (options)
             editing.groups.append(options);
@@ -322,7 +333,8 @@ export class Editor {
                 use_markup: false});
             row.add_prefix(new Gtk.Image({icon_name: WIDGET_TYPES[widget.type][2]}));
             const toggle = new Gtk.Switch({active: widget.enabled, valign: Gtk.Align.CENTER});
-            toggle.connect('notify::active', () => this.apply(ops.setField(widget.id, 'enabled', toggle.get_active())));
+            toggle.handlerId = toggle.connect('notify::active',
+                () => this.apply(ops.setField(widget.id, 'enabled', toggle.get_active())));
             const up = new Gtk.Button({icon_name: 'go-up-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
                 tooltip_text: 'Move up'});
             up.connect('clicked', () => this.move(widget.id, -1));
@@ -346,6 +358,45 @@ export class Editor {
                 continue;
             row.set_title(widget.title);
             row.set_subtitle(rowSubtitle(widget));
+            // Keep the list switch and the editor's "Show on desktop" in step
+            // without re-saving (the signal is blocked while syncing).
+            if (row.toggle.get_active() !== widget.enabled) {
+                row.toggle.block_signal_handler(row.toggle.handlerId);
+                row.toggle.set_active(widget.enabled);
+                row.toggle.unblock_signal_handler(row.toggle.handlerId);
+            }
+        }
+        const editing = this.editing;
+        const widget = editing && this._widget(editing.id);
+        if (widget && editing.enabledRow && editing.enabledRow.get_active() !== widget.enabled) {
+            const row = editing.enabledRow;
+            row.block_signal_handler(row.handlerId);
+            row.set_active(widget.enabled);
+            row.unblock_signal_handler(row.handlerId);
+        }
+    }
+
+    // Debounces a text save; flushLater() (on close or leaving the page)
+    // runs whatever is still waiting.
+    later(key, run) {
+        this._later.get(key)?.cancel();
+        const entry = {run};
+        entry.cancel = this.registry.once(TEXT_SAVE_MS, () => {
+            this._later.delete(key);
+            run();
+        });
+        const cancel = entry.cancel;
+        entry.cancel = () => {
+            cancel();
+            this._later.delete(key);
+        };
+        this._later.set(key, entry);
+    }
+
+    flushLater() {
+        for (const entry of [...this._later.values()]) {
+            entry.cancel();
+            entry.run();
         }
     }
 
@@ -593,6 +644,7 @@ export class Editor {
         if (this.closed)
             return this.saving;
         this.closed = true;
+        this.flushLater(); // text typed in the last 300 ms
         this.saving = this.store.close();
         this.registry.dispose();
         return this.saving;

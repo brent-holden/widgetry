@@ -50,10 +50,18 @@ export class DesktopCanvas {
             }
         });
         this.gesture = new Gtk.GestureDrag();
-        registry.connect(this.gesture, 'drag-begin', (_gesture, x, y) => this.dragBegin(x, y));
-        registry.connect(this.gesture, 'drag-update', (_gesture, dx, dy) => this.dragUpdate(dx, dy));
-        registry.connect(this.gesture, 'drag-end', (_gesture, dx, dy) => this.dragEnd(dx, dy));
+        this._releases = [
+            registry.connect(this.gesture, 'drag-begin', (_gesture, x, y) => this.dragBegin(x, y)),
+            registry.connect(this.gesture, 'drag-update', (_gesture, dx, dy) => this.dragUpdate(dx, dy)),
+            registry.connect(this.gesture, 'drag-end', (_gesture, dx, dy) => this.dragEnd(dx, dy)),
+        ];
         this.widget.add_controller(this.gesture);
+    }
+
+    // Disconnects the gesture (a closed editor page's canvas).
+    destroy() {
+        for (const release of this._releases.splice(0))
+            release();
     }
 
     queueDraw() {
