@@ -12,6 +12,7 @@
     "--share=network",
     "--filesystem=xdg-config/widgetry:create",
     "--filesystem=xdg-cache/widgetry:create",
+    "--filesystem=xdg-state/widgetry:create",
     "--filesystem=xdg-run/widgetry:create",
     "--filesystem=xdg-data/gnome-shell/extensions/widgetry@brent-holden.github.io:create",
     "--talk-name=org.gnome.Shell",

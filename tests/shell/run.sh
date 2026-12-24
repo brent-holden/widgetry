@@ -208,7 +208,7 @@ def table(data):
 
 if not samples:
     problems.append("no Widgetry timing lines in the steady-state window")
-text = ("Steady state (10 s after a warm-up, all 23 widget types):\n" + table(samples) +
+text = ("Steady state (10 s after a warm-up, all configured widget types):\n" + table(samples) +
         "\n\nWhole run (includes start-up, reconfiguration, disable and re-enable):\n" + table(everything) + "\n")
 (out / "timing.txt").write_text(text)
 print(text)

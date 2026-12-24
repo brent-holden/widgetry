@@ -34,7 +34,7 @@ mockup.
 
 ## What it can show
 
-Twenty-three widgets:
+Twenty-six widgets:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -45,6 +45,7 @@ Twenty-three widgets:
 - Calendar: a month view with event markers, plus your upcoming events
 - Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
 - Weather: current conditions, today's high and low, and a three-day forecast
+- Wind: current speed, direction, gusts, and an hourly forecast
 
 **System**
 
@@ -66,8 +67,11 @@ Twenty-three widgets:
 
 **Personal**
 
-- Now Playing: the song or video in any media app, with album art and progress
+- Now Playing: the song or video in any media app, with album art, progress,
+  and previous/play-pause/next controls
 - A note
+- A Conky-style template with live system values
+- Output from an approved command, with a time limit and bounded output
 - An offline Linux/Fedora "Daily Discovery"
 
 Cards are frosted glass: the wallpaper behind each card shows through,
@@ -239,6 +243,7 @@ read on this computer.
 | Calendar | The event list GNOME Shell already keeps for its calendar menu (your Online Accounts calendars) | No |
 | Updates | `dnf5 --cacheonly` (using the system cache kept current by `dnf-makecache.timer`) and `flatpak remote-ls --cached`, checked every 30 minutes | No. It never refreshes metadata, downloads, or installs |
 | Device Batteries | UPower | No |
+| Command | An approved local argument list, run without a shell | Whatever the approved command itself does |
 | GPU | `/sys` for Intel and AMD, `nvidia-smi` for NVIDIA | No |
 | Top Processes, CPU Cores, Disk Activity | `/proc` | No |
 | Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
@@ -339,7 +344,7 @@ The extension has its own tests:
   normalization, the import boundaries between `lib/` and `shell/`, statistics
   sampling against an in-memory `/proc` and `/sys`, subprocess cleanup on
   cancel and `disable()`, and the asynchronous file helpers.
-- **Golden view models** (`tests/test_golden.py`): 105 cases covering all 23
+- **Golden view models** (`tests/test_golden.py`): 113 cases covering all 26
   widget types and their empty, error and data states. The extension's card
   models must match the Python editor's (the reference implementation) for
   every case. `tests/test_config_oracle.py` likewise checks the extension's
@@ -382,12 +387,14 @@ it is.
 
 - The desktop renderer currently requires the companion GNOME Shell extension.
   A plain Wayland window cannot provide the same behavior reliably.
-- Custom commands, custom styling, and Conky config import are not
-  implemented yet.
+- Command widgets run only after you approve the exact argument list. They
+  never use a shell, and their approval is kept outside `config.json` so a
+  config edit cannot approve itself. Conky import handles text templates and
+  placement, not Lua or `exec` directives.
 - Frosted glass blurs the wallpaper, not whatever else is on the desktop (for
   example, desktop-icon extensions). Time-based slideshow wallpapers (`.xml`)
-  fall back to plain translucent cards. "Stretched" wallpapers are blurred
-  with an approximate placement.
+  use the current frame, and "Stretched" wallpapers use separate horizontal
+  and vertical scaling.
 - The Calendar widget reads GNOME Shell's own calendar list. If you browse to
   another month in GNOME's calendar menu, the widget follows that month until
   the menu resets.
@@ -396,13 +403,15 @@ it is.
   graphics card shows "Asleep" instead of being woken up to read it.
 - Top Processes sums memory across an app's processes, so shared memory is
   counted more than once, as in most process lists.
-- Weather needs a network connection and depends on Open-Meteo being
+- Weather and Wind need a network connection and depend on Open-Meteo being
   available. The city search returns the service's best matches; pick the
   right one from the list when names are ambiguous.
-- The editor preview assumes GNOME's standard top bar; a moved or hidden panel
-  shifts real placement by its height.
-- Network rates sum non-loopback interfaces, so VPNs and virtual interfaces can
-  increase the total. Disk usage uses the path you configure.
+- The editor preview follows the real work area published by the extension,
+  including hidden or moved panels. Without the extension it falls back to a
+  standard top bar.
+- Network rates skip loopback, VPN tunnels, and common container/VM
+  interfaces so virtual links do not double-count physical traffic. Disk usage
+  uses the path you configure.
 - The daily-fact widget is offline and deterministic; it does not fetch web
   content or track you.
 - Widgetry runs inside GNOME Shell, so it shares the desktop's main loop.
@@ -416,12 +425,13 @@ it is.
 
 ## Roadmap
 
-- Widgetry is becoming a single GNOME Shell extension with built-in
-  preferences, so it can be installed from extensions.gnome.org.
-- A Command widget will show your own scripts' output, similar to Conky's
-  `exec` family, with approval and resource limits.
-- Interactive widgets, Conky-style text templates and stacks are planned after
-  that.
+- The extension has built-in preferences, and the app, CLI and Flatpak all
+  share the same configuration. Work continues toward a single
+  extensions.gnome.org package.
+- Command widgets, interactive media controls, Conky-style templates,
+  Conky config import, stacks, per-widget styling, a Wind widget, and local
+  Flatpak packaging are implemented. Remaining work is polish, broader
+  Conky compatibility, and the eventual retirement of the Python editor.
 
 ## License
 

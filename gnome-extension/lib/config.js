@@ -77,6 +77,21 @@ export const WIDGET_DEFAULTS = {
             units: 'auto', show_forecast: true,
         },
     },
+    wind: {
+        title: 'Wind', refresh: 900,
+        options: {
+            location: '', latitude: null, longitude: null,
+            units: 'auto', show_hourly: true, hours: 6,
+        },
+    },
+    template: {
+        title: 'Template', refresh: 2,
+        options: {template: '${time %H:%M}\nCPU ${cpu}%', align: 'left'},
+    },
+    command: {
+        title: 'Command', refresh: 5,
+        options: {argv: [], timeout: 10, parse: 'text', max_lines: 6, unit: ''},
+    },
 };
 
 export function defaultConfig() {
@@ -115,6 +130,7 @@ export function defaultConfig() {
 // The same rule as widgetry/model.py. Ids become file and unit names later,
 // so anything else (for example "../x") is dropped, never repaired.
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const STACK_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
 const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
@@ -150,7 +166,12 @@ function normalizeWidget(raw) {
         options.zones = Array.isArray(options.zones)
             ? options.zones.filter(zone => typeof zone === 'string').slice(0, 6) : [];
     }
-    for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8]]) {
+    if ('argv' in options) {
+        options.argv = Array.isArray(options.argv)
+            ? options.argv.filter(arg => typeof arg === 'string').slice(0, 16) : [];
+    }
+    for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
+        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -183,6 +204,8 @@ function normalizeWidget(raw) {
         widget.accent = accent;
     if (opacity !== null)
         widget.opacity = opacity;
+    if (typeof raw.stack === 'string' && STACK_PATTERN.test(raw.stack))
+        widget.stack = raw.stack;
     return widget;
 }
 
@@ -270,13 +293,17 @@ const OPTION_CHOICES = {
     units: ['auto', 'celsius', 'fahrenheit'],
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
+    parse: ['text', 'number', 'lines'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
-    'system', 'flatpak',
+    'show_hourly', 'system', 'flatpak',
 ];
-const INTEGER_OPTIONS = {count: [1, 10], days: [1, 31], max_events: [1, 8]};
+const INTEGER_OPTIONS = {
+    count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
+    timeout: [1, 30], max_lines: [1, 12],
+};
 const MAX_ZONES = 6;
 
 class Invalid extends Error {}
@@ -355,6 +382,19 @@ function validateOptions(type, raw, zoneExists) {
             result[key] = path;
         } else if (key === 'text') {
             result[key] = text(value, 'note text', 2000);
+        } else if (key === 'template') {
+            result[key] = text(value, 'template', 4000);
+        } else if (key === 'argv') {
+            if (!Array.isArray(value) || value.length > 16)
+                throw new Invalid('command can have at most 16 arguments');
+            result[key] = value.map(arg => {
+                if (typeof arg !== 'string' || arg.length < 1 || arg.length > 512 ||
+                    /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(arg))
+                    throw new Invalid('command arguments must be 1-512 printable characters');
+                return arg;
+            });
+        } else if (key === 'unit') {
+            result[key] = text(value, 'unit', 16);
         } else if (key === 'location') {
             result[key] = text(value, 'location', 120);
         } else if (key === 'latitude' || key === 'longitude') {
@@ -389,6 +429,9 @@ function validateWidget(raw, zoneExists) {
     const opacity = field(raw, 'opacity', null);
     if (opacity !== null)
         number(opacity, 'opacity', 0.25, 1);
+    const stack = field(raw, 'stack', null);
+    if (stack !== null && (typeof stack !== 'string' || !STACK_PATTERN.test(stack)))
+        throw new Invalid("stack must be 1-32 letters, digits, '_' or '-'");
     const widget = {
         id: raw.id,
         type: raw.type,
@@ -406,6 +449,8 @@ function validateWidget(raw, zoneExists) {
         widget.accent = accent;
     if (opacity !== null)
         widget.opacity = opacity;
+    if (stack !== null)
+        widget.stack = stack;
     return widget;
 }
 

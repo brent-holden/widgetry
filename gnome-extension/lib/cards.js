@@ -105,6 +105,8 @@ const BUILDERS = {
             remaining: length ? `${MINUS}${clock(length - position)}` : '',
             artPath: options.show_art ? data.artPath : null,
             showArt: options.show_art,
+            busName: data.busName || null,
+            actions: ['previous', 'playpause', 'next'],
         };
     },
 
@@ -349,6 +351,21 @@ const BUILDERS = {
 };
 
 // -- Geometry -----------------------------------------------------------
+export const MEDIA_ACTION_SIZE = 22;
+export const MEDIA_ACTION_GAP = 6;
+export const MEDIA_ACTION_Y = 134;
+
+// Hit boxes for the Now Playing controls, in card-local pixels.
+export function mediaActionRects(width) {
+    const total = 3 * MEDIA_ACTION_SIZE + 2 * MEDIA_ACTION_GAP;
+    let x = width - PAD - total;
+    return ['previous', 'playpause', 'next'].map(id => {
+        const rect = {id, x, y: MEDIA_ACTION_Y, width: MEDIA_ACTION_SIZE, height: MEDIA_ACTION_SIZE};
+        x += MEDIA_ACTION_SIZE + MEDIA_ACTION_GAP;
+        return rect;
+    });
+}
+
 function rowHeight(row) {
     let height = row.detail ? 36 : 22;
     if (row.fraction !== null && row.fraction !== undefined)
@@ -548,6 +565,15 @@ const DRAWERS = {
             show(cr, makeLayout(cr, model.elapsed, 11.5, 600, {tabular: true}), PAD, y + 9, dim, shadow);
             const remaining = makeLayout(cr, model.remaining, 11.5, 600, {tabular: true});
             show(cr, remaining, PAD + inner - logicalExtent(remaining).width, y + 9, dim, shadow);
+        }
+        for (const action of mediaActionRects(width)) {
+            const label = action.id === 'playpause'
+                ? (model.status === 'Playing' ? '❚❚' : '▶')
+                : {previous: '◀', next: '▶'}[action.id];
+            cr.setSourceRGBA(...colors.accent, 0.22);
+            pill(cr, action.x, action.y, action.width, action.height, 8);
+            cr.fill();
+            show(cr, makeLayout(cr, label, 11, 700), action.x + 5, action.y + 2, fg, shadow);
         }
     },
 

@@ -88,6 +88,22 @@ def test_network_excludes_loopback_and_computes_rates(tmp_path):
     assert network_rates(counters, counters, 0)["received_per_second"] == 0.0
 
 
+def test_network_excludes_vpn_and_virtual_interfaces(tmp_path):
+    proc = tmp_path / "proc"
+    lines = ["Inter-|   Receive                                                |  Transmit",
+             " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed"]
+    for name, received, transmitted in (
+        ("lo", 1, 1), ("eth0", 1000, 2000), ("wg0", 5000, 5000),
+        ("docker0", 10, 10), ("veth123", 10, 10), ("br-abc", 10, 10),
+        ("virbr0", 10, 10), ("tailscale0", 10, 10),
+    ):
+        lines.append(
+            f"{name}: {received} 0 0 0 0 0 0 0 {transmitted} 0 0 0 0 0 0 0"
+        )
+    write(proc / "net" / "dev", "\n".join(lines) + "\n")
+    assert read_network(proc) == NetworkCounters(received=1000, transmitted=2000)
+
+
 def test_uptime_and_load(tmp_path):
     proc = make_proc(tmp_path)
     assert read_uptime(proc) == 90061.25

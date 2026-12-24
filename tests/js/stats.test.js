@@ -1,6 +1,7 @@
 // Statistics sampling with an in-memory filesystem (PARITY_PLAN.md 4.6).
 import {
-    GpuReader, SNAPSHOT_FIELDS, StatsProvider, emptySnapshot, needsFor, parseProcessStat, topProcesses,
+    GpuReader, SNAPSHOT_FIELDS, StatsProvider, emptySnapshot, needsFor, parseNetwork, parseProcessStat,
+    topProcesses,
 } from '../../gnome-extension/lib/stats.js';
 import {WIDGET_DEFAULTS} from '../../gnome-extension/lib/config.js';
 import {History, viewModel} from '../../gnome-extension/lib/render.js';
@@ -129,6 +130,22 @@ describe('StatsProvider.sample', () => {
         assertEqual(snapshot.network.received, 1000);
         assertEqual(snapshot.disk_io.disks, 1); // sda only: sda1 has no device link, loop0 is skipped
         assertEqual(fs.reads.filter(path => path === '/etc/os-release').length, 1);
+    });
+
+    it('excludes VPN and virtual interfaces from network totals', () => {
+        const text = [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            '    lo: 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0',
+            '  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0',
+            '   wg0: 5000 0 0 0 0 0 0 0 5000 0 0 0 0 0 0 0',
+            'docker0: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+            ' veth1: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+            ' br-abc: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+            'virbr0: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+            'tailscale0: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+        ].join('\n');
+        assertEqual(parseNetwork(text), {received: 1000, transmitted: 2000});
     });
 
     it('shares one sample between overlapping calls', async () => {

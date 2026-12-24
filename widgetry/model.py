@@ -15,6 +15,7 @@ import re
 import stat
 import tempfile
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -104,6 +105,24 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "weather-few-clouds-symbolic",
         "refresh": 900.0,
     },
+    "wind": {
+        "name": "Wind",
+        "description": "Current wind and an hourly forecast",
+        "icon": "weather-windy-symbolic",
+        "refresh": 900.0,
+    },
+    "template": {
+        "name": "Template",
+        "description": "Conky-style text with live values",
+        "icon": "text-x-generic-symbolic",
+        "refresh": 2.0,
+    },
+    "command": {
+        "name": "Command",
+        "description": "Output from an approved command",
+        "icon": "utilities-terminal-symbolic",
+        "refresh": 5.0,
+    },
     "netperf": {
         "name": "Network Performance",
         "description": "Latency, jitter, and packet loss to your router or a host",
@@ -191,6 +210,25 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
         "units": "auto",
         "show_forecast": True,
     },
+    "wind": {
+        "location": "",
+        "latitude": None,
+        "longitude": None,
+        "units": "auto",
+        "show_hourly": True,
+        "hours": 6,
+    },
+    "template": {
+        "template": "${time %H:%M}\nCPU ${cpu}%",
+        "align": "left",
+    },
+    "command": {
+        "argv": [],
+        "timeout": 10,
+        "parse": "text",
+        "max_lines": 6,
+        "unit": "",
+    },
     "netperf": {"target": "gateway", "host": "", "show_graph": True},
     "now_playing": {"show_art": True},
     "calendar": {"show_month": True, "days": 7, "max_events": 4},
@@ -214,14 +252,18 @@ _OPTION_CHOICES = {
     "units": ("auto", "celsius", "fahrenheit"),
     "target": ("gateway", "internet", "custom"),
     "sort": ("cpu", "memory"),
+    "parse": ("text", "number", "lines"),
 }
 
 _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
-    "system", "flatpak",
+    "show_hourly", "system", "flatpak",
 )
-_INTEGER_OPTIONS = {"count": (1, 10), "days": (1, 31), "max_events": (1, 8)}
+_INTEGER_OPTIONS = {
+    "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),
+    "timeout": (1, 30), "max_lines": (1, 12),
+}
 _HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$")
 MAX_ZONES = 6
 
@@ -344,6 +386,14 @@ def _optional_opacity(value: Any) -> float | None:
     return _number(value, "opacity", 0.25, 1.0)
 
 
+def _optional_stack(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", value):
+        raise ValidationError("stack must be 1-32 letters, digits, '_' or '-'")
+    return value
+
+
 def default_options(widget_type: str) -> dict[str, Any]:
     if widget_type not in WIDGET_TYPES:
         raise ValidationError(f"unknown widget type: {widget_type!r}")
@@ -375,6 +425,19 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
                 if not isinstance(zone, str) or not valid_zone(zone):
                     raise ValidationError(f"unknown time zone: {zone!r}")
             result[key] = list(value)
+        elif key == "argv":
+            if not isinstance(value, list) or len(value) > 16:
+                raise ValidationError("command can have at most 16 arguments")
+            argv = []
+            for arg in value:
+                if not isinstance(arg, str) or not 1 <= len(arg) <= 512:
+                    raise ValidationError("each command argument must be 1-512 characters")
+                if any(unicodedata.category(char) in ("Cc", "Cf") for char in arg):
+                    raise ValidationError("command arguments cannot contain control characters")
+                argv.append(arg)
+            result[key] = argv
+        elif key == "unit":
+            result[key] = _text(value, "unit", maximum=16)
         elif key == "path":
             path = _text(value, "disk path", maximum=512, allow_empty=False)
             if not path.startswith("/"):
@@ -382,6 +445,8 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
             result[key] = path
         elif key == "text":
             result[key] = _text(value, "note text", maximum=2000)
+        elif key == "template":
+            result[key] = _text(value, "template", maximum=4000)
         elif key == "location":
             result[key] = _text(value, "location", maximum=120)
         elif key in ("latitude", "longitude"):
@@ -415,6 +480,7 @@ class Widget:
     enabled: bool = True
     accent: str | None = None
     opacity: float | None = None
+    stack: str | None = None
     options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -465,6 +531,7 @@ class Widget:
                 enabled=_boolean(raw.get("enabled", True), "enabled"),
                 accent=_optional_accent(raw.get("accent")),
                 opacity=_optional_opacity(raw.get("opacity")),
+                stack=_optional_stack(raw.get("stack")),
                 options=_validate_options(widget_type, raw.get("options", {})),
             )
             widget.validate()
@@ -488,6 +555,7 @@ class Widget:
         self.enabled = _boolean(self.enabled, "enabled")
         self.accent = _optional_accent(self.accent)
         self.opacity = _optional_opacity(self.opacity)
+        self.stack = _optional_stack(self.stack)
         self.options = _validate_options(self.type, self.options)
 
     def to_dict(self) -> dict[str, Any]:
@@ -509,6 +577,8 @@ class Widget:
             result["accent"] = self.accent
         if self.opacity is not None:
             result["opacity"] = self.opacity
+        if self.stack is not None:
+            result["stack"] = self.stack
         return result
 
 

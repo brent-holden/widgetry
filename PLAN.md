@@ -111,7 +111,7 @@ command line, packaging, retiring Python).
 - [x] `lib/store.js`: lock file, fresh read, replay, stamp-checked write.
 - [x] Python editor and CLI: the same lock, `fstat` signatures, conflict toasts.
 - [x] `lib/scene.js`, `lib/calendar-copy.js`, `lib/zones.js`, `lib/optionspec.js`.
-- [x] Settings window: canvas, list, forms for all 23 types, presets,
+- [x] Settings window: canvas, list, forms for all 26 types, presets,
       appearance, outside-change reload, read-only and "widgets are off"
       banners, teardown under the prefs host's 2 s exit.
 - [x] 0b-1b: city search in the Weather and Sun & Moon forms (matching
@@ -132,7 +132,7 @@ line, packaging, retiring the Python editor) and 1 (a Command widget).
 - [x] `normalizeConfig` drops widgets with invalid ids (the editor's rule) and
       duplicate ids. The schema stays at version 1. A strict `validateConfig`
       agrees with `model.py` on a 77-config corpus.
-- [x] Golden view models: 105 cases over all 23 widget types, generated from
+- [x] Golden view models: 113 cases over all 26 widget types, generated from
       the Python editor, which the extension must match. This found and fixed
       rounding differences (Python rounds ties to even), a different Daily
       Discovery list, and a World Clock that ignored the given time.
@@ -155,11 +155,10 @@ line, packaging, retiring the Python editor) and 1 (a Command widget).
 
 - Resize handles (width is set in the form today).
 - Stocks, mail, RSS, and other network-backed widgets.
-- Arbitrary shell-command widgets (they need a careful trust/sandbox design).
 - Per-widget fonts and custom CSS.
-- Flatpak packaging (a Shell extension cannot be delivered inside a Flatpak
-  sandbox) and an extensions.gnome.org listing.
-- Importing Conky configuration files.
+- Executing Lua or shell commands from imported Conky configs (they become
+  unapproved placeholders instead).
+- An extensions.gnome.org listing.
 
 ## Verification
 

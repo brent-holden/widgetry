@@ -22,6 +22,7 @@ const LAYOUTS = {
     weather: ['weather'], netperf: ['latency'], now_playing: ['big'], calendar: ['calendar'],
     processes: ['list'], gpu: ['gauge', 'big'], world_clock: ['list'], cores: ['cores'],
     disk_io: ['network'], sky: ['sky'], devices: ['list'], updates: ['list'],
+    wind: ['list'], template: ['text'], command: ['list'],
 };
 
 const out = GLib.getenv('HELPER_OUT');
@@ -348,8 +349,9 @@ async function desktopDrag() {
     }
     check(await until(() => desktop()?._editMode === false, 3000),
         'closing the configurator did not leave edit mode');
-    check(entries().every(entry => entry.actor.reactive === false),
-        'desktop widgets stayed reactive after the configurator closed');
+    check(entries().every(entry => entry.actor.reactive === false ||
+        entry.widget.type === 'now_playing'),
+    'desktop widgets stayed reactive after the configurator closed');
 }
 
 let started = false;

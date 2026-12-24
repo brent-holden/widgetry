@@ -6,6 +6,7 @@
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import {approve, isApproved} from '../lib/approvals.js';
 import {ACCENTS} from '../lib/config.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {formatFixed} from '../lib/stats.js';
@@ -103,6 +104,8 @@ export function commonGroups(widget, ctx) {
         widget.monitor, index => set('monitor', index)));
     placement.add(comboRow('Corner', ANCHORS.map(anchor => ANCHOR_LABELS[anchor]), ANCHORS.indexOf(widget.anchor),
         index => set('anchor', ANCHORS[index])));
+    placement.add(entryRow('Stack (optional)', widget.stack ?? '', text =>
+        set('stack', text.trim() || null)));
     // The model's ranges (wider than the Python editor's spin buttons), so a
     // value set elsewhere is shown as it is and not clamped on the first step.
     placement.add(spinRow('Horizontal margin', 0, 8192, 4, widget.x, value => set('x', Math.round(value))));
@@ -215,6 +218,81 @@ export function optionsGroup(widget, ctx) {
             result.add(entryRow(row.label, options[row.key], text => setOption(row.key, text),
                 {ctx, key: `${id}:${row.key}`, save: text => setOption(row.key, text)}));
             break;
+        case 'multiline': {
+            const view = new Gtk.TextView({
+                monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
+                left_margin: 8, right_margin: 8, top_margin: 8, bottom_margin: 8,
+            });
+            const buffer = view.get_buffer();
+            buffer.set_text(options[row.key], -1);
+            buffer.connect('changed', () => ctx.later(`${id}:${row.key}`, () => {
+                setOption(row.key, buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), false));
+            }));
+            result.add(new Gtk.Frame({child: view}));
+            break;
+        }
+        case 'argv': {
+            const view = new Gtk.TextView({
+                monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
+                left_margin: 8, right_margin: 8, top_margin: 8, bottom_margin: 8,
+            });
+            const buffer = view.get_buffer();
+            buffer.set_text((options.argv || []).join('\n'), -1);
+            buffer.connect('changed', () => ctx.later(`${id}:argv`, () => {
+                const argv = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), false)
+                    .split('\n').filter(line => line.trim()).slice(0, 16);
+                if (!argv.length)
+                    return;
+                setOption('argv', argv);
+                result._approvalRow?.set_subtitle(
+                    isApproved(id, argv) ? 'Approved' : 'Not approved');
+            }));
+            result.add(new Gtk.Frame({child: view}));
+            break;
+        }
+        case 'approval': {
+            const approvalRow = new Adw.ActionRow({title: 'Approval'});
+            const update = () => {
+                const argv = ctx.current(id)?.options.argv ?? [];
+                approvalRow.set_subtitle(isApproved(id, argv) ? 'Approved' : 'Not approved');
+            };
+            const button = new Gtk.Button({label: 'Approve', valign: Gtk.Align.CENTER});
+            button.connect('clicked', () => {
+                const argv = ctx.current(id)?.options.argv ?? [];
+                if (!argv.length) {
+                    ctx.toast('Add the command and its arguments first');
+                    return;
+                }
+                const dialog = new Adw.AlertDialog({
+                    heading: 'Approve this command?',
+                    body: 'It runs without a shell, with a time limit and bounded output.',
+                });
+                dialog.add_response('cancel', 'Cancel');
+                dialog.add_response('approve', 'Approve');
+                dialog.set_response_appearance('approve', Adw.ResponseAppearance.SUGGESTED);
+                dialog.set_default_response('cancel');
+                dialog.set_close_response('cancel');
+                dialog.set_extra_child(new Gtk.Label({
+                    label: JSON.stringify(argv, null, 2),
+                    xalign: 0,
+                    selectable: true,
+                    css_classes: ['monospace'],
+                }));
+                dialog.connect('response', (_dialog, response) => {
+                    if (response === 'approve') {
+                        ctx.toast(approve(id, argv) ? 'Command approved' : 'Could not save the approval');
+                        update();
+                    }
+                    dialog.destroy();
+                });
+                ctx.present(dialog);
+            });
+            approvalRow.add_suffix(button);
+            result._approvalRow = approvalRow;
+            result.add(approvalRow);
+            update();
+            break;
+        }
         case 'path':
             result.add(entryRow(row.label, options[row.key], text => {
                 const path = validPath(text);

@@ -5,7 +5,7 @@ import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calenda
 import {defaultConfig} from '../../gnome-extension/lib/config.js';
 import {palette, paletteFor} from '../../gnome-extension/lib/render.js';
 import {
-    Scene, cardOrigin, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
+    Scene, cardOrigin, marginsFor, nearestAnchor, nextOpenPosition, placeCard, stackPlacements,
 } from '../../gnome-extension/lib/scene.js';
 import {emptySnapshot} from '../../gnome-extension/lib/stats.js';
 import {assert, assertEqual, describe, it} from './harness.js';
@@ -80,6 +80,27 @@ function fakeStats() {
     };
 }
 
+describe('stacks', () => {
+    it('flows members below the leader from its corner', () => {
+        const leader = {
+            id: 'a', stack: 's', anchor: 'top-left', x: 32, y: 32,
+            width: 250, monitor: 0,
+        };
+        const second = {...leader, id: 'b'};
+        const entries = [
+            {widget: leader, model: {}, height: 100},
+            {widget: second, model: {}, height: 80},
+        ];
+        const placements = stackPlacements(entries, () => AREA, 1);
+        assertEqual(placements.get('a'), {
+            x: 32, y: 64, width: 250, height: 100, leaderId: 'a', monitor: 0,
+        });
+        assertEqual(placements.get('b'), {
+            x: 32, y: 176, width: 250, height: 80, leaderId: 'a', monitor: 0,
+        });
+    });
+});
+
 describe('Scene', () => {
     it('builds entries, samples only what is needed and updates within the budget', async () => {
         const stats = fakeStats();
@@ -99,14 +120,16 @@ describe('Scene', () => {
         scene.destroy();
     });
 
-    it('refreshes only due cards on a tick', () => {
+    it('skips repaints when a due card\'s model has not changed', () => {
         const updated = [];
         const scene = new Scene({stats: fakeStats(), onUpdate: entry => updated.push(entry.widget.id)});
         scene.setConfig(defaultConfig());
         scene.updateDue(0, true);
         updated.length = 0;
-        scene.updateDue(1500); // clock refresh 1 s, cpu and memory 2 s
-        assertEqual(updated, ['starter-clock']);
+        // The clock is due at 1 s, but its model is unchanged within the same
+        // second and the stats snapshot is the same: no redraw is needed.
+        scene.updateDue(1500);
+        assertEqual(updated, []);
         scene.destroy();
     });
 

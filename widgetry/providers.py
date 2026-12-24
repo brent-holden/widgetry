@@ -44,6 +44,15 @@ MAX_OUTPUT = 1024 * 1024
 Runner = Callable[[list[str], float], tuple[int, str]]
 
 
+def _command_result(argv: list[str], timeout: float) -> dict[str, Any]:
+    status, output = run_command(argv, timeout)
+    return {
+        "status": "ok" if status == 0 else "error",
+        "output": output,
+        "code": status,
+    }
+
+
 def run_command(argv: list[str], timeout: float = COMMAND_TIMEOUT) -> tuple[int, str]:
     """Run argv without a shell; return (exit status, stdout) or (-1, "")."""
 
@@ -233,6 +242,7 @@ def normalize_player(name: str, props: dict[str, Any]) -> dict[str, Any]:
         art_path = unquote(urlparse(art).path)  # remote art is never downloaded
     length = metadata.get("mpris:length") or 0
     return {
+        "bus_name": name,
         "player": props.get("Identity") or name[len(MPRIS_PREFIX):].split(".")[0].title(),
         "status": props.get("PlaybackStatus") or "Stopped",
         "title": metadata.get("xesam:title") or "",
@@ -398,6 +408,20 @@ class Providers:
     def __init__(self, on_update: Callable[[], None], dispatch: Callable[..., Any] | None = None):
         self.background = Background(on_update, dispatch)
         self.netperf = NetPerf(self.background)
+
+    def command(self, widget: Any) -> dict[str, Any] | None:
+        from . import approvals
+
+        options = widget.options
+        argv = list(options.get("argv") or [])
+        if not argv or not approvals.is_approved(widget.id, argv):
+            return {"status": "unapproved", "output": ""}
+        key = f"command:{widget.id}:{hash(tuple(argv))}"
+        return self.background.get(
+            key,
+            max(1.0, widget.refresh),
+            lambda: _command_result(argv, float(options.get("timeout", 10))),
+        )
 
     def updates(self, widget: Any) -> dict[str, Any] | None:
         options = widget.options

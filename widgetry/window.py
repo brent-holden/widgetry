@@ -103,6 +103,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self.add_action(action)
 
         add("add-widget", lambda _value: self.show_add_dialog())
+        add("import-conky", lambda _value: self.show_import_conky())
         add("remove-widget", lambda _value: self.remove_selected())
         add("move-up", lambda _value: self.move_selected(-1))
         add("move-down", lambda _value: self.move_selected(1))
@@ -205,6 +206,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
         menu = Gio.Menu()
         section = Gio.Menu()
         section.append("Add Widget…", "win.add-widget")
+        section.append("Import Conky Config…", "win.import-conky")
         section.append("Appearance…", "win.appearance")
         menu.append_section(None, section)
 
@@ -424,6 +426,16 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 lambda index: self._set_field("anchor", ANCHORS[index]),
             )
         )
+        stack_row = Adw.EntryRow(title="Stack (optional)")
+        stack_row.set_text(widget.stack or "")
+        stack_row.set_tooltip_text(
+            "Widgets with the same stack name flow vertically from the first one."
+        )
+        stack_row.connect(
+            "changed",
+            lambda row: self._set_field("stack", row.get_text().strip() or None),
+        )
+        placement.add(stack_row)
         placement.add(
             self._spin_row(
                 "Horizontal margin", 0, 4096, 4, widget.x,
@@ -593,6 +605,33 @@ class WidgetryWindow(Adw.ApplicationWindow):
                     lambda value: self._set_option("show_forecast", value),
                 )
             )
+        elif kind == "wind":
+            group.set_description(
+                "Wind comes from Open-Meteo. Only the coordinates of the city "
+                "you choose are sent; no account or key is needed."
+            )
+            group.add(self._city_row_for(options))
+            units = ["auto", "celsius", "fahrenheit"]
+            group.add(
+                self._combo_row(
+                    "Units",
+                    ["Automatic", "km/h", "mph"],
+                    units.index(options["units"]),
+                    lambda index: self._set_option("units", units[index]),
+                )
+            )
+            group.add(
+                self._switch_row(
+                    "Hourly forecast", options["show_hourly"],
+                    lambda value: self._set_option("show_hourly", value),
+                )
+            )
+            group.add(
+                self._spin_row(
+                    "Hours to show", 3, 12, 1, options["hours"],
+                    lambda value: self._set_option("hours", int(value)),
+                )
+            )
         elif kind == "sky":
             group.set_description(
                 "Sunrise, sunset, and the moon are calculated on this computer. "
@@ -683,6 +722,95 @@ class WidgetryWindow(Adw.ApplicationWindow):
             group.add(self._switch_row(
                 "Flatpak apps", options["flatpak"],
                 lambda value: self._set_option("flatpak", value)))
+        elif kind == "template":
+            group.set_description(
+                "Conky-style variables such as ${cpu}, ${memperc}, ${time %H:%M}, "
+                "${downspeed}, and ${upspeed}. Commands are not run."
+            )
+            view = Gtk.TextView()
+            view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            view.set_monospace(True)
+            view.set_left_margin(8)
+            view.set_right_margin(8)
+            view.set_top_margin(8)
+            view.set_bottom_margin(8)
+            buffer = view.get_buffer()
+            buffer.set_text(options["template"])
+            buffer.connect(
+                "changed",
+                lambda buf: self._set_option(
+                    "template",
+                    buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False),
+                ),
+            )
+            frame = Gtk.Frame()
+            frame.set_child(view)
+            group.add(frame)
+            alignments = ["left", "center", "right"]
+            group.add(
+                self._combo_row(
+                    "Alignment",
+                    ["Left", "Center", "Right"],
+                    alignments.index(options["align"]),
+                    lambda index: self._set_option("align", alignments[index]),
+                )
+            )
+        elif kind == "command":
+            group.set_description(
+                "Runs without a shell, with a time limit and bounded output. "
+                "The exact argument list must be approved before it runs."
+            )
+            view = Gtk.TextView()
+            view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            view.set_monospace(True)
+            view.set_left_margin(8)
+            view.set_right_margin(8)
+            view.set_top_margin(8)
+            view.set_bottom_margin(8)
+            buffer = view.get_buffer()
+            buffer.set_text("\n".join(options["argv"]))
+            buffer.connect(
+                "changed",
+                lambda buf: self._set_command_argv(
+                    buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+                ),
+            )
+            frame = Gtk.Frame()
+            frame.set_child(view)
+            group.add(frame)
+            group.add(
+                self._spin_row(
+                    "Time limit (seconds)", 1, 30, 1, options["timeout"],
+                    lambda value: self._set_option("timeout", int(value)),
+                )
+            )
+            parses = ["text", "number", "lines"]
+            group.add(
+                self._combo_row(
+                    "Output",
+                    ["Text", "Number", "Lines"],
+                    parses.index(options["parse"]),
+                    lambda index: self._set_option("parse", parses[index]),
+                )
+            )
+            group.add(
+                self._spin_row(
+                    "Lines to show", 1, 12, 1, options["max_lines"],
+                    lambda value: self._set_option("max_lines", int(value)),
+                )
+            )
+            unit = Adw.EntryRow(title="Unit suffix")
+            unit.set_text(options["unit"])
+            unit.connect("changed", lambda row: self._set_option("unit", row.get_text()))
+            group.add(unit)
+            approval = Adw.ActionRow(title="Approval")
+            button = Gtk.Button(label="Approve")
+            button.set_valign(Gtk.Align.CENTER)
+            button.connect("clicked", lambda _button: self.approve_command())
+            approval.add_suffix(button)
+            self._approval_row = approval
+            self._refresh_approval_row()
+            group.add(approval)
         else:
             return None
         return group
@@ -917,6 +1045,65 @@ class WidgetryWindow(Adw.ApplicationWindow):
         widget.opacity = float(value)
         self._commit()
 
+    def _set_command_argv(self, text: str) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        argv = [line for line in text.split("\n") if line.strip()]
+        if not argv:
+            return  # wait until there is something to approve
+        widget.options["argv"] = argv[:16]
+        self._commit()
+        self._refresh_approval_row()
+
+    def _refresh_approval_row(self) -> None:
+        row = getattr(self, "_approval_row", None)
+        widget = self.selected_widget()
+        if row is None or widget is None or widget.type != "command":
+            return
+        from . import approvals
+
+        argv = list(widget.options.get("argv") or [])
+        approved = bool(argv) and approvals.is_approved(widget.id, argv)
+        row.set_subtitle("Approved" if approved else "Not approved")
+
+    def approve_command(self) -> None:
+        widget = self.selected_widget()
+        if widget is None or widget.type != "command":
+            return
+        argv = list(widget.options.get("argv") or [])
+        if not argv:
+            self.toast("Add the command and its arguments first")
+            return
+        from . import approvals
+
+        dialog = Adw.MessageDialog(
+            transient_for=self,
+            heading="Approve this command?",
+            body="It will run without a shell, with a time limit and bounded output.",
+        )
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("approve", "Approve")
+        dialog.set_response_appearance("approve", Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("cancel")
+        dialog.set_close_response("cancel")
+        label = Gtk.Label(label=json.dumps(argv, ensure_ascii=False, indent=2), xalign=0)
+        label.set_selectable(True)
+        label.add_css_class("monospace")
+        dialog.set_extra_child(label)
+
+        def on_response(_dialog, response: str) -> None:
+            if response == "approve":
+                if approvals.approve(widget.id, argv):
+                    self.toast("Command approved")
+                else:
+                    self.toast("Could not save the approval")
+                self._refresh_approval_row()
+            dialog.destroy()
+
+        dialog.connect("response", on_response)
+        dialog.present()
+
     def _save_store(self) -> None:
         self.store.save()
         self._last_disk_signature = self.store.signature
@@ -1088,6 +1275,44 @@ class WidgetryWindow(Adw.ApplicationWindow):
         return True
 
     # -- Widget operations ----------------------------------------------
+    def show_import_conky(self) -> None:
+        dialog = Gtk.FileDialog(title="Import Conky Config")
+        dialog.open(self, None, self._on_conky_file)
+
+    def _on_conky_file(self, dialog: Gtk.FileDialog, result) -> None:
+        from . import conky
+
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        path = file.get_path() if file is not None else None
+        if not path:
+            return
+        try:
+            parsed = conky.parse_file(path)
+            widget = Widget.create(
+                "template",
+                title=Path(path).stem[:80] or "Conky",
+                anchor=parsed["anchor"],
+                x=parsed["x"],
+                y=parsed["y"],
+                width=parsed["width"],
+                refresh=parsed["refresh"],
+                options={"template": parsed["template"], "align": "left"},
+            )
+            self.config.add(widget)
+            self._commit()
+        except (OSError, ConfigError) as exc:
+            self.toast(f"Could not import Conky config: {exc}")
+            return
+        self.selected_id = widget.id
+        self._refresh_list(widget.id)
+        message = f"Imported {widget.title}"
+        if parsed["warnings"]:
+            message += f" ({len(parsed['warnings'])} warning(s))"
+        self.toast(message)
+
     def show_add_dialog(self) -> None:
         dialog = Adw.MessageDialog(
             transient_for=self,
@@ -1279,6 +1504,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
         return shell.state()
 
     def _update_extension_banner(self) -> None:
+        from . import shell
+
         state = self._extension_state()
         self.banner.set_revealed(state != "active")
         self.banner.set_button_label("")

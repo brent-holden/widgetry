@@ -23,6 +23,7 @@ from gi.repository import GLib, Pango, PangoCairo
 from . import cards
 from .facts import daily_fact
 from .stats import disk_usage, format_bytes, format_duration, format_rate
+from .template import render_template
 
 FONT = "Adwaita Sans, Cantarell, Inter, sans-serif"
 PAD = 18
@@ -290,8 +291,18 @@ def view_model(
         )
     elif kind == "note":
         model.update(layout="text", value=options["text"] or "Empty note", align=options["align"])
+    elif kind == "template":
+        model.update(
+            layout="text",
+            value=render_template(options["template"], snapshot, now),
+            align=options["align"],
+        )
     elif kind == "weather":
         model.update(weather_model(widget, weather, now))
+    elif kind == "wind":
+        model.update(wind_model(widget, weather, now))
+    elif kind == "command":
+        model.update(command_model(widget, data))
     elif kind == "fact":
         model.update(
             layout="text",
@@ -352,6 +363,106 @@ def weather_model(widget: Any, weather: dict[str, Any] | None,
         "icon": icon,
         "is_day": bool(weather.get("is_day", True)),
         "forecast": forecast,
+    }
+
+
+def command_model(widget: Any, data: dict[str, Any] | None) -> dict[str, Any]:
+    options = widget.options
+    status = (data or {}).get("status", "running")
+    if status == "unapproved":
+        return {"layout": "list", "headline": "Needs approval",
+                "headline_detail": "Approve the exact command in Widgetry",
+                "rows": [], "empty": ""}
+    if status == "running":
+        return {"layout": "list", "headline": "Running…",
+                "headline_detail": "Approved command", "rows": [], "empty": ""}
+    output = str((data or {}).get("output", "")).strip("\n")
+    if status == "error":
+        return {"layout": "list", "headline": "Unavailable",
+                "headline_detail": f"Command exited {data.get('code', -1)}",
+                "rows": [], "empty": ""}
+    lines = output.splitlines()
+    limit = max(1, int(options.get("max_lines", 6)))
+    unit = options.get("unit", "")
+    if options.get("parse") == "number":
+        first = lines[0].strip() if lines else ""
+        try:
+            value = float(first)
+        except ValueError:
+            headline = first[:80] or "No output"
+        else:
+            headline = f"{value:g}{(' ' + unit) if unit else ''}"
+        return {"layout": "list", "headline": headline,
+                "headline_detail": "Approved command", "rows": [], "empty": ""}
+    if options.get("parse") == "lines":
+        shown = lines[:limit]
+        return {"layout": "list", "headline": shown[0] if shown else "No output",
+                "headline_detail": "Approved command",
+                "rows": [{"label": line, "value": "", "detail": ""} for line in shown[1:]],
+                "empty": ""}
+    shown = lines[:limit]
+    return {"layout": "list", "headline": shown[0][:80] if shown else "No output",
+            "headline_detail": "Approved command",
+            "rows": [{"label": line, "value": "", "detail": ""} for line in shown[1:]],
+            "empty": ""}
+
+
+COMPASS = (
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+)
+
+
+def compass(degrees: float | None) -> str:
+    if degrees is None:
+        return "–"
+    return COMPASS[int((degrees % 360) / 22.5 + 0.5) % 16]
+
+
+def wind_model(widget: Any, weather: dict[str, Any] | None,
+               now: datetime | None = None) -> dict[str, Any]:
+    options = widget.options
+    location = options["location"] or "Wind"
+    if options["latitude"] is None:
+        return {"layout": "list", "headline": "–",
+                "headline_detail": "Pick a city", "rows": [], "empty": ""}
+    if not weather:
+        return {"layout": "list", "headline": "–",
+                "headline_detail": f"{location} · waiting for data",
+                "rows": [], "empty": ""}
+    unit = "mph" if weather.get("units") == "fahrenheit" else "km/h"
+    speed = weather.get("wind")
+    direction = weather.get("wind_direction")
+    gusts = weather.get("wind_gusts")
+    headline = f"{speed:.0f} {unit}" if speed is not None else "–"
+    detail = f"{compass(direction)}"
+    if direction is not None:
+        detail += f" ({direction:.0f}°)"
+    if gusts is not None:
+        detail += f" · Gusts {gusts:.0f} {unit}"
+    rows = []
+    if options.get("show_hourly"):
+        moment = now or datetime.now()
+        for entry in weather.get("wind_hourly") or []:
+            try:
+                when = datetime.fromisoformat(entry["time"])
+            except (KeyError, ValueError):
+                continue
+            if when < moment.replace(minute=0, second=0, microsecond=0):
+                continue
+            rows.append({
+                "label": when.strftime("%-I %p"),
+                "value": f"{entry['speed']:.0f} {unit}",
+                "detail": compass(entry.get("direction")),
+            })
+            if len(rows) >= int(options.get("hours", 6)):
+                break
+    return {
+        "layout": "list",
+        "headline": headline,
+        "headline_detail": detail,
+        "rows": rows,
+        "empty": "",
     }
 
 
@@ -497,12 +608,16 @@ def _paint_backdrop(cr, backdrop, width: float, height: float) -> None:
 
     import cairo
 
-    surface, x, y, scale = backdrop
+    if len(backdrop) == 5:
+        surface, x, y, scale_x, scale_y = backdrop
+    else:
+        surface, x, y, scale_x = backdrop
+        scale_y = scale_x
     cr.save()
     _rounded(cr, 0, 0, width, height, RADIUS)
     cr.clip()
     cr.translate(x, y)
-    cr.scale(scale, scale)
+    cr.scale(scale_x, scale_y)
     cr.set_source_surface(surface, 0, 0)
     cr.get_source().set_filter(cairo.FILTER_BILINEAR)
     cr.get_source().set_extend(cairo.EXTEND_PAD)
@@ -634,11 +749,18 @@ def card_height(cr, model: dict[str, Any], width: float) -> float:
     return 108
 
 
+_MEASURE_SURFACE = None
+_MEASURE_CONTEXT = None
+
+
 def measure(model: dict[str, Any], width: float) -> float:
     import cairo
 
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
-    return card_height(cairo.Context(surface), model, width)
+    global _MEASURE_SURFACE, _MEASURE_CONTEXT
+    if _MEASURE_SURFACE is None:
+        _MEASURE_SURFACE = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
+        _MEASURE_CONTEXT = cairo.Context(_MEASURE_SURFACE)
+    return card_height(_MEASURE_CONTEXT, model, width)
 
 
 # -- Drawing -------------------------------------------------------------

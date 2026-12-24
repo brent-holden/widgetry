@@ -40,7 +40,7 @@ describe('normalizeConfig', () => {
 
     it('skips unknown widget types and keeps the rest', () => {
         const result = normalizeConfig(config([
-            widget('a', 'command'), widget('b', 'toString'), widget('c', 'cpu'),
+            widget('a', 'spreadsheet'), widget('b', 'toString'), widget('c', 'cpu'),
         ]));
         assertEqual(result.widgets.map(item => item.id), ['c']);
     });
@@ -77,6 +77,19 @@ describe('normalizeConfig', () => {
         assert(!isValidId('_a') && !isValidId('9'.repeat(65)) && !isValidId(null));
     });
 
+    it('keeps a valid stack and drops an invalid one', () => {
+        const [stacked] = normalizeConfig(config([
+            widget('a', 'clock', {stack: 'desk'}),
+        ])).widgets;
+        assertEqual(stacked.stack, 'desk');
+        const [bad] = normalizeConfig(config([
+            widget('b', 'clock', {stack: 'bad space'}),
+        ])).widgets;
+        assert(!('stack' in bad));
+        assert(validateConfig(config([widget('c', 'clock', {stack: 'desk'})]), zoneExists).ok);
+        assert(!validateConfig(config([widget('d', 'clock', {stack: 'bad space'})]), zoneExists).ok);
+    });
+
     it('keeps per-widget accent and opacity, and drops invalid ones', () => {
         const [kept] = normalizeConfig(config([
             widget('a', 'clock', {accent: 'yellow', opacity: 0.5}),
@@ -95,7 +108,7 @@ describe('validateConfig', () => {
     it('accepts the starter layout and rejects what the editor rejects', () => {
         assert(validateConfig(defaultConfig(), zoneExists).ok);
         assertEqual(validateConfig(config([widget('a'), widget('a')]), zoneExists).ok, false);
-        assertEqual(validateConfig(config([widget('a', 'command')]), zoneExists).ok, false);
+        assertEqual(validateConfig(config([widget('a', 'spreadsheet')]), zoneExists).ok, false);
         assertEqual(validateConfig(config([widget('a', 'clock', {x: 1.5})]), zoneExists).ok, false);
         assertEqual(validateConfig(config([widget('w', 'world_clock',
             {options: {zones: ['Mars/Olympus']}})]), zoneExists).ok, false);

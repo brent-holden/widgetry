@@ -12,13 +12,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
+import {mediaActionRects} from '../lib/cards.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
 import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
-import {Scene, marginsFor, nearestAnchor, placeCard} from '../lib/scene.js';
+import {Scene, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
@@ -66,9 +67,12 @@ export class Desktop {
         this._configMonitor = null;
         this._reloadSource = 0;
         this._editMode = false;
+        this._hidden = false;
         this._editorNames = new Set();
         this._editWatchIds = [];
         this._drag = null;
+        this._stackPlacements = new Map();
+        this._stackLeaders = new Map();
         this._dragGrab = null;
         this._dragMotionId = 0;
         this._dragReleaseId = 0;
@@ -83,10 +87,16 @@ export class Desktop {
         this._clockFormatId = this._interfaceSettings.connect(
             'changed::clock-format', () => this._rebuild());
         this._monitorsId = Main.layoutManager.connect(
-            'monitors-changed', () => this._rebuild());
+            'monitors-changed', () => {
+                this._publishWorkAreas();
+                this._rebuild();
+            });
         // The top bar, docks and panels change the work area after start-up.
         this._workAreasId = global.display.connect(
-            'workareas-changed', () => this._reposition());
+            'workareas-changed', () => {
+                this._publishWorkAreas();
+                this._reposition();
+            });
         this._overviewShowingId = Main.overview.connect(
             'showing', () => this._setActorsVisible(false));
         this._overviewHiddenId = Main.overview.connect(
@@ -100,6 +110,7 @@ export class Desktop {
         this._startConfigMonitor();
         this._loadConfig();
         this._watchConfigurators();
+        this._publishWorkAreas();
 
         this._tickId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, TICK_MS, () => {
             this._time('tick', () => this._tick());
@@ -311,7 +322,8 @@ export class Desktop {
     }
 
     _setActorEditMode(entry) {
-        entry.actor.reactive = this._editMode;
+        const interactive = entry.widget.type === 'now_playing';
+        entry.actor.reactive = this._editMode || interactive;
         entry.actor.track_hover = this._editMode;
     }
 
@@ -324,8 +336,11 @@ export class Desktop {
     }
 
     _setActorsVisible(visible) {
+        this._hidden = !visible;
         for (const entry of this._actors.values())
             entry.actor.visible = visible;
+        if (visible && this._config)
+            this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
     }
 
     _isDark() {
@@ -338,12 +353,62 @@ export class Desktop {
         return this._interfaceSettings.get_string('clock-format');
     }
 
+    // Vertical flow groups: the first member leads, the rest follow below it
+    // (above it for bottom anchors). Positions are in monitor pixels.
+    _layoutStacks() {
+        if (!this._config)
+            return;
+        const scale = this._config.appearance.scale;
+        this._stackPlacements = stackPlacements(
+            this._scene.entries(),
+            index => Main.layoutManager.getWorkAreaForMonitor(index),
+            scale,
+        );
+        this._stackLeaders = new Map();
+        for (const [id, placement] of this._stackPlacements) {
+            const leader = this._actors.get(placement.leaderId);
+            if (leader)
+                this._stackLeaders.set(id, leader);
+        }
+    }
+
+    // Tells the GTK editors the real work area, so their previews match panels
+    // that are hidden or on another edge.
+    _publishWorkAreas() {
+        const monitors = (Main.layoutManager.monitors || []).map((monitor, index) => {
+            const area = Main.layoutManager.getWorkAreaForMonitor(index);
+            return {
+                x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
+                workArea: {x: area.x, y: area.y, width: area.width, height: area.height},
+            };
+        });
+        const directory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
+        GLib.mkdir_with_parents(directory, 0o700);
+        const path = GLib.build_filenamev([directory, 'workarea.json']);
+        const bytes = new GLib.Bytes(new TextEncoder().encode(JSON.stringify({monitors})));
+        try {
+            Gio.File.new_for_path(path).replace_contents_bytes_async(
+                bytes, null, false, Gio.FileCreateFlags.PRIVATE, null,
+                (file, result) => {
+                    try {
+                        file.replace_contents_finish(result);
+                    } catch (error) {
+                        if (!this._destroyed)
+                            console.warn(`Widgetry: could not publish work areas: ${error}`);
+                    }
+                });
+        } catch (error) {
+            console.warn(`Widgetry: could not publish work areas: ${error}`);
+        }
+    }
+
     // Moves the existing actors (after an edit that only changed positions,
     // or a work-area change).
     _reposition() {
         if (!this._config)
             return;
         this._scene.moveWidgets(this._config);
+        this._layoutStacks();
         for (const entry of this._actors.values())
             this._position(entry);
     }
@@ -361,14 +426,19 @@ export class Desktop {
             appearance.theme, appearance.accent, appearance.opacity, this._isDark());
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
         for (const entry of this._scene.setConfig(this._config)) {
-            entry.actor = new St.DrawingArea({reactive: this._editMode});
+            entry.actor = new St.DrawingArea({
+                reactive: this._editMode || entry.widget.type === 'now_playing',
+            });
             entry.actor.track_hover = this._editMode;
             entry.actor.connect('repaint', area => this._paint(entry, area));
             entry.actor.connect('button-press-event', (actor, event) =>
                 this._onWidgetButtonPress(entry, actor, event));
+            entry.actor.connect('button-release-event', (actor, event) =>
+                this._onWidgetButtonRelease(entry, actor, event));
             parent.add_child(entry.actor);
             this._actors.set(entry.widget.id, entry);
         }
+        this._layoutStacks();
         // Within the tick budget; cards left over are due at the next tick.
         this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
     }
@@ -382,7 +452,10 @@ export class Desktop {
         const height = Math.ceil((entry.height + SHADOW * 2) * scale);
         if (entry.actor.width !== width || entry.actor.height !== height)
             entry.actor.set_size(width, height);
-        this._position(entry);
+        if (this._stackPlacements.size)
+            this._reposition();
+        else
+            this._position(entry);
         entry.actor.queue_repaint();
     }
 
@@ -416,6 +489,22 @@ export class Desktop {
         const monitors = Main.layoutManager.monitors || [];
         if (monitors.length === 0)
             return;
+        const stacked = this._stackPlacements.get(entry.widget.id);
+        if (stacked) {
+            const monitor = monitors[Math.min(stacked.monitor, monitors.length - 1)];
+            const scale = this._config.appearance.scale;
+            const margin = SHADOW * scale;
+            const width = Math.ceil(stacked.width + SHADOW * 2 * scale);
+            const height = Math.ceil(stacked.height + SHADOW * 2 * scale);
+            if (entry.actor.width !== width || entry.actor.height !== height)
+                entry.actor.set_size(width, height);
+            entry.actor.set_position(
+                Math.round(stacked.x - margin), Math.round(stacked.y - margin));
+            entry.monitor = monitor;
+            entry.cardX = stacked.x - monitor.x;
+            entry.cardY = stacked.y - monitor.y;
+            return;
+        }
         const index = Math.min(entry.widget.monitor, monitors.length - 1);
         const area = Main.layoutManager.getWorkAreaForMonitor(index);
         const place = placeCard(entry.widget, entry.height, area, this._config.appearance.scale);
@@ -439,6 +528,7 @@ export class Desktop {
             x: (backdrop.x - entry.cardX) / scale,
             y: (backdrop.y - entry.cardY) / scale,
             scale: backdrop.scale / scale,
+            scaleY: (backdrop.scaleY ?? backdrop.scale) / scale,
         };
     }
 
@@ -448,8 +538,29 @@ export class Desktop {
     }
 
     _refreshType(type) {
-        if (!this._destroyed)
+        if (!this._destroyed && !this._hidden)
             this._scene.refreshType(type);
+    }
+
+    // -- Interactive cards ------------------------------------------------
+    _onWidgetButtonRelease(entry, _actor, event) {
+        if (this._editMode || !entry.model?.actions || !entry.monitor)
+            return false;
+        const [x, y] = event.get_coords();
+        const scale = this._config.appearance.scale;
+        const localX = (x - (entry.monitor.x + entry.cardX)) / scale;
+        const localY = (y - (entry.monitor.y + entry.cardY)) / scale;
+        const action = mediaActionRects(entry.widget.width).find(rect =>
+            localX >= rect.x && localX <= rect.x + rect.width &&
+            localY >= rect.y && localY <= rect.y + rect.height);
+        if (!action)
+            return false;
+        const method = {
+            previous: 'Previous', playpause: 'PlayPause', next: 'Next',
+        }[action.id];
+        if (method)
+            this._providers.mpris(entry.model.busName, method);
+        return true;
     }
 
     // -- Desktop dragging ------------------------------------------------
@@ -463,6 +574,8 @@ export class Desktop {
     _beginDrag(entry, x, y) {
         if (!this._editMode || this._drag || !entry?.actor || !this._config)
             return false;
+        // Dragging any member moves the whole stack by its leader.
+        entry = this._stackLeaders.get(entry.widget.id) ?? entry;
         const monitors = Main.layoutManager.monitors || [];
         if (!monitors.length)
             return false;
@@ -629,6 +742,7 @@ export class Desktop {
 
     // -- Rendering ------------------------------------------------------
     _tick() {
-        this._scene.tick(GLib.get_monotonic_time() / 1000);
+        if (!this._hidden)
+            this._scene.tick(GLib.get_monotonic_time() / 1000);
     }
 }

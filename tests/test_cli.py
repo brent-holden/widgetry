@@ -65,6 +65,34 @@ def test_add_list_set_move_remove(config_file, capsys):
     assert "Removed" in out
 
 
+def test_import_conky_and_approve_command(config_file, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    source = tmp_path / "demo.conkyrc"
+    source.write_text(
+        "conky.config = { alignment = 'top_left', gap_x = 12 };\n"
+        "conky.text = [[\nCPU ${cpu}%\n]];\n"
+    )
+    status, out, _ = run(
+        ["--config", str(config_file), "import-conky", str(source)], capsys
+    )
+    assert status == 0, out
+    store = ConfigStore(config_file).load()
+    assert store.config.widgets[-1].type == "template"
+    assert "CPU ${cpu}%" in store.config.widgets[-1].options["template"]
+
+    status, out, _ = run(
+        ["--config", str(config_file), "add", "command", "--arg", "printf", "--arg", "hello"],
+        capsys,
+    )
+    assert status == 0, out
+    command_id = out.strip().split()[-1]
+    status, out, _ = run(
+        ["--config", str(config_file), "approve", command_id], capsys
+    )
+    assert status == 0, out
+    assert "Approved" in out
+
+
 def test_set_rejects_unknown_field_and_bad_bool(config_file, capsys):
     save_config(default_config(), config_file)
     widget_id = ConfigStore(config_file).load().config.widgets[0].id

@@ -88,10 +88,12 @@ export function forecastUrl(latitude, longitude, units) {
         latitude: latitude.toFixed(4),
         longitude: longitude.toFixed(4),
         current: 'temperature_2m,apparent_temperature,relative_humidity_2m,' +
-            'weather_code,is_day,wind_speed_10m',
+            'weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
+        hourly: 'wind_speed_10m,wind_direction_10m',
         daily: 'weather_code,temperature_2m_max,temperature_2m_min',
         timezone: 'auto',
         forecast_days: '4',
+        forecast_hours: '24',
         temperature_unit: units,
         wind_speed_unit: units === 'fahrenheit' ? 'mph' : 'kmh',
     };
@@ -136,11 +138,24 @@ export function parseForecast(payload, units, fetchedAt) {
             break;
         days.push({date: String(dates[index]), code: Number(code), max: high, min: low});
     }
+    const hourly = payload.hourly && typeof payload.hourly === 'object' ? payload.hourly : {};
+    const windHourly = [];
+    const times = Array.isArray(hourly.time) ? hourly.time : [];
+    for (let index = 0; index < Math.min(24, times.length); index++) {
+        const speed = number(hourly.wind_speed_10m?.[index]);
+        const direction = number(hourly.wind_direction_10m?.[index]);
+        if (speed === null || direction === null)
+            break;
+        windHourly.push({time: String(times[index]), speed, direction});
+    }
     return {
         temperature,
         apparent: number(current.apparent_temperature),
         humidity: number(current.relative_humidity_2m),
         wind: number(current.wind_speed_10m),
+        wind_direction: number(current.wind_direction_10m),
+        wind_gusts: number(current.wind_gusts_10m),
+        wind_hourly: windHourly,
         code: Number(current.weather_code) || 0,
         is_day: current.is_day !== 0,
         units,

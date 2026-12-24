@@ -8,7 +8,8 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {drawCard, rounded} from '../lib/render.js';
-import {cardOrigin, marginsFor, nearestAnchor, placeCard} from '../lib/scene.js';
+import {cardOrigin, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
+import {workAreaFor} from '../lib/workarea.js';
 import {roundHalfEven} from '../lib/stats.js';
 
 export const PANEL_HEIGHT = 32; // GNOME's top bar (an assumption, as in the Python editor)
@@ -30,8 +31,33 @@ export function displayGeometries() {
     return result.length ? result : [DEFAULT_MONITOR];
 }
 
-export function workArea(monitor) {
-    return {x: 0, y: PANEL_HEIGHT, width: monitor.width, height: monitor.height - PANEL_HEIGHT};
+export function workArea(monitor, index = 0) {
+    const fallback = {
+        x: monitor.x,
+        y: monitor.y + PANEL_HEIGHT,
+        width: monitor.width,
+        height: monitor.height - PANEL_HEIGHT,
+    };
+    return workAreaFor(index, fallback);
+}
+
+// Panel strips between the monitor edge and the work area (top, bottom, left,
+// right), in monitor-relative coordinates.
+export function panelRects(monitor, area) {
+    const left = Math.max(0, area.x - monitor.x);
+    const right = Math.max(0, monitor.x + monitor.width - area.x - area.width);
+    const top = Math.max(0, area.y - monitor.y);
+    const bottom = Math.max(0, monitor.y + monitor.height - area.y - area.height);
+    const rects = [];
+    if (top > 0)
+        rects.push({x: 0, y: 0, width: monitor.width, height: top});
+    if (bottom > 0)
+        rects.push({x: 0, y: monitor.height - bottom, width: monitor.width, height: bottom});
+    if (left > 0)
+        rects.push({x: 0, y: top, width: left, height: area.height});
+    if (right > 0)
+        rects.push({x: monitor.width - right, y: top, width: right, height: area.height});
+    return rects;
 }
 
 export class DesktopCanvas {
@@ -93,7 +119,7 @@ export class DesktopCanvas {
         return {
             ox: (width - monitor.width * scale) / 2,
             oy: (height - monitor.height * scale) / 2,
-            scale, monitor, area: workArea(monitor),
+            scale, monitor, area: workArea(monitor, this.monitorIndex),
         };
     }
 
@@ -102,9 +128,18 @@ export class DesktopCanvas {
     cards(frame = this.frame()) {
         const appScale = this._ctx.scale();
         const cards = [];
+        const stacks = stackPlacements(this._ctx.scene.entries(), () => frame.area, appScale);
         for (const entry of this._ctx.scene.entries()) {
             if (!entry.model || this._monitorFor(entry.widget) !== Math.min(this.monitorIndex, this._monitors().length - 1))
                 continue;
+            const stacked = stacks.get(entry.widget.id);
+            if (stacked) {
+                cards.push({
+                    entry, x: stacked.x, y: stacked.y,
+                    width: stacked.width, height: stacked.height,
+                });
+                continue;
+            }
             const width = entry.widget.width * appScale;
             const height = entry.height * appScale;
             const [x, y] = cardOrigin(entry.widget, width, height, frame.area);
@@ -236,8 +271,11 @@ export class DesktopCanvas {
             cr.restore();
         }
         cr.setSourceRGBA(0, 0, 0, 0.85);
-        cr.rectangle(ox, oy, monitor.width * scale, PANEL_HEIGHT * scale);
-        cr.fill();
+        for (const rect of panelRects(monitor, frame.area)) {
+            cr.rectangle(ox + rect.x * scale, oy + rect.y * scale,
+                rect.width * scale, rect.height * scale);
+            cr.fill();
+        }
         if (this._drag)
             this._drawGrid(cr, frame);
         for (const card of this.cards(frame)) {
@@ -249,6 +287,7 @@ export class DesktopCanvas {
                 x: (backdrop.x - place.cardX) / appScale,
                 y: (backdrop.y - place.cardY) / appScale,
                 scale: backdrop.scale / appScale,
+                scaleY: (backdrop.scaleY ?? backdrop.scale) / appScale,
             } : null;
             cr.save();
             cr.translate(ox + card.x * scale, oy + card.y * scale);
