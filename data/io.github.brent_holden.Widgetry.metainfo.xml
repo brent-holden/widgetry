@@ -51,6 +51,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.7.0" date="2026-12-24">
+      <description>
+        <p>Twenty-one new widgets (stocks, news, sports, transit, air quality, GitHub, email, Home Assistant, Pi-hole, Syncthing, parcels, tasks, backups, a focus timer, clipboard history, a photo frame and more), clickable cards, community plugins with reviewed permissions, a widget gallery with search and suggestions, layout export, import and sync, battery and fullscreen power saving, and keyboard, screen reader and high-contrast support.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-24">
       <description>
         <p>Conky-style templates and config import, approved Command widgets, stacks, interactive media controls, a Wind widget, panel-aware previews, slideshow and stretched wallpaper support, and faster drawing.</p>
