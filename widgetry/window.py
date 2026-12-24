@@ -1294,8 +1294,14 @@ class WidgetryWindow(Adw.ApplicationWindow):
             "not-installed": ("The desktop part of Widgetry is not installed.", "Setup Help", "help"),
             "missing-tool": ("GNOME extension tools are unavailable; desktop widgets cannot run yet.", "", ""),
         }
-        title, label, action = messages.get(
-            state, ("Could not tell whether desktop widgets are running.", "Retry", "retry"))
+        if state in ("not-installed", "missing-tool") and \
+                shell.bundled_extension_path() is not None:
+            title, label, action = (
+                "The desktop extension is not installed.", "Install", "install"
+            )
+        else:
+            title, label, action = messages.get(
+                state, ("Could not tell whether desktop widgets are running.", "Retry", "retry"))
         self.banner.set_title(title)
         self.banner.set_button_label(label)
         self._banner_action = action
@@ -1307,8 +1313,17 @@ class WidgetryWindow(Adw.ApplicationWindow):
             result = shell.enable()
             if result == "queued":
                 self.toast("Desktop widgets will start after you log out and back in")
+            elif result == "pending":
+                self.toast("Log out and back in, then choose Enable again")
             elif result == "failed":
                 self.toast("Could not enable desktop widgets")
+            self._update_extension_banner()
+        elif self._banner_action == "install":
+            installed, message = shell.install_extension()
+            if installed:
+                self.toast("Desktop extension installed. Log out and back in, then choose Enable.")
+            else:
+                self.toast(f"Could not install the desktop extension: {message}")
             self._update_extension_banner()
         elif self._banner_action == "retry":
             self._update_extension_banner()

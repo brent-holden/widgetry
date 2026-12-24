@@ -119,6 +119,25 @@ Packages require GNOME Shell 46–51. Network Performance uses `ping`
 (iputils), Device Batteries uses UPower, and Updates counts dnf, apt, or
 pacman updates plus Flatpak apps when those are installed.
 
+### Flatpak (local build)
+
+```bash
+packaging/build-flatpak.sh                 # needs flatpak-builder and GNOME 51 runtime/SDK
+flatpak --user install dist/widgetry.flatpak
+```
+
+The Flatpak contains the app/CLI and a bundled copy of the extension. It
+shares `~/.config/widgetry`, `~/.cache/widgetry`, and the runtime directory
+with the host extension. On first launch, choose **Install** in the banner to
+copy the extension into your user extension folder, log out and back in, then
+choose **Enable**.
+
+The sandbox can install and enable **its own** user extension: it has write
+access only to that extension's directory and uses GNOME Shell's D-Bus API to
+enable it. It cannot install a system-wide extension, and GNOME Shell must
+rediscover a newly installed extension at login before it can be enabled.
+Run the CLI with `flatpak run io.github.brent_holden.Widgetry <command>`.
+
 ### From a checkout (per user, no root)
 
 Dependencies on Fedora:

@@ -95,6 +95,8 @@ the editor can be closed after configuration.
 - [x] Updates reads apt and pacman caches as well as dnf.
 - [x] CI builds all three packages and install-tests each on a clean system;
       a release workflow attaches them to GitHub Releases.
+- [x] Local Flatpak build (`packaging/build-flatpak.sh`) with shared
+      config/cache and scoped install/enable of its own user extension.
 
 ## In progress: 0b-1 (on `main`, unreleased)
 

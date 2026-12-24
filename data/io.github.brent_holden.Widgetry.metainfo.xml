@@ -46,6 +46,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.5.0" date="2026-12-24">
+      <description>
+        <p>Flatpak package with shared configuration and scoped install/enable of the user extension, plus a banner action to install the bundled extension.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-23">
       <description>
         <p>Direct desktop dragging while the app or Settings window is open, per-widget accent and opacity, vertical auto-stacking that avoids overlaps, and a visible alignment grid while dragging.</p>
