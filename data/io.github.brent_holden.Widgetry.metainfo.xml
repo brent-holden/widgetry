@@ -46,6 +46,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.6.0" date="2026-12-24">
+      <description>
+        <p>Conky-style templates and config import, approved Command widgets, stacks, interactive media controls, a Wind widget, panel-aware previews, slideshow and stretched wallpaper support, and faster drawing.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-24">
       <description>
         <p>Flatpak package with shared configuration and scoped install/enable of the user extension, plus a banner action to install the bundled extension.</p>
