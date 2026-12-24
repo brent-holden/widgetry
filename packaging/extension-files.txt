@@ -11,6 +11,7 @@ lib/io.js
 lib/providers.js
 lib/render.js
 lib/stats.js
+lib/store.js
 lib/weather.js
 metadata.json
 shell/calendar.js
