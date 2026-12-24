@@ -9,6 +9,12 @@ import {ConfigStore, lockIsStale, ops, serialize, startTime} from '../../gnome-e
 import {assert, assertEqual, describe, it} from './harness.js';
 import {marker, sleep} from './helpers.js';
 
+async function until(predicate, timeoutMs = 2000) {
+    for (let waited = 0; waited < timeoutMs && !predicate(); waited += 10)
+        await sleep(10);
+    return predicate();
+}
+
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const ROOTS = ['/var/tmp', '/tmp'];
 
@@ -418,5 +424,210 @@ describe('store: drags', () => {
         assertEqual([widget.x, widget.y, widget.anchor], [50, 100, 'top-left']);
         assert(store.stats.writes <= 10, `${store.stats.writes} writes`);
         assert(store.stats.writes >= 2, 'drags were not written while dragging');
+    });
+});
+
+const asRoot = new Gio.Credentials().get_unix_user() === 0; // root ignores file modes
+
+function chmod(path, mode) {
+    const info = new Gio.FileInfo();
+    info.set_attribute_uint32('unix::mode', mode);
+    Gio.File.new_for_path(path).set_attributes_from_info(info, Gio.FileQueryInfoFlags.NONE, null);
+}
+
+function inode(path) {
+    return Gio.File.new_for_path(path).query_info('unix::inode', Gio.FileQueryInfoFlags.NONE, null)
+        .get_attribute_uint64('unix::inode');
+}
+
+describe('store: close', () => {
+    onBothFilesystems('an edit made during the last write is saved on close', async dir => {
+        let closing = null;
+        const path = `${dir}/config.json`;
+        GLib.file_set_contents(path, serialize(threeWidgets()));
+        // The user edits while the first write is in flight, then closes.
+        const store = new ConfigStore({path, hooks: {beforeWrite: () => {
+            if (!closing) {
+                store.apply(ops.setField('b', 'title', 'SECOND'));
+                closing = store.close();
+            }
+        }}});
+        await store.load();
+        store.apply(ops.setField('a', 'title', 'FIRST'));
+        await until(() => closing !== null);
+        await closing;
+        assertEqual(titles(path).slice(0, 2), ['FIRST', 'SECOND']);
+        assertEqual(store.pending, 0);
+    });
+
+    onBothFilesystems('close waits for another writer holding the lock for 300 ms', async dir => {
+        const {path, store} = await seeded(dir);
+        GLib.file_set_contents(`${path}.lock`, await myLock('python-cli'));
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
+            GLib.unlink(`${path}.lock`);
+            return GLib.SOURCE_REMOVE;
+        });
+        await sleep(50);
+        store.apply(ops.setField('c', 'title', 'AFTER LOCK'));
+        await store.close();
+        assertEqual(titles(path)[2], 'AFTER LOCK');
+        assertEqual(store.pending, 0);
+    });
+
+    onBothFilesystems('edits that cannot be saved before the deadline are reported', async dir => {
+        const statuses = [];
+        const {path, store} = await seeded(dir, threeWidgets(),
+            {closeDrainMs: 300, onStatus: status => statuses.push(status)});
+        GLib.file_set_contents(`${path}.lock`, await myLock('stuck'));
+        store.apply(ops.setField('a', 'title', 'Never'));
+        const started = GLib.get_monotonic_time();
+        await store.close();
+        assert((GLib.get_monotonic_time() - started) / 1000 < 1500, 'close took too long');
+        const lost = statuses.find(status => status.kind === 'lost');
+        assert(lost && /1 change\(s\) could not be saved/.test(lost.message), JSON.stringify(statuses));
+        assertEqual(titles(path)[0], 'Clock');
+        GLib.unlink(`${path}.lock`);
+    });
+});
+
+describe('store: read-only files and folders', () => {
+    onBothFilesystems('a 0500 folder makes the store read-only and keeps its mode', async dir => {
+        if (asRoot)
+            return;
+        const folder = `${dir}/widgetry`;
+        GLib.mkdir_with_parents(folder, 0o700);
+        const path = `${folder}/config.json`;
+        GLib.file_set_contents(path, serialize(threeWidgets()));
+        const before = read(path);
+        chmod(folder, 0o500);
+        try {
+            const statuses = [];
+            const store = new ConfigStore({path, onStatus: status => statuses.push(status.kind)});
+            await store.load();
+            assert(store.readOnly, 'not read-only');
+            assertEqual(store.readOnlyReason, 'the configuration folder is read-only');
+            assertEqual(store.apply(ops.setField('a', 'title', 'X')), false);
+            await store.close();
+            assertEqual(mode(folder), 0o500);
+            assertEqual(read(path), before);
+            assert(statuses.includes('readonly'));
+        } finally {
+            chmod(folder, 0o700);
+        }
+    });
+
+    onBothFilesystems('a missing config in a 0500 folder is read-only too', async dir => {
+        if (asRoot)
+            return;
+        const folder = `${dir}/widgetry`;
+        GLib.mkdir_with_parents(folder, 0o500);
+        chmod(folder, 0o500);
+        try {
+            const store = new ConfigStore({path: `${folder}/config.json`});
+            await store.load();
+            assert(store.readOnly && store.readOnlyReason === 'the configuration folder is read-only');
+            assertEqual(mode(folder), 0o500);
+        } finally {
+            chmod(folder, 0o700);
+        }
+    });
+
+    onBothFilesystems('a 0400 file makes the store read-only', async dir => {
+        if (asRoot)
+            return;
+        const path = `${dir}/config.json`;
+        GLib.file_set_contents(path, serialize(threeWidgets()));
+        chmod(path, 0o400);
+        const store = new ConfigStore({path});
+        await store.load();
+        assert(store.readOnly, 'not read-only');
+        assertEqual(store.readOnlyReason, 'the configuration file is read-only');
+        assertEqual(store.apply(ops.setField('a', 'title', 'X')), false);
+        chmod(path, 0o600);
+    });
+
+    onBothFilesystems('a file made read-only after loading turns the store read-only on save', async dir => {
+        if (asRoot)
+            return;
+        const statuses = [];
+        let changed = 0;
+        const {path, store} = await seeded(dir, threeWidgets(), {
+            onStatus: status => statuses.push(status.kind), onChange: () => changed++,
+        });
+        chmod(path, 0o400);
+        const before = read(path);
+        store.apply(ops.setField('a', 'title', 'Refused'));
+        await store.flush();
+        assert(store.readOnly && store.readOnlyReason === 'the configuration file is read-only', store.readOnlyReason);
+        assertEqual(store.pending, 0);
+        assertEqual(store.config.widgets[0].title, 'Clock'); // the display shows the file again
+        assertEqual(read(path), before);
+        assert(statuses.includes('readonly') && changed > 0);
+        chmod(path, 0o600);
+    });
+});
+
+describe('store: lock break race', () => {
+    onBothFilesystems('a breaker that loses a live lock to a third writer leaves one writer', async dir => {
+        const path = `${dir}/config.json`;
+        GLib.file_set_contents(path, serialize(threeWidgets()));
+        GLib.file_set_contents(`${path}.lock`, await myLock('dead', {pid: 2 ** 22 + 11}));
+        const third = await myLock('third-writer');
+        let firstLocked;
+        const firstHasLock = new Promise(resolve => {
+            firstLocked = resolve;
+        });
+        let interleaved = false;
+        // B judged the dead lock stale, then is delayed until A holds a new
+        // lock; B moves A's lock aside, and C creates a lock in that gap.
+        const second = new ConfigStore({path, hooks: {
+            beforeBreak: async () => {
+                if (!interleaved)
+                    await firstHasLock;
+            },
+            afterBreakMove: () => {
+                if (!interleaved) {
+                    interleaved = true;
+                    GLib.file_set_contents(`${path}.lock`, third);
+                }
+            },
+        }});
+        const first = new ConfigStore({path, hooks: {afterLock: () => firstLocked()}});
+        await Promise.all([first.load(), second.load()]);
+        second.apply(ops.setField('b', 'title', 'Second'));
+        const two = second.flush();
+        await sleep(30);
+        first.apply(ops.setField('a', 'title', 'First'));
+        const one = first.flush();
+        await until(() => interleaved, 3000);
+        await sleep(300);
+        // C holds the lock: neither A (whose lock vanished) nor B may write.
+        assertEqual(titles(path).slice(0, 2), ['Clock', 'CPU']);
+        assertEqual(read(`${path}.lock`), third);
+        assert(first.stats.lock_lost >= 1, 'A did not notice it lost the lock');
+        GLib.unlink(`${path}.lock`); // C finishes
+        await Promise.all([one, two]);
+        await Promise.all([first.flush(), second.flush()]);
+        assertEqual(titles(path).slice(0, 2), ['First', 'Second']);
+    });
+});
+
+describe('store: symlinks', () => {
+    onBothFilesystems('a symlinked config is replaced atomically and keeps the link', async dir => {
+        GLib.mkdir_with_parents(`${dir}/dot`, 0o700);
+        const target = `${dir}/dot/config.json`;
+        GLib.file_set_contents(target, serialize(threeWidgets()));
+        const path = `${dir}/config.json`;
+        Gio.File.new_for_path(path).make_symbolic_link('dot/config.json', null);
+        const before = inode(target);
+        const store = new ConfigStore({path});
+        await store.load();
+        store.apply(ops.setField('a', 'title', 'Atomic'));
+        await store.flush();
+        assert(inode(target) !== before, 'the target was rewritten in place, not replaced');
+        assert(Gio.File.new_for_path(path).query_info('standard::is-symlink',
+            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null).get_is_symlink(), 'the link was replaced');
+        assertEqual(readJson(target).widgets[0].title, 'Atomic');
+        assertEqual(store.lockPath, `${target}.lock`);
     });
 });

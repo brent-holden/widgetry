@@ -276,7 +276,11 @@ IDs can be abbreviated as long as the prefix is unique.
 
 The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally
 `~/.config/widgetry/config.json`). Writes are atomic and the file is private
-(`0600`). A malformed or newer configuration is never silently replaced.
+(`0600`). A malformed or newer configuration is never silently replaced. If
+you make the file or its folder read-only, every Widgetry editor treats the
+layout as read-only and leaves the permissions as they are. If `config.json`
+is a symbolic link (for example into a dotfiles repository), Widgetry
+replaces the file it points to and keeps the link.
 
 `WIDGETRY_CONFIG` overrides the file path; `WIDGETRY_CONFIG_DIR` overrides its
 parent directory.
