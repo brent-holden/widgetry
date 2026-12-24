@@ -135,6 +135,36 @@ async function makeDirectoryWithParents(file, cancellable) {
     }
 }
 
+async function setMode(file, mode, cancellable) {
+    const info = new Gio.FileInfo();
+    info.set_attribute_uint32('unix::mode', mode);
+    await new Promise((resolve, reject) => {
+        file.set_attributes_async(info, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT,
+            cancellable, (source, result) => {
+                try {
+                    source.set_attributes_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
+// Creates `path` and any missing parents, each new one private (0700). An
+// existing directory is left exactly as it is, also its mode: a user who
+// made ~/.config/widgetry read-only keeps it read-only. Rejects on failure.
+export async function makeDirectories(path, cancellable = null) {
+    const missing = [];
+    for (let file = Gio.File.new_for_path(path); file && !await existsAsync(file.get_path(), cancellable);
+        file = file.get_parent())
+        missing.unshift(file);
+    for (const file of missing) {
+        await makeDirectory(file, cancellable);
+        await setMode(file, 0o700, cancellable);
+    }
+}
+
 // Creates `path` (and missing parents) and makes it private (0700), also
 // when it already existed with a wider mode. Rejects on failure.
 export async function ensurePrivateDir(path, cancellable = null) {

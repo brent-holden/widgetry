@@ -170,3 +170,139 @@ def test_invalid_refresh_and_opacity_are_rejected():
     config.appearance.opacity = 0.0
     with pytest.raises(ValidationError):
         config.appearance.validate()
+
+# -- Conflict safety (PARITY_PLAN.md 5.3) ----------------------------------
+from pathlib import Path  # noqa: E402
+
+from widgetry import model as model_module  # noqa: E402
+
+VECTORS = json.loads((Path(__file__).parent / "fixtures" / "lock_vectors.json").read_text())
+
+
+def test_lock_vectors_shared_with_javascript(tmp_path):
+    (tmp_path / "sys" / "kernel" / "random").mkdir(parents=True)
+    (tmp_path / "sys" / "kernel" / "random" / "boot_id").write_text(VECTORS["boot_id"] + "\n")
+    for pid, text in VECTORS["proc"].items():
+        (tmp_path / pid).mkdir()
+        (tmp_path / pid / "stat").write_text(text)
+    for vector in VECTORS["vectors"]:
+        stale = model_module.lock_is_stale(vector["lock"], vector["age"], proc_root=tmp_path)
+        assert ("stale" if stale else "live") == vector["expected"], vector["name"]
+
+
+def test_signature_is_taken_before_the_rename_and_survives_it(config_file):
+    store = ConfigStore(config_file)
+    store.save()
+    info = config_file.stat()
+    assert store.signature == (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    reloaded = ConfigStore(config_file).load()
+    assert reloaded.signature == store.signature
+
+
+def test_save_refuses_to_overwrite_an_outside_change(config_file):
+    first = ConfigStore(config_file)
+    first.save()
+    second = ConfigStore(config_file).load()
+    second.config.widgets[0].title = "From prefs"
+    second.save(tool="prefs")
+    first.config.widgets[1].title = "Stale edit"
+    with pytest.raises(model_module.ConfigConflict):
+        first.save()
+    on_disk = ConfigStore(config_file).load().config
+    assert on_disk.widgets[0].title == "From prefs" and on_disk.widgets[1].title != "Stale edit"
+    # A fresh load then saves normally.
+    first.load()
+    first.config.widgets[1].title = "Retried"
+    first.save()
+    assert ConfigStore(config_file).load().config.widgets[1].title == "Retried"
+
+
+def test_save_takes_and_releases_the_lock(config_file):
+    store = ConfigStore(config_file)
+    store.save()
+    assert not config_file.with_name("config.json.lock").exists()
+    with model_module.config_lock(config_file, tool="prefs"):
+        with pytest.raises(model_module.ConfigBusy):
+            store.save()  # our own pid holds a live lock: busy after the timeout
+        store.save(locked=True)  # the holder may write
+    assert not config_file.with_name("config.json.lock").exists()
+
+
+def test_stale_locks_are_broken(config_file):
+    store = ConfigStore(config_file)
+    lock = config_file.with_name("config.json.lock")
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(json.dumps({"pid": 2 ** 22 + 5, "boot_id": "x", "start_time": "1", "tool": "dead"}))
+    store.save()
+    assert not lock.exists()
+    lock.write_text("")
+    os.utime(lock, (0, 0))  # unreadable and old
+    store.save()
+    assert sorted(path.name for path in config_file.parent.iterdir()) == ["config.json"]
+
+
+def test_lock_directory_is_private(tmp_path):
+    path = tmp_path / "new" / "widgetry" / "config.json"
+    with model_module.config_lock(path):
+        assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
+def test_a_breaker_losing_our_lock_to_a_third_writer_stops_our_save(config_file, monkeypatch):
+    # B moves A's fresh lock aside (it judged an older lock stale), and C
+    # creates a lock before B can put A's back: A must not write.
+    store = ConfigStore(config_file)
+    store.save()
+    before = config_file.read_text()
+    lock = config_file.with_name("config.json.lock")
+    third = json.dumps({"pid": os.getpid(), "boot_id": "c", "start_time": "1", "tool": "third"})
+    real_link = os.link
+
+    def link_after_third_writer(source, destination):
+        with open(destination, "x") as handle:  # C wins the gap
+            handle.write(third)
+        return real_link(source, destination)
+
+    with model_module.config_lock(config_file, tool="A"):
+        monkeypatch.setattr(model_module.os, "link", link_after_third_writer)
+        model_module._break_lock(lock, examined="the stale lock B saw")
+        monkeypatch.setattr(model_module.os, "link", real_link)
+        assert lock.read_text() == third
+        store.config.widgets[0].title = "A writes alongside C"
+        with pytest.raises(model_module.ConfigBusy):
+            store.save(locked=True)
+    assert config_file.read_text() == before
+    assert lock.read_text() == third  # A never deletes C's lock
+
+
+def test_symlinked_config_is_replaced_atomically_and_keeps_the_link(tmp_path):
+    target = tmp_path / "dot" / "config.json"
+    target.parent.mkdir()
+    link = tmp_path / "widgetry" / "config.json"
+    link.parent.mkdir()
+    link.symlink_to(target)
+    store = ConfigStore(link)
+    store.save()
+    first = target.stat().st_ino
+    store.config.widgets[0].title = "Through the link"
+    store.save()
+    assert link.is_symlink() and target.stat().st_ino != first
+    assert ConfigStore(link).load().config.widgets[0].title == "Through the link"
+    assert not link.with_name("config.json.lock").exists()
+    assert model_module._lock_path(link) == target.with_name("config.json.lock")
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_read_only_folder_is_refused_and_left_alone(tmp_path):
+    folder = tmp_path / "widgetry"
+    folder.mkdir()
+    path = folder / "config.json"
+    ConfigStore(path).save()
+    folder.chmod(0o500)
+    try:
+        store = ConfigStore(path).load()
+        store.config.widgets[0].title = "nope"
+        with pytest.raises(model_module.ConfigUnavailable, match="read-only"):
+            store.save()
+        assert stat.S_IMODE(folder.stat().st_mode) == 0o500
+    finally:
+        folder.chmod(0o700)

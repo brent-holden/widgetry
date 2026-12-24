@@ -1,0 +1,31 @@
+# Every file shipped in the extension, relative to gnome-extension/. stage.sh,
+# scripts/widgetry-extension.sh and scripts/make-zip.sh read this list, and
+# tests/test_packaging.py requires every install path and the zip to match it.
+extension.js
+lib/art.js
+lib/astro.js
+lib/backdrop.js
+lib/calendar-copy.js
+lib/cards.js
+lib/config.js
+lib/facts.js
+lib/io.js
+lib/optionspec.js
+lib/providers.js
+lib/render.js
+lib/scene.js
+lib/stats.js
+lib/store.js
+lib/weather.js
+lib/zones.js
+metadata.json
+prefs.js
+prefs/canvas.js
+prefs/dialogs.js
+prefs/editor.js
+prefs/forms.js
+prefs/registry.js
+prefs/testhooks.js
+shell/calendar.js
+shell/desktop.js
+stylesheet.css

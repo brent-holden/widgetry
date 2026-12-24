@@ -167,6 +167,19 @@ Packages are written to `dist/`. All three use `packaging/stage.sh`, so they
 install identical files. CI builds each one and checks that it installs and
 runs on a clean Fedora, Ubuntu, or Arch system.
 
+### Running from `main`
+
+If you install Widgetry from a checkout of `main`, you'll find two editors:
+the **Widgetry** app in your app grid, and **Settings** for Widgetry in the
+Extensions app (after logging out and back in once).
+
+- Use the **Widgetry app** for now; the new Settings window is a preview.
+- Both edit the same file safely: if you change something in one while the
+  other is open, the Widgetry app reloads and tells you that its last change
+  was not saved.
+- The Widgetry app will be removed when the new Settings window is finished.
+- Released packages contain only the Widgetry app.
+
 ## Visual editor
 
 - **Add Widget** opens a catalog with descriptions.
@@ -179,7 +192,12 @@ runs on a clean Fedora, Ubuntu, or Arch system.
   appearance settings.
 - Changes are saved immediately; there is no Apply button.
 - If the CLI or another editor changes the JSON file, the open editor notices
-  and reloads it instead of overwriting it with stale state.
+  and reloads it instead of overwriting it with stale state. If the change
+  lands just before one of your own edits is saved, the editor reloads and
+  tells you that your last change was not saved.
+- Every Widgetry writer (the editor, the command line and the extension's
+  settings) takes a short lock while saving. A command that waits more than
+  2 seconds for it gives up with exit status 75; just run it again.
 
 ## Where the data comes from
 
@@ -258,7 +276,11 @@ IDs can be abbreviated as long as the prefix is unique.
 
 The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally
 `~/.config/widgetry/config.json`). Writes are atomic and the file is private
-(`0600`). A malformed or newer configuration is never silently replaced.
+(`0600`). A malformed or newer configuration is never silently replaced. If
+you make the file or its folder read-only, every Widgetry editor treats the
+layout as read-only and leaves the permissions as they are. If `config.json`
+is a symbolic link (for example into a dotfiles repository), Widgetry
+replaces the file it points to and keeps the link.
 
 `WIDGETRY_CONFIG` overrides the file path; `WIDGETRY_CONFIG_DIR` overrides its
 parent directory.
@@ -294,10 +316,25 @@ The extension has its own tests:
   models must match the Python editor's (the reference implementation) for
   every case. `tests/test_config_oracle.py` likewise checks the extension's
   strict config validator against the editor's on 77 configs.
+- **Settings window** (`tests/prefs/host-env.sh`, run by `tests/headless.sh`):
+  loads GNOME Shell's own preferences host code and opens the extension's
+  Settings in it under a private X server, then drives the real controls:
+  the canvas drag, every form, the city search (with a fake service),
+  presets, an outside edit, a read-only file, the "widgets are off" banner
+  and closing the window. Where the system allows it, it runs in a network
+  namespace with no network access at all.
+- **GNOME 46** (`tests/ci-ubuntu.sh`, a CI job on Ubuntu 24.04): the GJS unit
+  tests, the renderer and the Settings smoke test on gjs 1.80, GTK 4.14 and
+  libadwaita 1.5, through GNOME 46's own preferences host.
+- **Writers** (`tests/js/store.test.js`, `tests/test_store_interop.py`): the
+  lock-and-replay writer against real files on disk and tmpfs, and the new
+  writer, the Python editor and the Python command line writing one file at
+  the same time.
 - **Headless GNOME Shell** (`tests/shell/run.sh`): installs the extension zip
   into a temporary home, starts `gnome-shell --headless` on private D-Bus
   buses, and checks every widget type, moving a widget without rebuilding it,
-  `disable()` cleanup and re-enabling. It fails on any JavaScript error or
+  `disable()` cleanup, re-enabling and opening Settings through GNOME Shell
+  (inside the private test environment). It fails on any JavaScript error or
   unhandled promise rejection in the Shell log, and if any callback takes
   over 16 ms during a 10-second steady-state window (start-up, rebuilds and
   re-enabling are reported but not held to that limit). CI runs it too, and
@@ -306,7 +343,9 @@ The extension has its own tests:
 
 The extension's sources are split into `gnome-extension/lib/` (shared code
 with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that
-need GNOME Shell). If your installed extension directory
+need GNOME Shell). `packaging/extension-files.txt` lists every file the extension ships;
+`install.sh`, the packages and the zip all install exactly that list, so a
+new file must be added there. If your installed extension directory
 (`~/.local/share/gnome-shell/extensions/widgetry@brent-holden.github.io`) is a
 symbolic link to the checkout's `gnome-extension/`, `./install.sh` leaves it as
 it is.

@@ -1,0 +1,139 @@
+// lib/scene.js and lib/calendar-copy.js (PARITY_PLAN.md 5.4.3).
+import GLib from 'gi://GLib';
+
+import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calendar-copy.js';
+import {defaultConfig} from '../../gnome-extension/lib/config.js';
+import {
+    Scene, cardOrigin, marginsFor, nearestAnchor, placeCard,
+} from '../../gnome-extension/lib/scene.js';
+import {emptySnapshot} from '../../gnome-extension/lib/stats.js';
+import {assert, assertEqual, describe, it} from './harness.js';
+import {settle, sleep} from './helpers.js';
+
+const AREA = {x: 0, y: 32, width: 1920, height: 1048};
+
+describe('placement (ported from test_render.py)', () => {
+    it('round-trips margins for every corner', () => {
+        for (const anchor of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+            const widget = {anchor, x: 40, y: 60};
+            const [x, y] = cardOrigin(widget, 250, 150, AREA);
+            assertEqual(marginsFor(anchor, x, y, 250, 150, AREA), [40, 60], anchor);
+        }
+    });
+
+    it('picks the nearest anchor from the card centre', () => {
+        assertEqual(nearestAnchor(10, 40, 250, 150, AREA), 'top-left');
+        assertEqual(nearestAnchor(1600, 40, 250, 150, AREA), 'top-right');
+        assertEqual(nearestAnchor(10, 900, 250, 150, AREA), 'bottom-left');
+        assertEqual(nearestAnchor(1600, 900, 250, 150, AREA), 'bottom-right');
+    });
+
+    it('clamps margins at zero and rounds like Python', () => {
+        assertEqual(marginsFor('top-left', -5, 20, 250, 150, AREA), [0, 0]);
+        assertEqual(marginsFor('top-left', 2.5, 35.5, 250, 150, AREA), [2, 4]);
+    });
+
+    it('places the actor with its shadow margin', () => {
+        const place = placeCard({anchor: 'top-right', x: 36, y: 36, width: 250}, 150, AREA, 1);
+        assertEqual([place.actorX, place.actorY, place.cardX, place.cardY], [1620, 54, 1634, 68]);
+        assertEqual([place.width, place.height], [278, 178]);
+    });
+});
+
+function fakeStats() {
+    const snapshot = emptySnapshot();
+    return {
+        samples: 0,
+        snapshot,
+        sample(needs) {
+            this.samples++;
+            this.lastNeeds = needs;
+            return Promise.resolve(snapshot);
+        },
+        processes: () => [],
+    };
+}
+
+describe('Scene', () => {
+    it('builds entries, samples only what is needed and updates within the budget', async () => {
+        const stats = fakeStats();
+        const updated = [];
+        const scene = new Scene({stats, onUpdate: entry => updated.push(entry.widget.type)});
+        const config = defaultConfig();
+        config.widgets.push({...config.widgets[0], id: 'off', enabled: false});
+        const entries = scene.setConfig(config);
+        assertEqual(entries.map(entry => entry.widget.id), ['starter-clock', 'starter-cpu', 'starter-memory']);
+        scene.updateDue(0, true);
+        assertEqual(updated, ['clock', 'cpu', 'memory']);
+        assert(entries.every(entry => entry.model && entry.height > 0));
+        scene.tick(1000);
+        await settle();
+        assertEqual([...stats.lastNeeds].sort(), ['cpu', 'memory']);
+        assertEqual(scene.history.get('cpu').length, 1);
+        scene.destroy();
+    });
+
+    it('refreshes only due cards on a tick', () => {
+        const updated = [];
+        const scene = new Scene({stats: fakeStats(), onUpdate: entry => updated.push(entry.widget.id)});
+        scene.setConfig(defaultConfig());
+        scene.updateDue(0, true);
+        updated.length = 0;
+        scene.updateDue(1500); // clock refresh 1 s, cpu and memory 2 s
+        assertEqual(updated, ['starter-clock']);
+        scene.destroy();
+    });
+
+    it('wires data sources and the calendar hint', () => {
+        const calendar = {data: () => null, missingHint: 'Events appear after the desktop shows this calendar'};
+        const scene = new Scene({stats: fakeStats(), calendar});
+        const config = defaultConfig();
+        config.widgets = [{
+            id: 'cal', type: 'calendar', title: 'Calendar', monitor: 0, anchor: 'top-left', x: 0, y: 0,
+            width: 250, refresh: 60, enabled: true, options: {show_month: false, days: 7, max_events: 4},
+        }];
+        const [entry] = scene.setConfig(config);
+        scene.update(entry);
+        assertEqual(entry.model.empty, calendar.missingHint);
+        scene.destroy();
+    });
+
+    it('moves widgets without new entries', () => {
+        const scene = new Scene({stats: fakeStats()});
+        const config = defaultConfig();
+        const [first] = scene.setConfig(config);
+        const moved = JSON.parse(JSON.stringify(config));
+        moved.widgets[0].x = 400;
+        scene.moveWidgets(moved);
+        assert(scene.entry('starter-clock') === first);
+        assertEqual(first.widget.x, 400);
+        scene.destroy();
+    });
+});
+
+describe('calendar copy', () => {
+    it('parses and sanitizes the published copy', () => {
+        assertEqual(parseCalendarCopy('{"has_calendars": false, "events": [{"summary": "A", "start": 1, "end": 2}, "x", {"summary": "b"}]}'),
+            {hasCalendars: false, events: [{summary: 'A', start: 1, end: 2}]});
+        assertEqual(parseCalendarCopy('nope'), null);
+        assertEqual(parseCalendarCopy(null), null);
+    });
+
+    it('reads the copy asynchronously and follows changes', async () => {
+        const dir = `${GLib.get_tmp_dir()}/widgetry-calendar-${GLib.uuid_string_random()}`;
+        GLib.mkdir_with_parents(dir, 0o700);
+        const path = `${dir}/calendar.json`;
+        let changes = 0;
+        const copy = new CalendarCopy(() => changes++, path);
+        await settle();
+        assertEqual(copy.data(), null);
+        GLib.file_set_contents(path, '{"has_calendars": true, "events": [{"summary": "Standup", "start": 10, "end": 20}]}');
+        for (let wait = 0; wait < 30 && !copy.data(); wait++)
+            await sleep(100);
+        assertEqual(copy.data().events[0].summary, 'Standup');
+        assert(changes >= 2);
+        copy.destroy();
+        GLib.unlink(path);
+        GLib.rmdir(dir);
+    });
+});

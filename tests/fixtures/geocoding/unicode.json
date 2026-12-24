@@ -1,0 +1,23 @@
+{
+ "results": [
+  {
+   "name": "São Paulo",
+   "latitude": -23.5475,
+   "longitude": -46.63611,
+   "admin1": "São Paulo",
+   "country": "Brazil"
+  },
+  {
+   "name": "Zürich",
+   "latitude": 47.36667,
+   "longitude": 8.55,
+   "admin1": "",
+   "country": "Switzerland"
+  },
+  {
+   "name": "Nameless",
+   "latitude": 1,
+   "longitude": 2
+  }
+ ]
+}

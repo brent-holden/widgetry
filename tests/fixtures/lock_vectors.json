@@ -1,0 +1,76 @@
+{
+ "_comment": "Shared stale-lock vectors (PARITY_PLAN.md 5.3) for tests/js/store.test.js and tests/test_model.py. 'proc' is a fake /proc: <root>/sys/kernel/random/boot_id holds boot_id and <root>/<pid>/stat each entry. A lock is stale on a boot-id mismatch, a missing pid or a start-time (field 22) mismatch; an unreadable lock only when older than 30 s.",
+ "boot_id": "6b1f6a1e-boot-a",
+ "proc": {
+  "4242": "4242 (sleep) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 777 0 0 0 0 0 0 0 0 0 0",
+  "4343": "4343 (python3 (x) y) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 9000 0 0 0 0 0 0 0 0 0 0"
+ },
+ "vectors": [
+  {
+   "name": "live",
+   "lock": "{\"pid\": 4242, \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"777\", \"tool\": \"prefs\"}",
+   "age": 1,
+   "expected": "live"
+  },
+  {
+   "name": "live and old",
+   "lock": "{\"pid\": 4242, \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"777\", \"tool\": \"prefs\"}",
+   "age": 3600,
+   "expected": "live"
+  },
+  {
+   "name": "live, name with parentheses",
+   "lock": "{\"pid\": 4343, \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"9000\", \"tool\": \"python-cli\"}",
+   "age": 1,
+   "expected": "live"
+  },
+  {
+   "name": "dead pid",
+   "lock": "{\"pid\": 5151, \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"777\", \"tool\": \"prefs\"}",
+   "age": 1,
+   "expected": "stale"
+  },
+  {
+   "name": "other boot",
+   "lock": "{\"pid\": 4242, \"boot_id\": \"0000-boot-b\", \"start_time\": \"777\", \"tool\": \"prefs\"}",
+   "age": 1,
+   "expected": "stale"
+  },
+  {
+   "name": "reused pid",
+   "lock": "{\"pid\": 4242, \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"778\", \"tool\": \"prefs\"}",
+   "age": 1,
+   "expected": "stale"
+  },
+  {
+   "name": "empty and fresh",
+   "lock": "",
+   "age": 5,
+   "expected": "live"
+  },
+  {
+   "name": "empty and old",
+   "lock": "",
+   "age": 31,
+   "expected": "stale"
+  },
+  {
+   "name": "garbage and fresh",
+   "lock": "{\"pid\": ",
+   "age": 0,
+   "expected": "live"
+  },
+  {
+   "name": "garbage and old",
+   "lock": "not json",
+   "age": 120,
+   "expected": "stale"
+  },
+  {
+   "name": "pid not a number",
+   "lock": "{\"pid\": \"4242\", \"boot_id\": \"6b1f6a1e-boot-a\", \"start_time\": \"777\"}",
+   "age": 31,
+   "expected": "stale"
+  }
+ ]
+}

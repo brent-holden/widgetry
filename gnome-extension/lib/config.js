@@ -4,6 +4,8 @@
 // file; the extension only reads it and must survive anything, so unknown
 // values fall back to defaults instead of failing.
 
+import GLib from 'gi://GLib';
+
 export const CONFIG_SCHEMA = 1;
 
 export const WIDGET_DEFAULTS = {
@@ -204,6 +206,34 @@ export function normalizeConfig(raw) {
         },
         widgets,
     };
+}
+
+// A new widget with the type's defaults and a random 12-character id (like
+// model.py Widget.create).
+export function newWidget(type, changes = {}) {
+    const defaults = WIDGET_DEFAULTS[type];
+    const id = GLib.uuid_string_random().replaceAll('-', '').slice(0, 12);
+    return {
+        id, type, title: defaults.title, monitor: 0, anchor: 'top-right', x: 32, y: 32, width: 250,
+        refresh: defaults.refresh, enabled: true, options: JSON.parse(JSON.stringify(defaults.options)),
+        ...changes,
+    };
+}
+
+export const PRESETS = ['starter', 'minimal', 'system'];
+
+// The widgets of a preset (model.py _preset), with new ids.
+export function presetWidgets(name) {
+    const layouts = {
+        starter: [['clock', 'top-right', 36, 36], ['cpu', 'top-right', 36, 190], ['memory', 'top-right', 36, 350]],
+        minimal: [['clock', 'top-right', 40, 40]],
+        system: [
+            ['clock', 'top-left', 36, 36], ['cpu', 'top-right', 36, 36], ['memory', 'top-right', 36, 190],
+            ['disk', 'top-right', 36, 350], ['network', 'top-right', 36, 510], ['battery', 'bottom-right', 36, 36],
+            ['uptime', 'bottom-left', 36, 36],
+        ],
+    };
+    return layouts[name].map(([type, anchor, x, y]) => newWidget(type, {anchor, x, y}));
 }
 
 const POSITION_FIELDS = ['x', 'y', 'anchor', 'monitor'];

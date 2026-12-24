@@ -15,11 +15,62 @@ pass, 1 failure, 77 skipped. It skips only when `gnome-shell` is missing or
 exits before loading any extension; a Shell that runs but never lets the test
 helper start is a failure. `scripts/verify.sh` treats a skip as a failure
 unless `WIDGETRY_ALLOW_HARNESS_SKIP=1` is set.
+It also opens Widgetry's Settings through GNOME Shell: the private session
+bus may activate only a copy of the `org.gnome.Shell.Extensions` service, the
+prefs host records its HOME, runtime directory and Wayland socket (and, once
+its pages are built and the configuration loaded, that it finished loading),
+and the run fails if any of them is outside the work directory, if it has an
+X display, if Settings never finished loading, if the window is narrower than
+1000 px, if `config.json` changed after the helper's own last write, or if
+the prefs host's service file cannot be found.
 It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
 `timing.txt` (per-callback p95 and maximum) and `result.json` in
 `dist/phase0a/harness/`. Look at the screenshot after visual changes.
 `WIDGETRY_HARNESS_UNSHARE=1` also cuts network access (`unshare -rn`), which
 does not work on every system.
+
+## Test isolation (for anyone running experiments)
+
+Every automated test and every experiment must run in a private
+environment, never in your real session (`docs/PARITY_PLAN.md` N17):
+
+1. a `mktemp -d` work directory;
+2. private `HOME`, every `XDG_*_HOME`, and a private `XDG_RUNTIME_DIR`
+   (mode 0700), all inside it;
+3. `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`,
+   `DBUS_SYSTEM_BUS_ADDRESS` and `AT_SPI_BUS_ADDRESS` unset;
+4. private session and system buses started **after** those exports (a bus
+   gives activated services its own environment), with no service activation
+   except an explicit allow-list;
+5. `WIDGETRY_NO_HOST_ACCESS=1` and `WIDGETRY_WEATHER_OFFLINE=1`.
+
+`tests/private-env.sh` sets this up, and `tests/isolation_check.sh WORK`
+fails unless it holds. `tests/headless.sh` and `tests/shell/run.sh` use both.
+Never run a bare `dbus-run-session` from your own session for this.
+
+## Settings window sign-off (before the Python editor is removed)
+
+Run these on a real GNOME session (46–51). Install with `./install.sh` from
+a checkout of `main` (it installs `prefs/` from the manifest), log out and
+back in once so the Extensions app offers Settings, and close any other
+extension's settings window first (one prefs window per host).
+
+- [ ] Settings opens from the Extensions app (and from `gnome-extensions prefs
+      widgetry@brent-holden.github.io`).
+- [ ] Desktop preview: dragging a card moves the real desktop card, which
+      lands where the preview shows it and re-anchors to the nearest corner.
+- [ ] The form of every widget type changes the desktop card.
+- [ ] City search in the Weather and Sun & Moon forms: search, pick one of
+      several results, and the card updates (this is the only part that
+      contacts Open-Meteo).
+- [ ] Presets and the Appearance page.
+- [ ] Concurrent edits: with the Widgetry app open, change a widget in
+      Settings, then change something in the app: the app reloads and says
+      its last change was not saved; nothing from Settings is lost.
+- [ ] Close and reopen Settings within 2 s, and again after 10 s.
+- [ ] On a 1366×768 (or smaller) display the window fits with the top bar.
+- [ ] Turn the extension off in the Extensions app, open Settings: "Desktop
+      widgets are off" with Enable works.
 
 ## Checklist
 

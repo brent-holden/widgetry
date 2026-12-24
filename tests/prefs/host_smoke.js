@@ -1,0 +1,643 @@
+// Smoke test of the preferences through GNOME Shell's real prefs host code
+// (PARITY_PLAN.md 5.4.7). Run by tests/prefs/host-env.sh, never directly.
+//
+// It loads the host's gresource, constructs the real ExtensionPrefsDialog
+// (which imports and runs the extension's prefs.js), drives real widgets,
+// checks every change on disk, and models the host's exit 2 s after close.
+import Adw from 'gi://Adw?version=1';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
+import System from 'system';
+
+import {processesMatching} from '../js/helpers.js';
+
+const env = name => GLib.getenv(name);
+for (const name of ['WIDGETRY_PREFS_GRESOURCE', 'WIDGETRY_PREFS_EXTENSION', 'WIDGETRY_PREFS_WORK']) {
+    if (!env(name)) {
+        printerr(`run tests/prefs/host-env.sh, not this file (${name} is unset)`);
+        System.exit(2);
+    }
+}
+
+Gio.Resource.load(env('WIDGETRY_PREFS_GRESOURCE'))._register();
+imports.package.initFormat();
+Adw.init();
+
+const {ExtensionPrefsDialog} = await import('resource:///org/gnome/Shell/Extensions/js/extensionPrefsDialog.js');
+
+const UUID = 'widgetry@brent-holden.github.io';
+const OUT = env('WIDGETRY_PREFS_OUT');
+const extensionDir = Gio.File.new_for_path(env('WIDGETRY_PREFS_EXTENSION'));
+const [, metadataBytes] = extensionDir.get_child('metadata.json').load_contents(null);
+const metadata = JSON.parse(new TextDecoder().decode(metadataBytes));
+const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
+const failures = [];
+const steps = [];
+const measurements = {};
+
+function check(condition, message) {
+    if (!condition) {
+        failures.push(message);
+        printerr(`FAIL ${message}`);
+    }
+    return condition;
+}
+
+function sleep(ms) {
+    return new Promise(resolve => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+        resolve();
+        return GLib.SOURCE_REMOVE;
+    }));
+}
+
+async function until(predicate, timeoutMs = 2000, stepMs = 10) {
+    const start = GLib.get_monotonic_time();
+    while ((GLib.get_monotonic_time() - start) / 1000 <= timeoutMs) {
+        if (predicate())
+            return true;
+        await sleep(stepMs);
+    }
+    return predicate();
+}
+
+// Answers an AlertDialog the way a user would: once it is on screen and
+// its open animation is over, by clicking the response's button. Then waits
+// until it has gone.
+async function respond(dialog, response) {
+    check(await until(() => dialog.get_mapped()), `dialog "${dialog.get_heading()}" never appeared`);
+    await sleep(600);
+    const label = dialog.get_response_label(response);
+    const button = descendants(dialog, child => child instanceof Gtk.Button && child.get_label?.() === label)[0];
+    if (!check(button, `dialog "${dialog.get_heading()}" has no "${label}" button`))
+        return;
+    button.emit('clicked');
+    check(await until(() => !dialog.get_mapped()), `dialog "${dialog.get_heading()}" did not close`);
+}
+
+function readText() {
+    try {
+        const [, bytes] = GLib.file_get_contents(configPath);
+        return new TextDecoder().decode(bytes);
+    } catch (_error) {
+        return null;
+    }
+}
+
+function readConfig() {
+    const text = readText();
+    try {
+        return text === null ? null : JSON.parse(text);
+    } catch (_error) {
+        return null;
+    }
+}
+
+function onDisk(id) {
+    return readConfig()?.widgets?.find(widget => widget.id === id) ?? null;
+}
+
+// Shared CI runners are much slower than real hardware, so CI scales the
+// latency limits (WIDGETRY_TIMING_SCALE=5); local runs keep the strict 200 ms.
+// The measured maximum is always reported in measurements.opLatencyMaxMs.
+const TIMING_SCALE = Math.max(1, Number(GLib.getenv('WIDGETRY_TIMING_SCALE')) || 1);
+
+// Waits until predicate(config on disk) holds; each op must land within 200 ms
+// (times TIMING_SCALE).
+async function landed(label, predicate, limitMs = 200) {
+    limitMs *= TIMING_SCALE;
+    const start = GLib.get_monotonic_time();
+    const ok = await until(() => {
+        const config = readConfig();
+        try {
+            return config !== null && predicate(config);
+        } catch (_error) {
+            return false;
+        }
+    }, limitMs + 300, 5);
+    const elapsed = (GLib.get_monotonic_time() - start) / 1000;
+    measurements.opLatencyMaxMs = Math.max(measurements.opLatencyMaxMs ?? 0, Math.round(elapsed));
+    check(ok, `${label}: not on disk`);
+    check(!ok || elapsed <= limitMs, `${label}: took ${elapsed.toFixed(0)} ms to reach disk (limit ${limitMs})`);
+    return ok;
+}
+
+function descendants(widget, predicate, found = []) {
+    for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+        if (predicate(child))
+            found.push(child);
+        descendants(child, predicate, found);
+    }
+    return found;
+}
+
+function rowTitled(root, type, title) {
+    return descendants(root, child => child instanceof type && child.get_title?.() === title)[0] ?? null;
+}
+
+// A PNG of a window's content (a WidgetPaintable cannot paint a toplevel).
+async function screenshot(window, name) {
+    const widget = window.get_first_child();
+    await sleep(300); // let at least one frame draw
+    const width = widget.get_width();
+    const height = widget.get_height();
+    if (!check(width > 0 && height > 0, `${name}: nothing to capture`))
+        return;
+    const paintable = new Gtk.WidgetPaintable({widget});
+    const snapshot = new Gtk.Snapshot();
+    paintable.snapshot(snapshot, width, height);
+    const node = snapshot.to_node();
+    if (!check(node !== null, `${name}: the window drew nothing`))
+        return;
+    window.get_renderer().render_texture(node, null).save_to_png(`${OUT}/${name}.png`);
+}
+
+function extensionObject() {
+    return {
+        uuid: UUID, dir: extensionDir, path: extensionDir.get_path(), metadata, hasPrefs: true,
+        type: 2, state: 1, enabled: true,
+    };
+}
+
+// Opens the real dialog; resolves {dialog, editor} once it has loaded.
+async function openDialog() {
+    const extension = extensionObject();
+    const dialog = new ExtensionPrefsDialog(extension);
+    await new Promise(resolve => dialog.connect('loaded', () => resolve()));
+    dialog.present();
+    const editor = extension.stateObj?._editor;
+    check(editor, 'prefs.js did not build the editor');
+    await editor.ready;
+    await until(() => dialog.get_width() > 0);
+    return {dialog, editor};
+}
+
+// -- A fake org.gnome.Shell on the private session bus (step 12) -------------
+const SHELL_XML = `<node><interface name="org.gnome.Shell.Extensions">
+  <method name="GetExtensionInfo"><arg type="s" direction="in"/><arg type="a{sv}" direction="out"/></method>
+  <method name="EnableExtension"><arg type="s" direction="in"/><arg type="b" direction="out"/></method>
+</interface></node>`;
+
+class FakeShell {
+    constructor() {
+        this.enabled = false;
+        this.calls = [];
+        this._impl = Gio.DBusExportedObject.wrapJSObject(SHELL_XML, this);
+        this._impl.export(Gio.DBus.session, '/org/gnome/Shell');
+        this._owner = 0;
+    }
+
+    own() {
+        return new Promise(resolve => {
+            this._owner = Gio.bus_own_name_on_connection(Gio.DBus.session, 'org.gnome.Shell',
+                Gio.BusNameOwnerFlags.NONE, () => resolve(), () => resolve());
+        });
+    }
+
+    unown() {
+        Gio.bus_unown_name(this._owner);
+        this._impl.unexport();
+    }
+
+    GetExtensionInfo(uuid) {
+        this.calls.push(['GetExtensionInfo', uuid]);
+        return {
+            uuid: new GLib.Variant('s', uuid),
+            state: new GLib.Variant('d', this.enabled ? 1 : 2),
+            enabled: new GLib.Variant('b', this.enabled),
+        };
+    }
+
+    EnableExtension(uuid) {
+        this.calls.push(['EnableExtension', uuid]);
+        this.enabled = true;
+        return true;
+    }
+}
+
+// -- Steps -----------------------------------------------------------------------
+async function n16() {
+    // Pages exist as soon as fillPreferencesWindow returns, and it returns
+    // undefined: GNOME 46 does not await it.
+    const prefsModule = await import(extensionDir.get_child('prefs.js').get_uri());
+    const prefs = new prefsModule.default({...metadata, dir: extensionDir, path: extensionDir.get_path()});
+    const probe = new Adw.PreferencesWindow();
+    const returned = prefs.fillPreferencesWindow(probe);
+    check(returned === undefined, `fillPreferencesWindow returned ${returned}`);
+    check(probe.visible_page !== null, 'no visible page right after fillPreferencesWindow');
+    await prefs._editor.ready;
+    prefs._editor.close();
+    probe.close();
+    steps.push('n16');
+}
+
+async function layout(dialog, editor) {
+    const [minWidth] = dialog.measure(Gtk.Orientation.HORIZONTAL, -1);
+    const [minHeight] = dialog.measure(Gtk.Orientation.VERTICAL, minWidth);
+    measurements.window = [dialog.get_width(), dialog.get_height()];
+    measurements.minimum = [minWidth, minHeight];
+    check(minWidth <= 1024 && minHeight <= 640, `minimum size ${minWidth}x${minHeight} exceeds 1024x640`);
+    measurements.defaultSize = [dialog.default_width, dialog.default_height];
+    check(dialog.default_width === 1100 && dialog.default_height === 720,
+        `default size ${measurements.defaultSize}, expected 1100x720`);
+    await screenshot(dialog, 'prefs-list');
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    measurements.canvas = [editor.canvas.widget.get_width(), editor.canvas.widget.get_height()];
+    check(measurements.canvas[0] >= 1000, `canvas is ${measurements.canvas[0]} px wide at 1100 (needs 1000)`);
+    await screenshot(dialog, 'prefs-canvas');
+    steps.push('layout');
+}
+
+async function canvasDrag(dialog, editor) {
+    // The canvas page is showing. Drag the CPU card far to the bottom-left:
+    // it clamps on screen and re-anchors to that corner at (0, 0).
+    const cpu = editor.store.config.widgets.find(widget => widget.type === 'cpu');
+    const frame = editor.canvas.frame();
+    const card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+    if (!check(card, 'the CPU card is not on the canvas'))
+        return;
+    const x = frame.ox + (card.x + card.width / 2) * frame.scale;
+    const y = frame.oy + (card.y + card.height / 2) * frame.scale;
+    check(editor.canvas.hitTest(x, y) === cpu.id, 'the hit test missed the CPU card');
+    const gesture = editor.canvas.gesture;
+    // A click (and a 1 px twitch) only selects: the file stays byte-identical.
+    const before = readText();
+    const writes = editor.store.stats.writes;
+    gesture.emit('drag-begin', x, y);
+    gesture.emit('drag-end', 0, 0);
+    gesture.emit('drag-begin', x, y);
+    gesture.emit('drag-update', 1, 0);
+    gesture.emit('drag-end', 1, 0);
+    await sleep(300);
+    check(readText() === before && editor.store.stats.writes === writes, 'a click on a card changed the file');
+    check(editor.canvas.selectedId === cpu.id, 'a click did not select the card');
+    gesture.emit('drag-begin', x, y);
+    check(editor.canvas.selectedId === cpu.id, 'dragging did not select the card');
+    for (let step = 1; step <= 10; step++)
+        gesture.emit('drag-update', -400 * step, 300 * step);
+    await sleep(200);
+    check(onDisk(cpu.id)?.anchor === 'top-right', 'the anchor changed before the release');
+    gesture.emit('drag-end', -4000, 3000);
+    await landed('drag to the bottom-left', config => {
+        const widget = config.widgets.find(item => item.id === cpu.id);
+        return widget.anchor === 'bottom-left' && widget.x === 0 && widget.y === 0;
+    });
+    dialog.pop_subpage();
+    await sleep(50);
+    steps.push('drag');
+}
+
+async function editorForms(dialog, editor) {
+    const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
+    editor.rows.get(clock.id).activate();
+    await until(() => editor.editing?.page.get_mapped());
+    check(editor.editing?.id === clock.id, 'activating the row did not open its editor');
+    await sleep(100);
+    const reduced = editor.editing.canvas.widget;
+    measurements.reducedCanvasHeight = reduced.get_height();
+    check(reduced.get_height() >= 180, `reduced canvas is ${reduced.get_height()} px tall (needs 180)`);
+    check(editor.editing.clamp instanceof Adw.Clamp, 'editor groups are not clamped');
+    await screenshot(dialog, 'prefs-editor');
+
+    const groups = editor.editing.groups;
+    const title = rowTitled(groups, Adw.EntryRow, 'Title');
+    title.set_text('Studio');
+    title.emit('apply');
+    await landed('title', () => onDisk(clock.id)?.title === 'Studio');
+    // Typing saves after a short pause, without Enter (like the Python editor).
+    title.set_text('Studio typed');
+    await landed('title typed without Enter', () => onDisk(clock.id)?.title === 'Studio typed', 600);
+    title.set_text('Studio');
+    title.emit('apply');
+    await landed('title applied', () => onDisk(clock.id)?.title === 'Studio');
+    // The editor's switch and the list's switch stay in step.
+    rowTitled(groups, Adw.SwitchRow, 'Show on desktop').set_active(false);
+    await landed('hidden from the editor', () => onDisk(clock.id)?.enabled === false);
+    check(editor.rows.get(clock.id).toggle.get_active() === false, 'the list switch did not follow the editor');
+    editor.rows.get(clock.id).toggle.set_active(true);
+    await landed('shown from the list', () => onDisk(clock.id)?.enabled === true);
+    check(rowTitled(groups, Adw.SwitchRow, 'Show on desktop').get_active(), 'the editor switch did not follow the list');
+    const seconds = rowTitled(groups, Adw.SwitchRow, 'Show seconds');
+    seconds.set_active(true);
+    await landed('show_seconds', () => onDisk(clock.id)?.options.show_seconds === true);
+    const width = rowTitled(groups, Adw.SpinRow, 'Width');
+    width.set_value(310);
+    await landed('width', () => onDisk(clock.id)?.width === 310);
+    const corner = rowTitled(groups, Adw.ComboRow, 'Corner');
+    corner.set_selected(0);
+    await landed('corner', () => onDisk(clock.id)?.anchor === 'top-left');
+    dialog.pop_subpage();
+    await sleep(50);
+
+    const theme = editor.appearanceRows.theme;
+    theme.set_selected(2);
+    await landed('theme', config => config.appearance.theme === 'dark');
+    editor.appearanceRows.accent.set_selected(6);
+    await landed('accent', config => config.appearance.accent === 'purple');
+    editor.appearanceRows.blur.set_active(false);
+    await landed('frosted glass', config => config.appearance.blur === false);
+    steps.push('forms');
+}
+
+async function listOps(dialog, editor) {
+    const addDialog = editor.showAddDialog();
+    check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
+    await sleep(600); // a user picks after the dialog has opened
+    addDialog.rows.disk.activate();
+    check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
+    await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
+    const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
+    editor.openEditor(disk.id);
+    await until(() => editor.editing?.page.get_mapped());
+    const path = rowTitled(editor.editing.groups, Adw.EntryRow, 'Folder or mount point');
+    path.set_text('relative/path');
+    path.emit('apply');
+    await sleep(100);
+    check(onDisk(disk.id)?.options.path === '/', 'a relative disk path was saved');
+    path.set_text('/tmp');
+    path.emit('apply');
+    await landed('disk path', () => onDisk(disk.id)?.options.path === '/tmp');
+    dialog.pop_subpage();
+    editor.rows.get(disk.id).upButton.emit('clicked');
+    await landed('move up', config => config.widgets.at(-2).id === disk.id);
+    await respond(editor.showRemoveDialog(disk.id), 'remove');
+    await landed('remove', config => !config.widgets.some(widget => widget.id === disk.id));
+    const memory = editor.store.config.widgets.find(widget => widget.type === 'memory');
+    editor.rows.get(memory.id).toggle.set_active(false);
+    await landed('enable switch', () => onDisk(memory.id)?.enabled === false);
+    editor.rows.get(memory.id).toggle.set_active(true);
+    await landed('enable switch back', () => onDisk(memory.id)?.enabled === true);
+    steps.push('list');
+}
+
+async function zonesAndHosts(dialog, editor) {
+    await until(() => editor.zones.length > 0);
+    const id = editor.addWidget('world_clock');
+    editor.openEditor(id);
+    await until(() => editor.editing?.page.get_mapped());
+    const zones = rowTitled(editor.editing.groups, Adw.EntryRow, 'Cities or time zones, separated by commas');
+    zones.set_text('tokyo, New York, Europe/Berlin');
+    zones.emit('apply');
+    await landed('zones', () => JSON.stringify(onDisk(id)?.options.zones) ===
+        JSON.stringify(['Asia/Tokyo', 'America/New_York', 'Europe/Berlin']));
+    const before = readText();
+    zones.set_text('Atlantis');
+    zones.emit('apply');
+    await sleep(150);
+    check(readText() === before, 'an unknown city was saved');
+    check(editor.toasts.at(-1) === 'Unknown city or time zone: Atlantis', `toast: ${editor.toasts.at(-1)}`);
+    dialog.pop_subpage();
+
+    const net = editor.addWidget('netperf');
+    await landed('add netperf', config => config.widgets.some(widget => widget.id === net));
+    editor.openEditor(net);
+    await until(() => editor.editing?.page.get_mapped());
+    const host = rowTitled(editor.editing.groups, Adw.EntryRow, 'Host name or IP address');
+    const unchanged = readText();
+    host.set_text('-oBadOption');
+    host.emit('apply');
+    await sleep(150);
+    check(readText() === unchanged, 'an option-like host was saved');
+    check(editor.toasts.at(-1) === 'Enter a host name or IP address', `toast: ${editor.toasts.at(-1)}`);
+    host.set_text('example.org');
+    host.emit('apply');
+    await landed('netperf host', () => onDisk(net)?.options.target === 'custom' &&
+        onDisk(net)?.options.host === 'example.org');
+    dialog.pop_subpage();
+    steps.push('zones-hosts');
+}
+
+async function everyType(dialog, editor) {
+    const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
+    const registrySize = editor.registry.size;
+    for (const type of Object.keys(WIDGET_TYPES)) {
+        const id = editor.addWidget(type);
+        check(id, `could not add ${type}`);
+        const page = editor.openEditor(id);
+        await until(() => page.get_mapped());
+        const entry = editor.scene.entry(id);
+        check(entry?.model?.layout, `${type}: no model layout`);
+        check(editor.editing.groups.get_first_child() !== null, `${type}: empty form`);
+        dialog.pop_subpage();
+        await until(() => !page.get_mapped());
+    }
+    await sleep(500); // the last page's 'hidden' runs after its transition
+    check(editor.registry.size <= registrySize,
+        `opening and closing 23 editor pages grew the registry ${registrySize} -> ${editor.registry.size}`);
+    await landed('all types saved', config => Object.keys(WIDGET_TYPES).every(type =>
+        config.widgets.some(widget => widget.type === type)), 1000);
+    steps.push('all-types');
+}
+
+async function presetsAndExternal(dialog, editor) {
+    await respond(editor.showPresetDialog('starter'), 'apply');
+    await landed('preset', config => config.widgets.length === 3 && config.appearance.theme === 'dark');
+
+    // An outside writer (the Python editor, the CLI) changes a title.
+    const external = readConfig();
+    external.widgets[0].title = 'Changed outside';
+    GLib.file_set_contents(configPath, `${JSON.stringify(external, null, 2)}\n`);
+    check(await until(() => editor.rows.get(external.widgets[0].id)?.get_title() === 'Changed outside', 2000),
+        'the outside change was not reloaded');
+    check(editor.toasts.includes('Configuration reloaded after an external change'), 'no reload toast');
+
+    // An invalid file: read-only banner, nothing written.
+    const invalid = '{"schema_version": 2, "widgets": []}\n';
+    GLib.file_set_contents(configPath, invalid);
+    check(await until(() => editor.readOnlyBanner.get_revealed(), 2000), 'no read-only banner');
+    editor.apply(config => {
+        config.appearance.accent = 'red';
+        return true;
+    });
+    await sleep(200);
+    check(readText() === invalid, 'the read-only file was written');
+    GLib.file_set_contents(configPath, `${JSON.stringify(external, null, 2)}\n`);
+    check(await until(() => !editor.readOnlyBanner.get_revealed(), 2000), 'the banner stayed after a fix');
+    steps.push('presets-external');
+}
+
+async function banner(editor) {
+    const shell = new FakeShell();
+    await shell.own();
+    await editor.checkExtension();
+    check(editor.offBanner.get_revealed() && editor.offBanner.get_title() === 'Desktop widgets are off',
+        'no "widgets are off" banner while disabled');
+    editor.offBanner.emit('button-clicked');
+    check(await until(() => !editor.offBanner.get_revealed(), 2000), 'the banner stayed after Enable');
+    check(shell.calls.some(([method, uuid]) => method === 'EnableExtension' && uuid === UUID),
+        'EnableExtension was not called');
+
+    const settings = new Gio.Settings({schema_id: 'org.gnome.shell'});
+    settings.set_boolean('disable-user-extensions', true);
+    check(await until(() => editor.offBanner.get_revealed() &&
+        editor.offBanner.get_title() === 'All extensions are turned off', 2000), 'no "all off" banner');
+    editor.offBanner.emit('button-clicked');
+    await respond(editor.dialog, 'enable');
+    Gio.Settings.sync();
+    check(await until(() => !settings.get_boolean('disable-user-extensions'), 2000),
+        'disable-user-extensions is still true');
+    const keyfile = GLib.build_filenamev([GLib.get_user_config_dir(), 'glib-2.0', 'settings', 'keyfile']);
+    const [, keyBytes] = GLib.file_get_contents(keyfile);
+    check(new TextDecoder().decode(keyBytes).includes('disable-user-extensions=false'),
+        'the keyfile backend did not record the change');
+
+    shell.unown();
+    await sleep(100);
+    editor.offBanner.set_revealed(true);
+    await editor.checkExtension();
+    check(!editor.offBanner.get_revealed(), 'the banner shows without a GNOME Shell to ask');
+    steps.push('banner');
+}
+
+const ROOT = GLib.path_get_dirname(GLib.path_get_dirname(GLib.path_get_dirname(
+    GLib.filename_from_uri(import.meta.url)[0])));
+const portland = GLib.file_get_contents(`${ROOT}/tests/fixtures/geocoding/portland.json`)[1];
+
+// Port of gtk_smoke.py's weather and sky steps (0b-1b b2), with a fake
+// geocoding fetch: nothing reaches the network.
+async function citySearch(dialog, editor) {
+    // WIDGETRY_WEATHER_OFFLINE stays set (the weather service must never
+    // fetch); only this search is told it may use its fake fetch.
+    check(GLib.getenv('WIDGETRY_WEATHER_OFFLINE') === '1', 'weather must stay offline in tests');
+    const requests = [];
+    editor.places._offline = () => false;
+    editor.places._fetch = url => {
+        requests.push(url);
+        return Promise.resolve(portland);
+    };
+    {
+        const id = editor.addWidget('weather');
+        editor.openEditor(id);
+        await until(() => editor.editing?.page.get_mapped());
+        check(editor.scene.entry(id)?.model?.value === 'Pick a city', 'a new weather card should ask for a city');
+        rowTitled(editor.editing.groups, Adw.ComboRow, 'Units').set_selected(1);
+        await landed('units', () => onDisk(id)?.options.units === 'celsius');
+        // A cached forecast for Portland, Maine, seeded first like gtk_smoke.py
+        // (the Python editor's cache), so the card renders without a network.
+        const {cacheKey} = await import(extensionDir.get_child('lib/weather.js').get_uri());
+        const directory = GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry', 'weather']);
+        GLib.mkdir_with_parents(directory, 0o700);
+        GLib.file_set_contents(`${directory}/${cacheKey(43.6615, -70.2553, 'celsius')}.json`, JSON.stringify({
+            temperature: 5, code: 2, is_day: true, units: 'celsius', daily: [],
+            fetched_at: GLib.get_real_time() / 1e6,
+        }));
+        const search = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+        search.set_text('Portland');
+        search.emit('apply');
+        check(await until(() => editor.dialog instanceof Adw.AlertDialog &&
+            editor.dialog.get_heading() === 'Choose a place'), 'no place chooser');
+        await respond(editor.dialog, 'place-1'); // Portland, Maine
+        await landed('city', () => onDisk(id)?.options.location === 'Portland' &&
+            onDisk(id)?.options.latitude === 43.6615 && onDisk(id)?.options.longitude === -70.2553);
+        check(requests.length === 1 && requests[0].includes('name=Portland'), `requests: ${requests}`);
+        check(await until(() => {
+            const model = editor.scene.entry(id)?.model;
+            return model?.value === '5°' && model?.primary === 'Partly cloudy';
+        }, 3000), `weather model ${JSON.stringify(editor.scene.entry(id)?.model?.value)}`);
+        dialog.pop_subpage();
+
+        const sky = editor.addWidget('sky');
+        editor.openEditor(sky);
+        await until(() => editor.editing?.page.get_mapped());
+        const skySearch = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+        const previous = editor.dialog;
+        skySearch.set_text('Portland');
+        skySearch.emit('apply');
+        check(await until(() => editor.dialog !== previous && editor.dialog?.get_heading?.() === 'Choose a place'),
+            'no place chooser for the sky');
+        await respond(editor.dialog, 'place-0');
+        await landed('sky city', () => onDisk(sky)?.options.latitude === 45.5234); // Python's round()
+        check(await until(() => editor.scene.entry(sky)?.model?.layout === 'sky'), 'the sky card has no sky layout');
+        dialog.pop_subpage();
+    }
+    steps.push('city-search');
+}
+
+// A search still running when the window closes: its result is ignored.
+async function pendingSearch(editor) {
+    let release = null;
+    editor.places._offline = () => false;
+    editor.places._fetch = () => new Promise(resolve => {
+        release = resolve;
+    });
+    const id = editor.addWidget('weather');
+    editor.openEditor(id);
+    await until(() => editor.editing?.page.get_mapped());
+    const search = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+    search.set_text('Portland');
+    search.emit('apply');
+    check(await until(() => release !== null), 'the search did not start');
+    // Text typed just before the window closes is saved on close.
+    rowTitled(editor.editing.groups, Adw.EntryRow, 'Title').set_text('Typed at close');
+    return () => release?.(portland);
+}
+
+async function teardown(dialog, editor) {
+    const marker = editor.testChild;
+    check(marker && processesMatching(marker).length === 1, 'the test provider child is not running');
+    // A drag that has not been flushed yet when the window closes.
+    const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
+    editor.store.drag(clock.id, {anchor: 'top-left', x: 123, y: 45});
+    check(!dialog.get_visible_dialog?.(), 'a dialog is still open when the window closes');
+    dialog.close();
+    await sleep(2000); // the host quits 2 s after its last window closes
+    check(processesMatching(marker).length === 0, 'the child process survived close');
+    check(!GLib.file_test(`${configPath}.lock`, GLib.FileTest.EXISTS), 'a lock file was left behind');
+    const widget = onDisk(clock.id);
+    check(widget?.x === 123 && widget?.y === 45, 'the last drag was lost on close');
+    check(editor.registry.size === 0, `${editor.registry.size} registry items left after close`);
+    measurements.registryAfterClose = editor.registry.size;
+}
+
+async function main() {
+    await n16();
+    for (let round = 1; round <= 2; round++) {
+        const {dialog, editor} = await openDialog();
+        check(dialog.visible_page === editor.widgetsPage, 'the Widgets page is not shown');
+        if (round === 1) {
+            check(editor.rows.size === 3, `expected the 3 starter widgets, have ${editor.rows.size}`);
+            await layout(dialog, editor);
+            await canvasDrag(dialog, editor);
+            await editorForms(dialog, editor);
+            await listOps(dialog, editor);
+            await zonesAndHosts(dialog, editor);
+            await everyType(dialog, editor);
+            await citySearch(dialog, editor);
+            await presetsAndExternal(dialog, editor);
+            await banner(editor);
+            await teardown(dialog, editor);
+        } else {
+            check(editor.rows.size === 3, `the second window shows ${editor.rows.size} widgets`);
+            const finish = await pendingSearch(editor);
+            const dialogs = editor.dialog;
+            const toasts = editor.toasts.length;
+            await teardown(dialog, editor);
+            finish(); // the network answers after the window has gone
+            await sleep(200);
+            check(editor.dialog === dialogs && editor.toasts.length === toasts,
+                'a search finished after close still opened a dialog or toast');
+            check(editor.places.cancelled, 'closing did not cancel the city search');
+            check(readConfig()?.widgets.some(widget => widget.title === 'Typed at close'),
+                'a title typed just before close was lost');
+            steps.push('search-cancelled');
+        }
+        steps.push(`teardown-${round}`);
+    }
+    GLib.file_set_contents(`${OUT}/prefs-measurements.json`, `${JSON.stringify(measurements, null, 1)}\n`);
+}
+
+// Top-level await keeps GLib's main context running (an explicit MainLoop
+// here would block module evaluation and with it the dynamic imports).
+let status = 1;
+try {
+    await main();
+    status = failures.length ? 1 : 0;
+} catch (error) {
+    printerr(`FAIL smoke test crashed: ${error}\n${error.stack}`);
+}
+print(`steps: ${steps.join(', ')}`);
+print(`measurements: ${JSON.stringify(measurements)}`);
+print(status === 0 ? 'PREFS_HOST_SMOKE_OK' : 'PREFS_HOST_SMOKE_FAILED');
+System.exit(status);

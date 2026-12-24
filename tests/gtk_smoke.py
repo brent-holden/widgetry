@@ -47,7 +47,7 @@ gi.require_version("Adw", "1")
 from gi.repository import GLib
 
 from widgetry.application import WidgetryApplication
-from widgetry.model import ConfigStore, preset_config, save_config
+from widgetry.model import ConfigStore, config_lock, preset_config, save_config
 from widgetry.window import WidgetryWindow
 
 
@@ -223,7 +223,31 @@ assert ConfigStore(config_path).load().config.appearance.blur is False
 window._set_appearance("blur", True)
 pump(0.2)
 
+# Conflict safety (PARITY_PLAN.md 5.3): prefs or the CLI writes the file
+# while this window is open, before it notices. Its next save must not
+# overwrite that change: it reloads and says the last change was not saved.
+toasts = []
+window.toast = toasts.append
+outside = ConfigStore(config_path).load()
+outside.config.widgets[0].title = "Changed in prefs"
+outside.save(tool="prefs")
+window._set_appearance("blur", False)  # saved against the old file: a conflict
+on_disk = ConfigStore(config_path).load().config
+assert on_disk.widgets[0].title == "Changed in prefs" and on_disk.appearance.blur is True
+assert window.config.widgets[0].title == "Changed in prefs"
+assert toasts[-1] == "Changed elsewhere. Your last change was not saved.", toasts
+window._set_appearance("blur", False)  # after the reload the change saves
+assert ConfigStore(config_path).load().config.appearance.blur is False
+# A writer holding the lock: the save waits 2 s, then says so; nothing is lost.
+with config_lock(config_path, tool="prefs"):
+    window._set_appearance("blur", True)
+assert toasts[-1] == "Another Widgetry window is saving; try again", toasts
+assert ConfigStore(config_path).load().config.appearance.blur is False
+window._set_appearance("blur", True)
+assert ConfigStore(config_path).load().config.appearance.blur is True
+assert not config_path.with_name("config.json.lock").exists()
+
 window._on_close_request(window)
 window.destroy()
 pump(0.1)
-print(f"GTK_SMOKE_OK widgets={len(window.config.widgets)} theme=dark weather=ok blur=ok")
+print(f"GTK_SMOKE_OK widgets={len(window.config.widgets)} theme=dark weather=ok blur=ok conflict=ok")

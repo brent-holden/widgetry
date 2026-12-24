@@ -18,8 +18,8 @@ const SMALL_WIDTH = 160;
 // it. This is the extension's one deliberate synchronous file write: it runs
 // only when the wallpaper or album art changes, on a small (<= 160 px wide or
 // 128 px) image, in $XDG_RUNTIME_DIR, which is a tmpfs.
-export function pixbufToSurface(pixbuf) {
-    const directory = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
+export function pixbufToSurface(pixbuf, directory = null) {
+    directory ??= GLib.build_filenamev([GLib.get_user_runtime_dir(), 'widgetry']);
     GLib.mkdir_with_parents(directory, 0o700);
     const tmp = GLib.build_filenamev([directory, `image-${GLib.uuid_string_random()}.png`]);
     try {

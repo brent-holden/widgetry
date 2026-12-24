@@ -102,10 +102,10 @@ def test_extension_install_and_uninstall(tmp_path):
     )
     assert (destination / "metadata.json").is_file()
     assert (destination / "extension.js").is_file()
-    for name in ("lib/stats.js", "lib/render.js", "lib/weather.js", "lib/backdrop.js",
-                 "lib/config.js", "shell/desktop.js", "shell/calendar.js"):
-        assert (destination / name).is_file(), name
-    assert not (destination / "stats.js").exists()
+    from test_packaging import manifest
+
+    installed = {str(path.relative_to(destination)) for path in destination.rglob("*") if path.is_file()}
+    assert installed == manifest()
     assert (destination / "stylesheet.css").is_file()
     removed = subprocess.run(
         [str(script), "uninstall"],
@@ -186,6 +186,8 @@ def _script_copy(tmp_path):
     (repo / "scripts").mkdir(parents=True)
     shutil.copy(PROJECT / "scripts" / "widgetry-extension.sh", repo / "scripts")
     shutil.copytree(PROJECT / "gnome-extension", repo / "gnome-extension")
+    (repo / "packaging").mkdir()
+    shutil.copy(PROJECT / "packaging" / "extension-files.txt", repo / "packaging")
     return repo
 
 

@@ -28,6 +28,7 @@ const out = GLib.getenv('HELPER_OUT');
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
 const failures = [];
 const steps = [];
+let configStamp = null;
 
 function log(message) {
     console.log(`HELPER ${message}`);
@@ -198,6 +199,7 @@ async function run() {
         `after adding: ${entries().length} widgets, expected ${enabled.length + 1}`);
     check(!entries().some(entry => entry.actor._probe), 'adding a widget did not rebuild');
     steps.push('add');
+    configStamp = fileStamp(configPath); // the helper's last write
 
     // disable() removes every actor and the Desktop object.
     const actors = entries().map(entry => entry.actor);
@@ -216,6 +218,59 @@ async function run() {
     await settled();
     checkEntries('re-enabled');
     steps.push('re-enable');
+
+    if (GLib.getenv('HELPER_PREFS') === '1')
+        await preferences();
+    check(sameFile(configStamp, fileStamp(configPath)),
+        'config.json changed after the helper\'s last write (the extension or prefs wrote it)');
+    steps.push('config-unchanged');
+}
+
+// Bytes, inode and mtime of a file (Minor 7: nothing but the helper writes
+// the configuration during the run).
+function fileStamp(path) {
+    const file = Gio.File.new_for_path(path);
+    const info = file.query_info('unix::inode,time::modified,time::modified-usec,standard::size',
+        Gio.FileQueryInfoFlags.NONE, null);
+    const [, bytes] = file.load_contents(null);
+    return {
+        inode: info.get_attribute_uint64('unix::inode'),
+        mtime: `${info.get_attribute_uint64('time::modified')}.${info.get_attribute_uint32('time::modified-usec')}`,
+        text: new TextDecoder().decode(bytes),
+    };
+}
+
+function sameFile(a, b) {
+    return a && b && a.inode === b.inode && a.mtime === b.mtime && a.text === b.text;
+}
+
+function prefsWindows() {
+    return global.get_window_actors().map(actor => actor.meta_window)
+        .filter(window => window.get_wm_class() === 'org.gnome.Shell.Extensions' ||
+            window.get_gtk_application_id?.() === 'org.gnome.Shell.Extensions');
+}
+
+// Opens Widgetry's Settings through GNOME Shell (the private session bus
+// activates the real prefs host), checks its window, and closes it.
+async function preferences() {
+    Main.extensionManager.openExtensionPrefs(UUID, '', {});
+    const opened = await until(() => prefsWindows().some(window => window.get_frame_rect().width >= 1000), 20000);
+    const widths = prefsWindows().map(window => window.get_frame_rect().width);
+    check(opened, `no Settings window at least 1000 px wide (windows: ${JSON.stringify(widths)})`);
+    log(`prefs windows ${JSON.stringify(widths)}`);
+    const loaded = () => {
+        try {
+            return JSON.parse(new TextDecoder().decode(GLib.file_get_contents(`${out}/prefs-probe.json`)[1])).loaded;
+        } catch (_error) {
+            return false;
+        }
+    };
+    check(await until(loaded, 10000), 'Settings did not finish loading (no loaded probe)');
+    for (const window of prefsWindows())
+        window.delete(global.get_current_time());
+    check(await until(() => prefsWindows().length === 0, 5000), 'the Settings window did not close');
+    await sleep(2500); // the host exits 2 s after its last window closes
+    steps.push('prefs');
 }
 
 let started = false;

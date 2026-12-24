@@ -15,9 +15,11 @@ from .model import (
     APP_NAME,
     PRESETS,
     WIDGET_TYPES,
+    ConfigBusy,
     ConfigError,
     default_options,
     ConfigStore,
+    config_lock,
     ConfigUnavailable,
     ValidationError,
     Widget,
@@ -180,6 +182,26 @@ def _command_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_city(args: argparse.Namespace) -> None:
+    """Look up --city before the configuration is locked, so the network
+    request never holds up other Widgetry writers (prefs, the editor)."""
+
+    args.place = None
+    if not getattr(args, "city", None):
+        return
+    if args.type != "weather":
+        raise ValidationError("--city only applies to weather widgets")
+    from .weather import WeatherError, search
+
+    try:
+        places = search(args.city)
+    except WeatherError as exc:
+        raise ValidationError(f"could not look up {args.city!r}: {exc}") from exc
+    if not places:
+        raise ValidationError(f"no place called {args.city!r} was found")
+    args.place = places[0]
+
+
 def _command_add(args: argparse.Namespace) -> int:
     store = _load_for_write(args)
     changes = {
@@ -191,18 +213,8 @@ def _command_add(args: argparse.Namespace) -> int:
     }
     if args.title:
         changes["title"] = args.title
-    if args.city and args.type != "weather":
-        raise ValidationError("--city only applies to weather widgets")
-    if args.city:
-        from .weather import WeatherError, search
-
-        try:
-            places = search(args.city)
-        except WeatherError as exc:
-            raise ValidationError(f"could not look up {args.city!r}: {exc}") from exc
-        if not places:
-            raise ValidationError(f"no place called {args.city!r} was found")
-        place = places[0]
+    place = getattr(args, "place", None)
+    if place:
         options = default_options("weather")
         options.update(
             location=place["name"],
@@ -213,7 +225,7 @@ def _command_add(args: argparse.Namespace) -> int:
         print(f"Using {place['label']}")
     widget = Widget.create(args.type, **changes)
     store.config.add(widget)
-    store.save()
+    store.save(locked=True)
     print(f"Added {widget.type} widget {widget.id}")
     return 0
 
@@ -222,7 +234,7 @@ def _command_remove(args: argparse.Namespace) -> int:
     store = _load_for_write(args)
     widget = store.config.resolve(args.id)
     store.config.remove(widget.id)
-    store.save()
+    store.save(locked=True)
     print(f"Removed {widget.title} ({widget.id})")
     return 0
 
@@ -251,7 +263,7 @@ def _command_set(args: argparse.Namespace) -> int:
             "enabled, option.NAME"
         )
     widget.validate()
-    store.save()
+    store.save(locked=True)
     print(f"Updated {widget.id}: {key} = {args.value}")
     return 0
 
@@ -260,7 +272,7 @@ def _command_move(args: argparse.Namespace) -> int:
     store = _load_for_write(args)
     widget = store.config.resolve(args.id)
     store.config.move(widget.id, -1 if args.direction == "up" else 1)
-    store.save()
+    store.save(locked=True)
     print(f"Moved {widget.title} {args.direction}")
     return 0
 
@@ -271,7 +283,7 @@ def _command_preset(args: argparse.Namespace) -> int:
         raise ValidationError(
             "this replaces the current layout; rerun with --replace to confirm"
         )
-    store.replace_with_preset(args.name)
+    store.replace_with_preset(args.name, locked=True)
     print(f"Applied the {args.name} preset ({len(store.config.widgets)} widgets)")
     return 0
 
@@ -358,16 +370,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _command_validate(args)
         if args.command == "list":
             return _command_list(args)
+        writers = {"add": _command_add, "remove": _command_remove, "set": _command_set,
+                   "move": _command_move, "preset": _command_preset}
         if args.command == "add":
-            return _command_add(args)
-        if args.command == "remove":
-            return _command_remove(args)
-        if args.command == "set":
-            return _command_set(args)
-        if args.command == "move":
-            return _command_move(args)
-        if args.command == "preset":
-            return _command_preset(args)
+            _resolve_city(args)  # network I/O, before the lock
+        if args.command in writers:
+            # Load, change and save under one lock, so no other Widgetry
+            # writer (prefs, the editor, another CLI) can slip in between.
+            with config_lock(args.config or config_path(), tool="python-cli"):
+                return writers[args.command](args)
         if args.command == "snapshot":
             return _command_snapshot(args)
         if args.command == "weather":
@@ -381,6 +392,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
             return run_gui(args.config)
         parser.error(f"unknown command: {args.command}")
+    except ConfigBusy as exc:
+        print(f"widgetry: {exc}; another Widgetry window is saving, try again", file=sys.stderr)
+        return 75  # EX_TEMPFAIL
     except ConfigError as exc:
         print(f"widgetry: {exc}", file=sys.stderr)
         return 1
