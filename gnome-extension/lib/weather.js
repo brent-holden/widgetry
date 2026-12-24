@@ -172,8 +172,9 @@ export function parseGeocoding(payload) {
 // cancellable)` resolves the response bytes; tests pass a fake. Offline mode
 // (WIDGETRY_WEATHER_OFFLINE) refuses before any request.
 export class PlaceSearch {
-    constructor({fetch = null} = {}) {
+    constructor({fetch = null, offline = () => Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))} = {}) {
         this._fetch = fetch;
+        this._offline = offline;
         this._session = null;
         this._cancellable = new Gio.Cancellable();
     }
@@ -201,7 +202,7 @@ export class PlaceSearch {
             throw new Error('enter a city name');
         if ([...query].length > 120)
             throw new Error('the city name is too long');
-        if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
+        if (this._offline())
             throw new Error('weather lookups are disabled (offline mode)');
         const url = geocodingUrl(query);
         const bytes = await (this._fetch ? this._fetch(url, this._cancellable) : this._soupFetch(url, this._cancellable));

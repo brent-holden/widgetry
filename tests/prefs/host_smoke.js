@@ -446,6 +446,89 @@ async function banner(editor) {
     steps.push('banner');
 }
 
+const ROOT = GLib.path_get_dirname(GLib.path_get_dirname(GLib.path_get_dirname(
+    GLib.filename_from_uri(import.meta.url)[0])));
+const portland = GLib.file_get_contents(`${ROOT}/tests/fixtures/geocoding/portland.json`)[1];
+
+// Port of gtk_smoke.py's weather and sky steps (0b-1b b2), with a fake
+// geocoding fetch: nothing reaches the network.
+async function citySearch(dialog, editor) {
+    // WIDGETRY_WEATHER_OFFLINE stays set (the weather service must never
+    // fetch); only this search is told it may use its fake fetch.
+    check(GLib.getenv('WIDGETRY_WEATHER_OFFLINE') === '1', 'weather must stay offline in tests');
+    const requests = [];
+    editor.places._offline = () => false;
+    editor.places._fetch = url => {
+        requests.push(url);
+        return Promise.resolve(portland);
+    };
+    {
+        const id = editor.addWidget('weather');
+        editor.openEditor(id);
+        await until(() => editor.editing?.page.get_mapped());
+        check(editor.scene.entry(id)?.model?.value === 'Pick a city', 'a new weather card should ask for a city');
+        rowTitled(editor.editing.groups, Adw.ComboRow, 'Units').set_selected(1);
+        await landed('units', () => onDisk(id)?.options.units === 'celsius');
+        // A cached forecast for Portland, Maine, seeded first like gtk_smoke.py
+        // (the Python editor's cache), so the card renders without a network.
+        const {cacheKey} = await import(extensionDir.get_child('lib/weather.js').get_uri());
+        const directory = GLib.build_filenamev([GLib.get_user_cache_dir(), 'widgetry', 'weather']);
+        GLib.mkdir_with_parents(directory, 0o700);
+        GLib.file_set_contents(`${directory}/${cacheKey(43.6615, -70.2553, 'celsius')}.json`, JSON.stringify({
+            temperature: 5, code: 2, is_day: true, units: 'celsius', daily: [],
+            fetched_at: GLib.get_real_time() / 1e6,
+        }));
+        const search = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+        search.set_text('Portland');
+        search.emit('apply');
+        check(await until(() => editor.dialog instanceof Adw.AlertDialog &&
+            editor.dialog.get_heading() === 'Choose a place'), 'no place chooser');
+        editor.dialog.emit('response', 'place-1'); // Portland, Maine
+        editor.dialog.close();
+        await landed('city', () => onDisk(id)?.options.location === 'Portland' &&
+            onDisk(id)?.options.latitude === 43.6615 && onDisk(id)?.options.longitude === -70.2553);
+        check(requests.length === 1 && requests[0].includes('name=Portland'), `requests: ${requests}`);
+        check(await until(() => {
+            const model = editor.scene.entry(id)?.model;
+            return model?.value === '5°' && model?.primary === 'Partly cloudy';
+        }, 3000), `weather model ${JSON.stringify(editor.scene.entry(id)?.model?.value)}`);
+        dialog.pop_subpage();
+
+        const sky = editor.addWidget('sky');
+        editor.openEditor(sky);
+        await until(() => editor.editing?.page.get_mapped());
+        const skySearch = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+        const previous = editor.dialog;
+        skySearch.set_text('Portland');
+        skySearch.emit('apply');
+        check(await until(() => editor.dialog !== previous && editor.dialog?.get_heading?.() === 'Choose a place'),
+            'no place chooser for the sky');
+        editor.dialog.emit('response', 'place-0');
+        editor.dialog.close();
+        await landed('sky city', () => onDisk(sky)?.options.latitude === 45.5234); // Python's round()
+        check(await until(() => editor.scene.entry(sky)?.model?.layout === 'sky'), 'the sky card has no sky layout');
+        dialog.pop_subpage();
+    }
+    steps.push('city-search');
+}
+
+// A search still running when the window closes: its result is ignored.
+async function pendingSearch(editor) {
+    let release = null;
+    editor.places._offline = () => false;
+    editor.places._fetch = () => new Promise(resolve => {
+        release = resolve;
+    });
+    const id = editor.addWidget('weather');
+    editor.openEditor(id);
+    await until(() => editor.editing?.page.get_mapped());
+    const search = rowTitled(editor.editing.groups, Adw.EntryRow, 'Search for a city');
+    search.set_text('Portland');
+    search.emit('apply');
+    check(await until(() => release !== null), 'the search did not start');
+    return () => release?.(portland);
+}
+
 async function teardown(dialog, editor) {
     const marker = editor.testChild;
     check(marker && processesMatching(marker).length === 1, 'the test provider child is not running');
@@ -475,12 +558,23 @@ async function main() {
             await listOps(dialog, editor);
             await zonesAndHosts(dialog, editor);
             await everyType(dialog, editor);
+            await citySearch(dialog, editor);
             await presetsAndExternal(dialog, editor);
             await banner(editor);
+            await teardown(dialog, editor);
         } else {
             check(editor.rows.size === 3, `the second window shows ${editor.rows.size} widgets`);
+            const finish = await pendingSearch(editor);
+            const dialogs = editor.dialog;
+            const toasts = editor.toasts.length;
+            await teardown(dialog, editor);
+            finish(); // the network answers after the window has gone
+            await sleep(200);
+            check(editor.dialog === dialogs && editor.toasts.length === toasts,
+                'a search finished after close still opened a dialog or toast');
+            check(editor.places.cancelled, 'closing did not cancel the city search');
+            steps.push('search-cancelled');
         }
-        await teardown(dialog, editor);
         steps.push(`teardown-${round}`);
     }
     GLib.file_set_contents(`${OUT}/prefs-measurements.json`, `${JSON.stringify(measurements, null, 1)}\n`);

@@ -106,6 +106,8 @@ command line, packaging, retiring Python).
 - [x] Settings window: canvas, list, forms for all 23 types, presets,
       appearance, outside-change reload, read-only and "widgets are off"
       banners, teardown under the prefs host's 2 s exit.
+- [x] 0b-1b: city search in the Weather and Sun & Moon forms (matching
+      `weather.py`).
 - [x] Tests: the real prefs host smoke test (GNOME 51 locally and GNOME 46 in an
       Ubuntu 24.04 job) and a Settings step in the headless Shell harness.
 

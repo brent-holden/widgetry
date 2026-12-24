@@ -7,6 +7,7 @@ import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {OPTION_SPEC} from '../lib/optionspec.js';
+import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
 import {resolveZone} from '../lib/zones.js';
 
@@ -175,18 +176,68 @@ export function optionsGroup(widget, ctx) {
                 setOption('zones', resolved);
             }));
             break;
-        case 'place': {
-            // Read-only until the city search arrives (Phase 0b-1b).
-            const place = new Adw.ActionRow({
-                title: row.label, use_markup: false,
-                subtitle: options.location || (options.latitude === null ? 'Not set' : 'Unnamed place'),
-            });
-            const hint = new Gtk.Label({label: 'Change the city in the Widgetry app', css_classes: ['dim-label']});
-            place.add_suffix(hint);
-            result.add(place);
+        case 'place':
+            for (const placeRow of placeRows(widget, row, ctx))
+                result.add(placeRow);
             break;
-        }
         }
     }
     return result;
 }
+
+// The current city, and a search row whose results open a chooser. The
+// search is cancelled (and its result ignored) if the window closes.
+function placeRows(widget, row, ctx) {
+    const options = widget.options;
+    const current = new Adw.ActionRow({
+        title: row.label, use_markup: false,
+        subtitle: options.location || (options.latitude === null ? 'Not set' : 'Unnamed place'),
+    });
+    const search = new Adw.EntryRow({title: 'Search for a city', show_apply_button: true, use_markup: false});
+    search.connect('apply', () => {
+        const query = search.get_text().trim();
+        search.set_sensitive(false);
+        ctx.search(query).then(places => {
+            if (ctx.disposed())
+                return;
+            search.set_sensitive(true);
+            if (!places.length) {
+                ctx.toast(`No place called “${query}” was found`);
+                return;
+            }
+            const chooser = new Adw.AlertDialog({heading: 'Choose a place', body: `Results for “${query}”`});
+            chooser.add_response('cancel', 'Cancel');
+            places.slice(0, 6).forEach((place, index) => chooser.add_response(`place-${index}`, place.label));
+            chooser.set_close_response('cancel');
+            chooser.connect('response', (_dialog, response) => {
+                const match = /^place-(\d+)$/.exec(response);
+                if (match)
+                    ctx.apply(setPlace(widget.id, places[Number(match[1])]));
+            });
+            ctx.present(chooser);
+        }, error => {
+            if (ctx.disposed())
+                return;
+            search.set_sensitive(true);
+            ctx.toast(`Could not look up “${query}”: ${error.message}`);
+        });
+    });
+    return [current, search];
+}
+
+// The Python editor's set_weather_place: name and coordinates (4 decimals).
+export function setPlace(id, place) {
+    return config => {
+        const widget = config.widgets.find(item => item.id === id);
+        if (!widget)
+            return false;
+        Object.assign(widget.options, {
+            location: [...place.name].slice(0, 120).join(''),
+            // Python's round(x, 4) (exact binary value; Math.round differs).
+            latitude: Number(formatFixed(place.latitude, 4)),
+            longitude: Number(formatFixed(place.longitude, 4)),
+        });
+        return true;
+    };
+}
+

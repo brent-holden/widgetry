@@ -57,8 +57,9 @@ extension's settings window first (one prefs window per host).
 - [ ] Desktop preview: dragging a card moves the real desktop card, which
       lands where the preview shows it and re-anchors to the nearest corner.
 - [ ] The form of every widget type changes the desktop card.
-- [ ] City search (once 0b-1b lands); until then weather and Sun & Moon show
-      the city read-only.
+- [ ] City search in the Weather and Sun & Moon forms: search, pick one of
+      several results, and the card updates (this is the only part that
+      contacts Open-Meteo).
 - [ ] Presets and the Appearance page.
 - [ ] Concurrent edits: with the Widgetry app open, change a widget in
       Settings, then change something in the app: the app reloads and says

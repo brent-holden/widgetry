@@ -31,6 +31,17 @@ for tool in gjs Xvfb dbus-daemon; do
     command -v "$tool" >/dev/null 2>&1 || { echo "SKIP: $tool is not installed" >&2; exit 77; }
 done
 
+# Without network access: rerun inside a new user and network namespace when
+# the system allows it (a test can then never reach a real server).
+if [[ -z "${WIDGETRY_NETNS:-}" ]] && command -v unshare >/dev/null 2>&1 && unshare -rn true 2>/dev/null; then
+    WIDGETRY_NETNS=1 exec unshare -rn "$0" "$@"
+fi
+if [[ -z "${WIDGETRY_NETNS:-}" ]]; then
+    echo "note: no network namespace available; relying on WIDGETRY_WEATHER_OFFLINE" >&2
+else
+    echo "NETWORK_NAMESPACE_OK (no network access)"
+fi
+
 WORK="$(mktemp -d -t widgetry-prefs.XXXXXX)"
 cleanup() {
     stop_private_xvfb

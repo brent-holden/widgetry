@@ -315,8 +315,10 @@ The extension has its own tests:
 - **Settings window** (`tests/prefs/host-env.sh`, run by `tests/headless.sh`):
   loads GNOME Shell's own preferences host code and opens the extension's
   Settings in it under a private X server, then drives the real controls:
-  the canvas drag, every form, presets, an outside edit, a read-only file,
-  the "widgets are off" banner and closing the window.
+  the canvas drag, every form, the city search (with a fake service),
+  presets, an outside edit, a read-only file, the "widgets are off" banner
+  and closing the window. Where the system allows it, it runs in a network
+  namespace with no network access at all.
 - **GNOME 46** (`tests/ci-ubuntu.sh`, a CI job on Ubuntu 24.04): the GJS unit
   tests, the renderer and the Settings smoke test on gjs 1.80, GTK 4.14 and
   libadwaita 1.5, through GNOME 46's own preferences host.

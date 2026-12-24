@@ -18,7 +18,7 @@ import {palette} from '../lib/render.js';
 import {Scene} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
 import {ConfigStore, ops} from '../lib/store.js';
-import {WeatherService} from '../lib/weather.js';
+import {PlaceSearch, WeatherService} from '../lib/weather.js';
 import {loadZones} from '../lib/zones.js';
 import {DesktopCanvas, displayGeometries} from './canvas.js';
 import {addWidgetDialog, confirmEnableAll, confirmPreset, confirmRemove} from './dialogs.js';
@@ -76,6 +76,7 @@ export class Editor {
         this.calendar = registry.own(new CalendarCopy(() => this.scene?.refreshType('calendar')));
         this.disks = registry.own(new DiskReader());
         this.gpu = registry.own(new GpuReader());
+        this.places = registry.own(new PlaceSearch());
         this.backdrops = this._interface
             ? registry.own(new BackdropManager(this._interface, () => this._redraw()))
             : null;
@@ -278,6 +279,12 @@ export class Editor {
             zones: this.zones,
             monitors: displayGeometries().length,
             current: id => this._widget(id),
+            search: query => this.places.search(query),
+            disposed: () => this.registry.disposed,
+            present: dialog => {
+                this.dialog = dialog;
+                dialog.present(this.window);
+            },
         };
         for (const group of commonGroups(widget, ctx))
             editing.groups.append(group);

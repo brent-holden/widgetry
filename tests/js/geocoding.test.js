@@ -20,9 +20,11 @@ describe('geocoding', () => {
         assertEqual(parseGeocoding(null), []);
     });
 
-    it('searches through the injected fetch', () => withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
+    // The offline switch stays set; these searches are told they may use
+    // their fake fetch (nothing here can reach the network).
+    it('searches through the injected fetch', async () => {
         const urls = [];
-        const search = new PlaceSearch({fetch: url => {
+        const search = new PlaceSearch({offline: () => false, fetch: url => {
             urls.push(url);
             return Promise.resolve(fixture('portland'));
         }});
@@ -31,7 +33,7 @@ describe('geocoding', () => {
         await assertThrows(() => search.search('  '), /enter a city name/);
         await assertThrows(() => search.search('x'.repeat(121)), /too long/);
         search.destroy();
-    }));
+    });
 
     it('makes no request in offline mode', () => withEnv('WIDGETRY_WEATHER_OFFLINE', '1', async () => {
         let requests = 0;
@@ -44,16 +46,16 @@ describe('geocoding', () => {
         search.destroy();
     }));
 
-    it('refuses oversized responses and reports cancellation', () => withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
-        const big = new PlaceSearch({fetch: () => Promise.resolve(new Uint8Array(512 * 1024 + 1))});
+    it('refuses oversized responses and reports cancellation', async () => {
+        const big = new PlaceSearch({offline: () => false, fetch: () => Promise.resolve(new Uint8Array(512 * 1024 + 1))});
         await assertThrows(() => big.search('x'), /too large/);
         let release;
-        const slow = new PlaceSearch({fetch: () => new Promise(resolve => {
+        const slow = new PlaceSearch({offline: () => false, fetch: () => new Promise(resolve => {
             release = resolve;
         })});
         const pending = slow.search('Portland');
         slow.destroy();
         release(fixture('portland'));
         await assertThrows(() => pending, /cancelled/);
-    }));
+    });
 });
