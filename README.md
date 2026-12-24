@@ -306,7 +306,9 @@ The extension has its own tests:
 
 The extension's sources are split into `gnome-extension/lib/` (shared code
 with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that
-need GNOME Shell). If your installed extension directory
+need GNOME Shell). `packaging/extension-files.txt` lists every file the extension ships;
+`install.sh`, the packages and the zip all install exactly that list, so a
+new file must be added there. If your installed extension directory
 (`~/.local/share/gnome-shell/extensions/widgetry@brent-holden.github.io`) is a
 symbolic link to the checkout's `gnome-extension/`, `./install.sh` leaves it as
 it is.

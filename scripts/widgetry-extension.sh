@@ -4,6 +4,7 @@ set -euo pipefail
 
 UUID="widgetry@brent-holden.github.io"
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../gnome-extension" && pwd)"
+MANIFEST="$SOURCE_DIR/../packaging/extension-files.txt"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 DEST="$DATA_HOME/gnome-shell/extensions/$UUID"
 
@@ -83,12 +84,11 @@ case "${1:-}" in
         mkdir -p "$(dirname "$DEST")"
         staging="$(mktemp -d "$(dirname "$DEST")/.$UUID.new.XXXXXX")"
         trap 'rm -rf -- "$staging"' EXIT
-        for path in "$SOURCE_DIR"/metadata.json "$SOURCE_DIR"/stylesheet.css "$SOURCE_DIR"/*.js \
-                "$SOURCE_DIR"/lib/*.js "$SOURCE_DIR"/shell/*.js; do
-            file="${path#"$SOURCE_DIR"/}"
+        while read -r file; do
+            [[ -z "$file" || "$file" == \#* ]] && continue
             mkdir -p "$(dirname "$staging/$file")"
-            install -m 0644 "$path" "$staging/$file"
-        done
+            install -m 0644 "$SOURCE_DIR/$file" "$staging/$file"
+        done < "$MANIFEST"
         chmod 755 "$staging"
         if [[ -d "$DEST" ]]; then
             old="$(mktemp -d "$(dirname "$DEST")/.$UUID.old.XXXXXX")"

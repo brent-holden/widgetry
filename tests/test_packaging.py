@@ -24,10 +24,7 @@ def test_stage_lays_out_a_system_install(tmp_path):
     extension = root / "share" / "gnome-shell" / "extensions" / EXTENSION_UUID
     shipped = {str(path.relative_to(extension)) for path in extension.rglob("*")
                if path.is_file()}
-    source = PROJECT / "gnome-extension"
-    expected = {str(path.relative_to(source)) for path in source.rglob("*")
-                if path.suffix in (".js", ".css") or path.name == "metadata.json"}
-    assert shipped == expected
+    assert shipped == manifest()
     assert {"extension.js", "lib/render.js", "lib/config.js", "shell/desktop.js"} <= shipped
     for name in ("applications/io.github.brent_holden.Widgetry.desktop",
                  "metainfo/io.github.brent_holden.Widgetry.metainfo.xml",
@@ -37,12 +34,18 @@ def test_stage_lays_out_a_system_install(tmp_path):
     assert not list(tmp_path.rglob("__pycache__"))
 
 
-ZIP_ALLOW_LIST = {
-    "metadata.json", "extension.js", "stylesheet.css",
-    *(f"lib/{name}.js" for name in ("astro", "backdrop", "cards", "config", "facts", "io",
-                                     "providers", "render", "stats", "weather")),
-    "shell/calendar.js", "shell/desktop.js",
-}
+def manifest() -> set[str]:
+    """packaging/extension-files.txt: every file the extension ships."""
+    lines = (PROJECT / "packaging" / "extension-files.txt").read_text().splitlines()
+    return {line for line in lines if line and not line.startswith("#")}
+
+
+def test_manifest_lists_every_extension_file():
+    source = PROJECT / "gnome-extension"
+    files = {str(path.relative_to(source)) for path in source.rglob("*") if path.is_file()}
+    # A new file must be listed (or it would silently not ship), and a listed
+    # file must exist.
+    assert files == manifest()
 
 
 def test_extension_zip_allow_list(tmp_path):
@@ -56,7 +59,7 @@ def test_extension_zip_allow_list(tmp_path):
     names = zipfile.ZipFile(path).namelist()
     assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/"}
     files = {name for name in names if not name.endswith("/")}
-    assert files == ZIP_ALLOW_LIST
+    assert files == manifest()
     assert not [name for name in names
                 if "__pycache__" in name or "test" in name or name.split("/")[-1].startswith(".")]
     metadata = json.loads(zipfile.ZipFile(path).read("metadata.json"))
