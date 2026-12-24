@@ -13,20 +13,15 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {BackdropManager, closeStream, pixbufToSurface} from '../lib/backdrop.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
-import {dailyFact} from '../lib/facts.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Providers} from '../lib/providers.js';
-import {History, SHADOW, drawCard, measure, palette, viewModel} from '../lib/render.js';
-import {DiskReader, GpuReader, StatsProvider, needsFor} from '../lib/stats.js';
+import {SHADOW, drawCard, palette} from '../lib/render.js';
+import {Scene, placeCard} from '../lib/scene.js';
+import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
 
 const TICK_MS = 250;
-const SAMPLE_MS = 1000;
-// Card updates per tick stop after this much main-loop time; the rest wait
-// for the next tick, so many widgets that fall due together do not add up
-// to one long frame.
-const TICK_BUDGET_US = 4000;
 const RELOAD_DELAY_MS = 120;
 const CONFIG_POLL_SECONDS = 10;
 
@@ -47,11 +42,6 @@ export class Desktop {
         this._provider = new StatsProvider({timer});
         this._disks = new DiskReader();
         this._gpu = new GpuReader();
-        this._history = new History();
-        this._needs = new Set();
-        this._sampling = false;
-        this._freshNeeds = false;
-        this._lastSample = 0;
         this._colors = null;
         this._actors = new Map();
         this._weather = new WeatherService(() => this._refreshType('weather'));
@@ -59,6 +49,12 @@ export class Desktop {
         this._art = new Map();
         this._artCancellable = new Gio.Cancellable();
         this._calendar = new ShellCalendar(() => this._refreshType('calendar'));
+        this._scene = new Scene({
+            stats: this._provider, disks: this._disks, gpu: this._gpu, providers: this._providers,
+            weather: this._weather, calendar: this._calendar, art: path => this._artSurface(path),
+            clockFormat: () => this._clockFormat(), timer,
+            onUpdate: entry => this._entryUpdated(entry),
+        });
         this._config = null;
         this._configText = null;
         this._configStamp = null;
@@ -133,6 +129,8 @@ export class Desktop {
         Main.overview.disconnect(this._overviewHiddenId);
         this._destroyActors();
         this._actors = null;
+        this._scene.destroy();
+        this._scene = null;
         this._weather.destroy();
         this._weather = null;
         this._providers.destroy();
@@ -150,7 +148,6 @@ export class Desktop {
         this._calendar = null;
         this._backdrops.destroy();
         this._backdrops = null;
-        this._history = null;
         this._colors = null;
         this._interfaceSettings = null;
         this._config = null;
@@ -288,13 +285,9 @@ export class Desktop {
     _reposition() {
         if (!this._config)
             return;
-        for (const widget of this._config.widgets) {
-            const entry = this._actors.get(widget.id);
-            if (!entry)
-                continue;
-            entry.widget = widget;
+        this._scene.moveWidgets(this._config);
+        for (const entry of this._actors.values())
             this._position(entry);
-        }
     }
 
     _rebuild() {
@@ -308,25 +301,28 @@ export class Desktop {
         const appearance = this._config.appearance;
         this._colors = palette(
             appearance.theme, appearance.accent, appearance.opacity, this._isDark());
-        const enabled = this._config.widgets.filter(widget => widget.enabled);
-        const needs = needsFor(enabled.map(widget => widget.type));
-        if ([...needs].some(field => !this._needs.has(field)))
-            this._freshNeeds = true;
-        this._needs = needs;
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
-        const deadline = GLib.get_monotonic_time() + TICK_BUDGET_US;
-        for (const widget of enabled) {
-            const actor = new St.DrawingArea({reactive: false});
-            // Cards left over when the budget runs out are due at the next tick.
-            const entry = {actor, widget, model: null, height: 0, lastUpdate: 0};
-            actor.connect('repaint', area => this._paint(entry, area));
-            parent.add_child(actor);
-            this._actors.set(widget.id, entry);
-            if (GLib.get_monotonic_time() < deadline) {
-                this._update(entry);
-                entry.lastUpdate = GLib.get_monotonic_time() / 1000;
-            }
+        for (const entry of this._scene.setConfig(this._config)) {
+            entry.actor = new St.DrawingArea({reactive: false});
+            entry.actor.connect('repaint', area => this._paint(entry, area));
+            parent.add_child(entry.actor);
+            this._actors.set(entry.widget.id, entry);
         }
+        // Within the tick budget; cards left over are due at the next tick.
+        this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
+    }
+
+    // The scene rebuilt an entry's model: size, place and repaint its actor.
+    _entryUpdated(entry) {
+        if (!entry.actor)
+            return;
+        const scale = this._config.appearance.scale;
+        const width = Math.ceil((entry.widget.width + SHADOW * 2) * scale);
+        const height = Math.ceil((entry.height + SHADOW * 2) * scale);
+        if (entry.actor.width !== width || entry.actor.height !== height)
+            entry.actor.set_size(width, height);
+        this._position(entry);
+        entry.actor.queue_repaint();
     }
 
     _paint(entry, area) {
@@ -348,29 +344,17 @@ export class Desktop {
     }
 
     _position(entry) {
-        const {actor, widget} = entry;
         const monitors = Main.layoutManager.monitors || [];
         if (monitors.length === 0)
             return;
-        const index = Math.min(widget.monitor, monitors.length - 1);
+        const index = Math.min(entry.widget.monitor, monitors.length - 1);
         const area = Main.layoutManager.getWorkAreaForMonitor(index);
-        const scale = this._config.appearance.scale;
-        const margin = SHADOW * scale;
-        const cardWidth = widget.width * scale;
-        const cardHeight = entry.height * scale;
-        const right = widget.anchor.endsWith('right');
-        const bottom = widget.anchor.startsWith('bottom');
-        const x = right
-            ? area.x + area.width - cardWidth - widget.x
-            : area.x + widget.x;
-        const y = bottom
-            ? area.y + area.height - cardHeight - widget.y
-            : area.y + widget.y;
-        actor.set_position(Math.round(x - margin), Math.round(y - margin));
+        const place = placeCard(entry.widget, entry.height, area, this._config.appearance.scale);
+        entry.actor.set_position(place.actorX, place.actorY);
         const monitor = monitors[index];
         entry.monitor = monitor;
-        entry.cardX = Math.round(x - margin) + margin - monitor.x;
-        entry.cardY = Math.round(y - margin) + margin - monitor.y;
+        entry.cardX = place.cardX - monitor.x;
+        entry.cardY = place.cardY - monitor.y;
     }
 
     _backdropFor(entry) {
@@ -395,69 +379,13 @@ export class Desktop {
     }
 
     _refreshType(type) {
-        if (this._destroyed)
-            return;
-        for (const entry of this._actors.values()) {
-            if (entry.widget.type === type)
-                this._update(entry);
-        }
+        if (!this._destroyed)
+            this._scene.refreshType(type);
     }
 
     // -- Rendering ------------------------------------------------------
     _tick() {
-        const now = GLib.get_monotonic_time() / 1000;
-        // Sample once a second so sparklines cover the last minute; only the
-        // files that enabled widgets need are read.
-        if (this._needs.size && !this._sampling && now - this._lastSample >= SAMPLE_MS) {
-            this._sampling = true;
-            this._lastSample = now;
-            const needs = this._needs;
-            this._provider.sample(needs).then(snapshot => {
-                if (this._destroyed)
-                    return;
-                this._history.record(snapshot, needs);
-                if (this._freshNeeds) { // show the first real values at once
-                    this._freshNeeds = false;
-                    for (const entry of this._actors.values())
-                        this._update(entry);
-                }
-            }).catch(error => {
-                console.warn(`Widgetry: could not sample statistics: ${error}`);
-            }).finally(() => {
-                this._sampling = false;
-            });
-        }
-        const deadline = GLib.get_monotonic_time() + TICK_BUDGET_US;
-        const due = [...this._actors.values()]
-            .filter(entry => now - entry.lastUpdate >= entry.widget.refresh * 1000)
-            .sort((a, b) => a.lastUpdate - b.lastUpdate);
-        for (const entry of due) {
-            this._update(entry);
-            entry.lastUpdate = now;
-            if (GLib.get_monotonic_time() >= deadline)
-                break;
-        }
-    }
-
-    _dataFor(widget) {
-        switch (widget.type) {
-        case 'netperf':
-            return this._providers.netperf(widget);
-        case 'now_playing':
-            return this._providers.nowPlaying(widget);
-        case 'calendar':
-            return this._calendar.data(widget);
-        case 'processes':
-            return this._provider.processes(widget.options, () => this._refreshType('processes'));
-        case 'gpu':
-            return this._providers.nvidia() ?? this._gpu.read(widget.refresh, () => this._refreshType('gpu'));
-        case 'devices':
-            return this._providers.devices(widget);
-        case 'updates':
-            return this._providers.updates(widget);
-        default:
-            return undefined;
-        }
+        this._scene.tick(GLib.get_monotonic_time() / 1000);
     }
 
     // Album art is local only (file:// URLs) and decoded off the main thread.
@@ -492,37 +420,5 @@ export class Desktop {
                 });
         });
         return null;
-    }
-
-    _update(entry) {
-        this._time(`update:${entry.widget.type}`, () => {
-            const {actor, widget} = entry;
-            const options = widget.options;
-            const extras = {clockFormat: this._clockFormat()};
-            if (widget.type === 'disk')
-                extras.disk = this._disks.read(options.path, widget.refresh, () => this._refreshType('disk'));
-            if (widget.type === 'fact')
-                extras.fact = dailyFact(options.category);
-            if (widget.type === 'weather')
-                extras.weather = this._weather.get(widget);
-            extras.data = this._time(`data:${widget.type}`, () => this._dataFor(widget));
-            if (widget.type === 'now_playing')
-                extras.artSurface = this._artSurface(extras.data?.artPath);
-            try {
-                entry.model = viewModel(widget, this._provider.snapshot, this._history, extras);
-                const height = measure(entry.model, widget.width);
-                const scale = this._config.appearance.scale;
-                if (height !== entry.height) {
-                    entry.height = height;
-                    actor.set_size(
-                        Math.ceil((widget.width + SHADOW * 2) * scale),
-                        Math.ceil((height + SHADOW * 2) * scale));
-                }
-                this._position(entry);
-                actor.queue_repaint();
-            } catch (error) {
-                console.error(`Widgetry: could not update ${widget.type}: ${error}`);
-            }
-        });
     }
 }

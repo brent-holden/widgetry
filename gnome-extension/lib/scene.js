@@ -1,0 +1,236 @@
+// The widget scene shared by the desktop (shell/desktop.js) and the
+// preferences preview (prefs/canvas.js): where cards go, what data they
+// show, and when they refresh. No GNOME Shell or GTK imports.
+
+import GLib from 'gi://GLib';
+
+import {dailyFact} from './facts.js';
+import {History, SHADOW, measure, viewModel} from './render.js';
+import {needsFor, roundHalfEven} from './stats.js';
+
+export const TICK_BUDGET_US = 4000;
+const SAMPLE_MS = 1000;
+const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+
+// -- Placement (mirrors widgetry/canvas.py) ---------------------------------
+// area = {x, y, width, height}. Card sizes are in the same (scaled) pixels.
+export function cardOrigin(widget, cardWidth, cardHeight, area) {
+    const x = widget.anchor.endsWith('right')
+        ? area.x + area.width - cardWidth - widget.x
+        : area.x + widget.x;
+    const y = widget.anchor.startsWith('bottom')
+        ? area.y + area.height - cardHeight - widget.y
+        : area.y + widget.y;
+    return [x, y];
+}
+
+// The inverse of cardOrigin for an anchor: whole, non-negative margins.
+export function marginsFor(anchor, x, y, cardWidth, cardHeight, area) {
+    const marginX = anchor.endsWith('right') ? area.x + area.width - cardWidth - x : x - area.x;
+    const marginY = anchor.startsWith('bottom') ? area.y + area.height - cardHeight - y : y - area.y;
+    // roundHalfEven: Python's round(), which canvas.py uses.
+    return [Math.max(0, roundHalfEven(marginX)), Math.max(0, roundHalfEven(marginY))];
+}
+
+export function nearestAnchor(x, y, cardWidth, cardHeight, area) {
+    const vertical = y + cardHeight / 2 > area.y + area.height / 2 ? 'bottom' : 'top';
+    const horizontal = x + cardWidth / 2 > area.x + area.width / 2 ? 'right' : 'left';
+    return `${vertical}-${horizontal}`;
+}
+
+export function isAnchor(value) {
+    return ANCHORS.includes(value);
+}
+
+// Where a card's actor goes: the card (scaled) plus its shadow margin.
+// Returns {actorX, actorY, cardX, cardY, width, height} in area coordinates.
+export function placeCard(widget, height, area, scale) {
+    const margin = SHADOW * scale;
+    const cardWidth = widget.width * scale;
+    const cardHeight = height * scale;
+    const [x, y] = cardOrigin(widget, cardWidth, cardHeight, area);
+    const actorX = Math.round(x - margin);
+    const actorY = Math.round(y - margin);
+    return {
+        actorX, actorY, cardX: actorX + margin, cardY: actorY + margin,
+        width: Math.ceil((widget.width + SHADOW * 2) * scale),
+        height: Math.ceil((height + SHADOW * 2) * scale),
+    };
+}
+
+// -- Scene -------------------------------------------------------------------
+// Sources (all optional except stats):
+//   stats      StatsProvider          disks  DiskReader     gpu  GpuReader
+//   providers  Providers              weather WeatherService
+//   calendar   {data(widget)} (shell/calendar.js or lib/calendar-copy.js)
+//   art        (path) => surface|null, for album art
+// onUpdate(entry) runs after an entry's model and height changed.
+// timer(name, body) wraps work for WIDGETRY_DEBUG_TIMING.
+export class Scene {
+    constructor({stats, disks = null, gpu = null, providers = null, weather = null, calendar = null,
+        art = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
+        budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
+        onError = message => console.error(message)}) {
+        this._stats = stats;
+        this._disks = disks;
+        this._gpu = gpu;
+        this._providers = providers;
+        this._weather = weather;
+        this._calendar = calendar;
+        this._art = art;
+        this._clockFormat = clockFormat;
+        this._onUpdate = onUpdate;
+        this._timer = timer;
+        this._budgetUs = budgetUs;
+        this._monotonicMs = monotonicMs;
+        this._onError = onError;
+        this.history = new History();
+        this._entries = new Map();
+        this._needs = new Set();
+        this._freshNeeds = false;
+        this._sampling = false;
+        this._lastSample = -Infinity;
+        this._destroyed = false;
+    }
+
+    get needs() {
+        return this._needs;
+    }
+
+    entries() {
+        return [...this._entries.values()];
+    }
+
+    entry(id) {
+        return this._entries.get(id) ?? null;
+    }
+
+    // New entries for the enabled widgets ({widget, model, height,
+    // lastUpdate}; owners may attach their own fields). Cards are updated
+    // within the tick budget; the rest are due at the next tick.
+    setConfig(config) {
+        const enabled = config.widgets.filter(widget => widget.enabled);
+        const needs = needsFor(enabled.map(widget => widget.type));
+        if ([...needs].some(field => !this._needs.has(field)))
+            this._freshNeeds = true;
+        this._needs = needs;
+        this._entries = new Map(enabled.map(widget =>
+            [widget.id, {widget, model: null, height: 0, lastUpdate: -Infinity}]));
+        return this.entries();
+    }
+
+    // Replaces the widget objects (an edit that only moved widgets).
+    moveWidgets(config) {
+        for (const widget of config.widgets) {
+            const entry = this._entries.get(widget.id);
+            if (entry)
+                entry.widget = widget;
+        }
+    }
+
+    // Updates due entries (or all, with force) until the budget runs out.
+    updateDue(nowMs = this._monotonicMs(), force = false) {
+        const deadline = GLib.get_monotonic_time() + this._budgetUs;
+        const due = this.entries()
+            .filter(entry => force || nowMs - entry.lastUpdate >= entry.widget.refresh * 1000)
+            .sort((a, b) => a.lastUpdate - b.lastUpdate);
+        for (const entry of due) {
+            this.update(entry);
+            entry.lastUpdate = nowMs;
+            if (GLib.get_monotonic_time() >= deadline)
+                break;
+        }
+    }
+
+    // Samples statistics once a second (only what enabled widgets need) and
+    // updates due cards within the budget.
+    tick(nowMs = this._monotonicMs()) {
+        if (this._needs.size && !this._sampling && nowMs - this._lastSample >= SAMPLE_MS) {
+            this._sampling = true;
+            this._lastSample = nowMs;
+            const needs = this._needs;
+            this._stats.sample(needs).then(snapshot => {
+                if (this._destroyed)
+                    return;
+                this.history.record(snapshot, needs);
+                if (this._freshNeeds) { // show the first real values at once
+                    this._freshNeeds = false;
+                    for (const entry of this._entries.values())
+                        this.update(entry);
+                }
+            }).catch(error => {
+                this._onError(`Widgetry: could not sample statistics: ${error}`);
+            }).finally(() => {
+                this._sampling = false;
+            });
+        }
+        this.updateDue(nowMs);
+    }
+
+    refreshType(type) {
+        if (this._destroyed)
+            return;
+        for (const entry of this._entries.values()) {
+            if (entry.widget.type === type)
+                this.update(entry);
+        }
+    }
+
+    _dataFor(widget) {
+        const refresh = () => this.refreshType(widget.type);
+        switch (widget.type) {
+        case 'netperf':
+            return this._providers?.netperf(widget);
+        case 'now_playing':
+            return this._providers?.nowPlaying(widget);
+        case 'calendar':
+            return this._calendar?.data(widget) ?? null;
+        case 'processes':
+            return this._stats.processes(widget.options, refresh);
+        case 'gpu':
+            return this._providers?.nvidia() ?? this._gpu?.read(widget.refresh, refresh) ?? null;
+        case 'devices':
+            return this._providers?.devices(widget);
+        case 'updates':
+            return this._providers?.updates(widget);
+        default:
+            return undefined;
+        }
+    }
+
+    // Rebuilds one entry's model and height, then calls onUpdate.
+    update(entry) {
+        if (this._destroyed)
+            return;
+        const {widget} = entry;
+        this._timer(`update:${widget.type}`, () => {
+            const options = widget.options;
+            const extras = {clockFormat: this._clockFormat()};
+            if (widget.type === 'disk')
+                extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
+            if (widget.type === 'fact')
+                extras.fact = dailyFact(options.category);
+            if (widget.type === 'weather')
+                extras.weather = this._weather?.get(widget) ?? null;
+            extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
+            if (widget.type === 'now_playing' && this._art)
+                extras.artSurface = this._art(extras.data?.artPath);
+            try {
+                entry.model = viewModel(widget, this._stats.snapshot, this.history, extras);
+                if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
+                    entry.model.empty = this._calendar.missingHint;
+                entry.height = measure(entry.model, widget.width);
+            } catch (error) {
+                this._onError(`Widgetry: could not update ${widget.type}: ${error}`);
+                return;
+            }
+            this._onUpdate(entry);
+        });
+    }
+
+    destroy() {
+        this._destroyed = true;
+        this._entries.clear();
+        this._onUpdate = () => {};
+    }
+}
