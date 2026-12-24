@@ -734,7 +734,7 @@ def card_height(cr, model: dict[str, Any], width: float) -> float:
         return 154 if model["history"] or model["kind"] in SPARK_TYPES else 118
     if layout == "network":
         return 146 if model.get("show_graph", True) else 100
-    extended = cards.card_height(model, PAD)
+    extended = cards.card_height(model, PAD, width)
     if extended is not None:
         return extended
     if layout == "system":

@@ -780,7 +780,7 @@ export function cardHeight(cr, model, width) {
         return Math.max(96, height + PAD);
     }
     default: {
-        const extended = extendedHeight(model);
+        const extended = extendedHeight(model, width);
         return extended ?? 108;
     }
     }

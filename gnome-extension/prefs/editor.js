@@ -17,6 +17,8 @@ import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/co
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
 import {Online} from '../lib/online.js';
+import {PhotoFolders} from '../lib/photos.js';
+import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
 import {palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
@@ -137,6 +139,12 @@ export class Editor {
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
         this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
+        this.photoArt = registry.own(new ArtLoader(() => this.scene?.refreshType('photo'), {size: 720, maxCached: 8}));
+        this.photos = registry.own(new PhotoFolders(() => this.scene?.refreshType('photo')));
+        // The desktop's timers, read from $XDG_RUNTIME_DIR; the card's buttons work on the desktop.
+        this.timers = registry.own(new PomodoroTimers({
+            readOnly: true, onChange: () => this.scene?.refreshType('pomodoro'),
+        }));
         this.backdrops = this._interface
             ? registry.own(new BackdropManager(this._interface, () => this._redraw()))
             : null;
@@ -144,6 +152,7 @@ export class Editor {
             stats: this.stats, disks: this.disks, gpu: this.gpu, providers: this.providers,
             online: this.online, weather: this.weather, calendar: this.calendar,
             art: path => this.art.surface(path),
+            timers: this.timers, photos: this.photos, photoArt: path => this.photoArt.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
         }));

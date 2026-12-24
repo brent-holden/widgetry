@@ -15001,6 +15001,1234 @@
    "weather": null,
    "disk": null,
    "env": {}
+  },
+  {
+   "id": "pomodoro-fresh",
+   "type": "pomodoro",
+   "options": {},
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": null,
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-running",
+   "type": "pomodoro",
+   "options": {},
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "work",
+    "running": true,
+    "ends_at": 1798055525.0,
+    "remaining": null,
+    "round": 2
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-running-12h",
+   "type": "pomodoro",
+   "options": {
+    "rounds": 3
+   },
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "12h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "short",
+    "running": true,
+    "ends_at": 1798054740.0,
+    "remaining": null,
+    "round": 3
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-paused",
+   "type": "pomodoro",
+   "options": {},
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "work",
+    "running": false,
+    "ends_at": null,
+    "remaining": 754.4,
+    "round": 1
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-times-up",
+   "type": "pomodoro",
+   "options": {},
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "long",
+    "running": true,
+    "ends_at": 1798054200.0,
+    "remaining": null,
+    "round": 4
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-ready-break",
+   "type": "pomodoro",
+   "options": {
+    "short_break": 10
+   },
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "short",
+    "running": false,
+    "ends_at": null,
+    "remaining": 600,
+    "round": 9
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "pomodoro-bad-state",
+   "type": "pomodoro",
+   "options": {},
+   "title": "Pomodoro",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "phase": "nap"
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "clipboard-preview",
+   "type": "clipboard",
+   "options": {},
+   "title": "Clipboard",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": null,
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "clipboard-empty",
+   "type": "clipboard",
+   "options": {},
+   "title": "Clipboard",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "items": []
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "clipboard-items",
+   "type": "clipboard",
+   "options": {
+    "count": 3
+   },
+   "title": "Clipboard",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "items": [
+     {
+      "text": "  ssh   me@example.org  ",
+      "at": 1798054620.0
+     },
+     {
+      "text": "\n\nfirst line\nsecond line\r\nthird",
+      "at": 1798053600.0
+     },
+     {
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "at": 1798045200.0
+     },
+     {
+      "text": "hidden by count",
+      "at": 1798041600.0
+     }
+    ]
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "clipboard-blank",
+   "type": "clipboard",
+   "options": {},
+   "title": "Clipboard",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "items": [
+     {
+      "text": "   \t  ",
+      "at": 1798054625.0
+     }
+    ]
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-loading",
+   "type": "photo",
+   "options": {},
+   "title": "Photo",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": null,
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-missing",
+   "type": "photo",
+   "options": {},
+   "title": "Photo",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "error": "no-folder"
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-empty",
+   "type": "photo",
+   "options": {},
+   "title": "Photo",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "directory": "/home/me/Pictures",
+    "names": [],
+    "offset": 0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-shuffle",
+   "type": "photo",
+   "options": {},
+   "title": "Photo",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "directory": "/home/me/Pictures/",
+    "names": [
+     "b.jpg",
+     "a.png",
+     "Ü.webp",
+     "c.JPEG"
+    ],
+    "offset": 0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-ordered-caption",
+   "type": "photo",
+   "options": {
+    "shuffle": false,
+    "show_caption": true,
+    "interval": 60
+   },
+   "title": "Photo",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "directory": "/home/me/Pictures/",
+    "names": [
+     "b.jpg",
+     "a.png",
+     "Ü.webp",
+     "c.JPEG"
+    ],
+    "offset": 3
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "photo-narrow",
+   "type": "photo",
+   "options": {
+    "shuffle": false,
+    "interval": 86400
+   },
+   "title": "Photo",
+   "width": 180,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "directory": "/home/me/Pictures/",
+    "names": [
+     "b.jpg",
+     "a.png",
+     "Ü.webp",
+     "c.JPEG"
+    ],
+    "offset": 0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
   }
  ]
 }

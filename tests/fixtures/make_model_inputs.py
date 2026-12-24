@@ -506,8 +506,40 @@ case("backup-stamp", "backup", options={"file": "/var/backups/done"},
            "period_days": None})
 case("backup-missing-stamp", "backup", options={"file": "/var/backups/done"}, data={"error": "no-file"})
 
+# pomodoro
+case("pomodoro-fresh", "pomodoro")
+case("pomodoro-running", "pomodoro", data={"phase": "work", "running": True, "ends_at": ts("2026-12-23T14:52:05"),
+                                           "remaining": None, "round": 2})
+case("pomodoro-running-12h", "pomodoro", clock_format="12h", options={"rounds": 3},
+     data={"phase": "short", "running": True, "ends_at": ts("2026-12-23T14:39:00"), "remaining": None, "round": 3})
+case("pomodoro-paused", "pomodoro", data={"phase": "work", "running": False, "ends_at": None,
+                                          "remaining": 754.4, "round": 1})
+case("pomodoro-times-up", "pomodoro", data={"phase": "long", "running": True, "ends_at": ts("2026-12-23T14:30:00"),
+                                            "remaining": None, "round": 4})
+case("pomodoro-ready-break", "pomodoro", options={"short_break": 10},
+     data={"phase": "short", "running": False, "ends_at": None, "remaining": 600, "round": 9})
+case("pomodoro-bad-state", "pomodoro", data={"phase": "nap"})
+# clipboard
+case("clipboard-preview", "clipboard", data=None)
+case("clipboard-empty", "clipboard", data={"items": []})
+case("clipboard-items", "clipboard", options={"count": 3}, data={"items": [
+    {"text": "  ssh   me@example.org  ", "at": ts("2026-12-23T14:37:00")},
+    {"text": "\n\nfirst line\nsecond line\r\nthird", "at": ts("2026-12-23T14:20:00")},
+    {"text": "x" * 100, "at": ts("2026-12-23T12:00:00")},
+    {"text": "hidden by count", "at": ts("2026-12-23T11:00:00")}]})
+case("clipboard-blank", "clipboard", data={"items": [{"text": "   \t  ", "at": ts("2026-12-23T14:37:05")}]})
+# photo
+PHOTOS = {"directory": "/home/me/Pictures/", "names": ["b.jpg", "a.png", "Ü.webp", "c.JPEG"], "offset": 0}
+case("photo-loading", "photo", data=None)
+case("photo-missing", "photo", data={"error": "no-folder"})
+case("photo-empty", "photo", data={"directory": "/home/me/Pictures", "names": [], "offset": 0})
+case("photo-shuffle", "photo", data=PHOTOS)
+case("photo-ordered-caption", "photo", options={"shuffle": False, "show_caption": True, "interval": 60},
+     data={**PHOTOS, "offset": 3})
+case("photo-narrow", "photo", width=180, options={"shuffle": False, "interval": 86400}, data=PHOTOS)
+
 types = {c["type"] for c in CASES}
-assert len(types) == 43, sorted(types)
+assert len(types) == 46, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

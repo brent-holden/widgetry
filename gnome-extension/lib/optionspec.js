@@ -59,6 +59,9 @@ export const WIDGET_TYPES = {
     packages: ['Package Tracker', 'Where your parcels are and when they arrive', 'package-x-generic-symbolic'],
     tasks: ['Tasks', 'Open tasks from a todo.txt file, soonest due first', 'checkbox-checked-symbolic'],
     backup: ['Backup Status', "When your last backup ran, with a warning when it's overdue", 'drive-harddisk-symbolic'],
+    pomodoro: ['Focus Timer', 'A Pomodoro timer: focus sessions with short and long breaks', 'emoji-food-symbolic'],
+    clipboard: ['Clipboard History', 'Recently copied text; click an entry to copy it again', 'edit-paste-symbolic'],
+    photo: ['Photo Frame', 'Pictures from a folder, changing on a schedule', 'image-x-generic-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -296,6 +299,31 @@ export const OPTION_SPEC = {
         rows: [
             {key: 'file', kind: 'file', label: 'Stamp file (optional)', invalid: 'Enter the full path of a file'},
             {key: 'warn_days', kind: 'int', label: 'Warn after (days)', min: 1, max: 90},
+        ],
+    },
+    pomodoro: {
+        description: 'Start, pause and skip from the card on the desktop. A notification marks the end of each session. After the last round comes a long break.',
+        rows: [
+            {key: 'work', kind: 'int', label: 'Focus (minutes)', min: 1, max: 180},
+            {key: 'short_break', kind: 'int', label: 'Short break (minutes)', min: 1, max: 60},
+            {key: 'long_break', kind: 'int', label: 'Long break (minutes)', min: 1, max: 120},
+            {key: 'rounds', kind: 'int', label: 'Rounds before a long break', min: 1, max: 12},
+            {key: 'notify', kind: 'switch', label: 'Notify when a session ends'},
+        ],
+    },
+    clipboard: {
+        description: 'Text you copy is kept in memory by the desktop only; it is never written to disk, and entries marked secret by password managers are skipped. Click an entry to copy it again.',
+        rows: [
+            {key: 'count', kind: 'int', label: 'Entries to show', min: 1, max: 10},
+        ],
+    },
+    photo: {
+        description: 'Shows JPEG, PNG and WebP files from one folder (not its subfolders). Click the picture for the next one. Leave the folder empty for your Pictures folder.',
+        rows: [
+            {key: 'directory', kind: 'file', label: 'Folder', folder: true, invalid: 'Enter the full path of a folder'},
+            {key: 'interval', kind: 'int', label: 'Change every (seconds)', min: 10, max: 86400},
+            {key: 'shuffle', kind: 'switch', label: 'Shuffle'},
+            {key: 'show_caption', kind: 'switch', label: 'Show the file name'},
         ],
     },
     command: {

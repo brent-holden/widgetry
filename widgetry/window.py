@@ -889,7 +889,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 key, item.get_text().strip(), row.get("invalid")))
             return entry
         if kind == "file":
-            return self._file_row(key, label, options[key], row.get("invalid"))
+            return self._file_row(key, label, options[key], row.get("invalid"), folder=row.get("folder", False))
         if kind == "secret":
             return self._secret_row(widget, row)
         raise ValueError(f"unknown option row kind: {kind}")
@@ -932,27 +932,31 @@ class WidgetryWindow(Adw.ApplicationWindow):
         title()
         return entry
 
-    def _file_row(self, key: str, label: str, value: str, invalid: str | None) -> Gtk.Widget:
+    def _file_row(self, key: str, label: str, value: str, invalid: str | None, *, folder: bool = False) -> Gtk.Widget:
         entry = Adw.EntryRow(title=label)
         entry.set_text(value)
         entry.set_show_apply_button(True)
         entry.connect("apply", lambda item: self._set_checked_option(
             key, os.path.expanduser(item.get_text().strip()), invalid))
-        button = Gtk.Button(icon_name="document-open-symbolic", tooltip_text="Choose a file")
+        button = Gtk.Button(icon_name="folder-open-symbolic" if folder else "document-open-symbolic",
+                            tooltip_text="Choose a folder" if folder else "Choose a file")
         button.set_valign(Gtk.Align.CENTER)
         button.add_css_class("flat")
 
         def chosen(dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
             try:
-                file = dialog.open_finish(result)
+                file = dialog.select_folder_finish(result) if folder else dialog.open_finish(result)
             except GLib.Error:
                 return  # cancelled
             path = _host_path(file.get_path() or "")
             if path and self._set_checked_option(key, path, invalid):
                 entry.set_text(path)
 
-        button.connect("clicked", lambda _button: Gtk.FileDialog(title=label, modal=True).open(
-            self, None, chosen))
+        def choose(_button: Gtk.Button) -> None:
+            dialog = Gtk.FileDialog(title=label, modal=True)
+            (dialog.select_folder if folder else dialog.open)(self, None, chosen)
+
+        button.connect("clicked", choose)
         entry.add_suffix(button)
         return entry
 

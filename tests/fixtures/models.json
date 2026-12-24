@@ -108,6 +108,7 @@
   "headline_good": false,
   "kind": "backup",
   "layout": "list",
+  "link": "app:org.gnome.DejaDup",
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -136,6 +137,7 @@
   "headline_good": true,
   "kind": "backup",
   "layout": "list",
+  "link": "app:org.gnome.DejaDup",
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -173,6 +175,7 @@
   "headline_good": false,
   "kind": "backup",
   "layout": "list",
+  "link": "app:org.gnome.DejaDup",
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -226,6 +229,7 @@
   "headline_good": true,
   "kind": "backup",
   "layout": "list",
+  "link": "app:org.gnome.DejaDup",
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -283,6 +287,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -303,6 +308,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 00:00",
@@ -340,6 +346,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 12:00 AM",
@@ -370,6 +377,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -383,6 +391,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -396,6 +405,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -416,6 +426,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 00:00",
@@ -431,6 +442,72 @@
   "title": "Calendar",
   "today": "2026-12-23",
   "weeks": 5
+ },
+ "clipboard-blank": {
+  "buttons": [
+   {
+    "id": "clear",
+    "label": "Clear history"
+   }
+  ],
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [
+   {
+    "action": "copy:0",
+    "detail": "just now",
+    "label": "(blank)"
+   }
+  ],
+  "title": "Clipboard"
+ },
+ "clipboard-empty": {
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [],
+  "title": "Clipboard"
+ },
+ "clipboard-items": {
+  "buttons": [
+   {
+    "id": "clear",
+    "label": "Clear history"
+   }
+  ],
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [
+   {
+    "action": "copy:0",
+    "detail": "just now",
+    "label": "ssh me@example.org"
+   },
+   {
+    "action": "copy:1",
+    "detail": "3 lines · 17 min ago",
+    "label": "first line"
+   },
+   {
+    "action": "copy:2",
+    "detail": "2 h ago",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+   }
+  ],
+  "title": "Clipboard"
+ },
+ "clipboard-preview": {
+  "empty": "Copied text appears here on the desktop",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [],
+  "title": "Clipboard"
  },
  "clock-12h-after-midnight": {
   "fraction": null,
@@ -856,6 +933,7 @@
   "headline_good": true,
   "kind": "github",
   "layout": "list",
+  "link": "https://github.com/notifications",
   "rows": [],
   "title": "Github"
  },
@@ -867,6 +945,7 @@
   "headline_good": false,
   "kind": "github",
   "layout": "list",
+  "link": "https://github.com/notifications",
   "rows": [
    {
     "detail": "brent-holden/widgetry · review requested · 17 min ago",
@@ -981,6 +1060,7 @@
   "fraction": null,
   "kind": "home_assistant",
   "layout": "list",
+  "link": "http://homeassistant.local:8123",
   "rows": [
    {
     "label": "Living room",
@@ -1414,11 +1494,13 @@
    {
     "detail": "arrives today · Boston, MA · 2 h ago",
     "label": "Boots",
+    "link": "https://www.ship24.com/tracking?p=1Z999AA10123456784",
     "value": "Out for delivery"
    },
    {
     "detail": "1 d ago",
     "label": "9400111899223397623910",
+    "link": "https://www.ship24.com/tracking?p=9400111899223397623910",
     "tone": "good",
     "value": "Delivered"
    },
@@ -1430,6 +1512,7 @@
    {
     "detail": "arrives Jan 4",
     "label": "Late",
+    "link": "https://www.ship24.com/tracking?p=AB1234567",
     "value": "In transit"
    }
   ],
@@ -1460,11 +1543,67 @@
    {
     "detail": "arrives Sat",
     "label": "AB1234567",
+    "link": "https://www.ship24.com/tracking?p=AB1234567",
     "tone": "bad",
     "value": "Problem"
    }
   ],
   "title": "Packages"
+ },
+ "photo-empty": {
+  "fraction": null,
+  "kind": "photo",
+  "layout": "big",
+  "primary": "Add JPEG, PNG or WebP files to /home/me/Pictures",
+  "title": "Photo",
+  "value": "No pictures"
+ },
+ "photo-loading": {
+  "art_path": null,
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "title": "Photo",
+  "value": "Loading pictures…"
+ },
+ "photo-missing": {
+  "fraction": null,
+  "kind": "photo",
+  "layout": "big",
+  "primary": "Check the folder in Widgetry",
+  "title": "Photo",
+  "value": "Folder not found"
+ },
+ "photo-narrow": {
+  "art_path": "/home/me/Pictures/c.JPEG",
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "c.JPEG"
+ },
+ "photo-ordered-caption": {
+  "art_path": "/home/me/Pictures/a.png",
+  "caption": "a",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "a.png"
+ },
+ "photo-shuffle": {
+  "art_path": "/home/me/Pictures/a.png",
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "a.png"
  },
  "pihole-disabled-partial": {
   "empty": "",
@@ -1474,6 +1613,7 @@
   "headline_good": false,
   "kind": "pihole",
   "layout": "list",
+  "link": "http://pi.hole/admin/",
   "rows": [
    {
     "label": "Blocking",
@@ -1507,6 +1647,7 @@
   "headline_good": true,
   "kind": "pihole",
   "layout": "list",
+  "link": "http://pi.hole/admin/",
   "rows": [
    {
     "label": "Blocking",
@@ -1547,6 +1688,181 @@
   "primary": "Enter your Pi-hole app password in Widgetry",
   "title": "Pihole",
   "value": "Add an app password"
+ },
+ "pomodoro-bad-state": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "25:00"
+ },
+ "pomodoro-fresh": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "25:00"
+ },
+ "pomodoro-paused": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.4971,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · paused",
+  "title": "Pomodoro",
+  "value": "12:35"
+ },
+ "pomodoro-ready-break": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "short",
+  "primary": "Short break",
+  "secondary": "Round 4 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "10:00"
+ },
+ "pomodoro-running": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.4,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 2 of 4 · ends 14:52",
+  "title": "Pomodoro",
+  "value": "15:00"
+ },
+ "pomodoro-running-12h": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.6167,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "short",
+  "primary": "Short break",
+  "secondary": "Round 3 of 3 · ends 2:39 PM",
+  "title": "Pomodoro",
+  "value": "1:55"
+ },
+ "pomodoro-times-up": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 1.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "long",
+  "primary": "Long break",
+  "secondary": "Round 4 of 4 · time's up",
+  "title": "Pomodoro",
+  "value": "0:00"
  },
  "processes-cpu": {
   "empty": "Measuring…",
@@ -2024,6 +2340,7 @@
    {
     "detail": "+3.31 (+1.32%) · Apple Inc.",
     "label": "AAPL",
+    "link": "https://finance.yahoo.com/quote/AAPL",
     "tone": "good",
     "value": "$254.49"
    },
@@ -2035,12 +2352,14 @@
    {
     "detail": "−31.70 (−0.52%) · S&P 500",
     "label": "^GSPC",
+    "link": "https://finance.yahoo.com/quote/%5EGSPC",
     "tone": "bad",
     "value": "6,012.40"
    },
    {
     "detail": "0.0000 (0.00%)",
     "label": "EURUSD=X",
+    "link": "https://finance.yahoo.com/quote/EURUSD%3DX",
     "value": "1.0421"
    }
   ],
@@ -2062,6 +2381,7 @@
   "headline_good": true,
   "kind": "syncthing",
   "layout": "list",
+  "link": "http://127.0.0.1:8384",
   "rows": [
    {
     "detail": "999 B",
@@ -2088,6 +2408,7 @@
   "headline_good": false,
   "kind": "syncthing",
   "layout": "list",
+  "link": "http://127.0.0.1:8384",
   "rows": [
    {
     "detail": "syncing · 1.1 GB to go",
@@ -2167,6 +2488,7 @@
   "headline_good": false,
   "kind": "tasks",
   "layout": "list",
+  "link": "file:///home/me/todo.txt",
   "rows": [
    {
     "detail": "Priority A",
@@ -2250,6 +2572,7 @@
   "headline_good": true,
   "kind": "tasks",
   "layout": "list",
+  "link": "file:///t",
   "rows": [],
   "title": "Tasks"
  },
@@ -2269,6 +2592,7 @@
   "headline_good": true,
   "kind": "tasks",
   "layout": "list",
+  "link": "file:///t",
   "rows": [
    {
     "detail": "",
@@ -2426,6 +2750,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",
@@ -2443,6 +2768,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "Not available",
@@ -2465,6 +2791,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",
@@ -2487,6 +2814,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "Not available",
@@ -2509,6 +2837,7 @@
   "headline_good": true,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",

@@ -190,7 +190,7 @@ EXTENDED = ["netperf", "now_playing", "calendar", "processes", "gpu", "world_clo
             "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command",
             "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
             "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
-            "packages", "tasks", "backup"]
+            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo"]
 for kind in EXTENDED:
     window.add_widget(kind)
     pump(0.05)

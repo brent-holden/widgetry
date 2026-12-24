@@ -112,6 +112,9 @@ export const WIDGET_DEFAULTS = {
     packages: {title: 'Package Tracker', refresh: 3600, options: {parcels: []}},
     tasks: {title: 'Tasks', refresh: 60, options: {file: '', count: 5, show_done: false}},
     backup: {title: 'Backup Status', refresh: 600, options: {file: '', warn_days: 7}},
+    pomodoro: {title: 'Focus Timer', refresh: 1, options: {work: 25, short_break: 5, long_break: 15, rounds: 4, notify: true}},
+    clipboard: {title: 'Clipboard History', refresh: 2, options: {count: 5}},
+    photo: {title: 'Photo Frame', refresh: 10, options: {directory: '', interval: 300, shuffle: true, show_caption: false}},
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -130,6 +133,7 @@ export const TEXT_PATTERNS = {
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
     folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
     file: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
+    directory: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
 };
 const MAX_PATTERN_TEXT = 512;
 export const MAX_LIST_ITEMS = 8;
@@ -231,7 +235,8 @@ function normalizeWidget(raw) {
     }
     for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
         ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48],
-        ['port', 1, 65535], ['warn_days', 1, 90]]) {
+        ['port', 1, 65535], ['warn_days', 1, 90], ['work', 1, 180], ['short_break', 1, 60],
+        ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -366,11 +371,13 @@ const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
     'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
+    'notify', 'shuffle', 'show_caption',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
     timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
     port: [1, 65535], warn_days: [1, 90],
+    work: [1, 180], short_break: [1, 60], long_break: [1, 120], rounds: [1, 12], interval: [10, 86400],
 };
 const MAX_ZONES = 6;
 

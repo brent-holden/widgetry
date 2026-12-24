@@ -807,3 +807,38 @@ def parse_todo(raw: Any, limit: int = 200) -> list[dict[str, Any]]:
         if len(tasks) >= limit:
             break
     return tasks
+
+
+# -- Photo frame and file links ------------------------------------------------------------
+PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def is_photo(name: str) -> bool:
+    return not name.startswith(".") and name.lower().endswith(PHOTO_EXTENSIONS)
+
+
+def _fnv1a(text: str) -> int:
+    value = 0x811C9DC5
+    for byte in text.encode("utf-8"):
+        value = ((value ^ byte) * 0x01000193) & 0xFFFFFFFF
+    return value
+
+
+def pick_photo(names: list[str], cycle: int, shuffle: bool) -> str | None:
+    """The name for rotation `cycle`: in order, or in a fixed shuffled order."""
+
+    if not names:
+        return None
+    ordered = sorted(names)
+    if shuffle:
+        ordered.sort(key=lambda name: (_fnv1a(name), name))
+    return ordered[cycle % len(ordered)]
+
+
+def file_uri(path: str) -> str:
+    """file:// URI for an absolute path ("" for anything else)."""
+
+    if not isinstance(path, str) or not path.startswith("/"):
+        return ""
+    safe = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._~-")
+    return "file://" + "".join(chr(byte) if byte in safe else f"%{byte:02X}" for byte in path.encode("utf-8"))

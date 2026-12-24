@@ -160,7 +160,7 @@ const BUILDERS = {
         const offset = sundayFirst ? first.getDay() : (first.getDay() + 6) % 7;
         const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
         return {
-            layout: 'calendar', today: isoDay(today), eventDays, rows, empty,
+            layout: 'calendar', link: 'app:org.gnome.Calendar', today: isoDay(today), eventDays, rows, empty,
             weeks: Math.ceil((offset + daysInMonth) / 7),
             showMonth: options.show_month, sundayFirst,
         };
@@ -351,6 +351,7 @@ const BUILDERS = {
             headline: known.length ? String(total) : '–',
             headlineDetail: `${summary} · checked ${checked}`,
             headlineGood: known.length > 0 && total === 0,
+            link: 'app:org.gnome.Software',
         };
     },
 };
@@ -378,20 +379,104 @@ function rowHeight(row) {
     return height;
 }
 
-export function cardHeight(model) {
+export const BUTTON_HEIGHT = 26;
+const BUTTON_GAP = 8;
+const TIMER_BUTTONS_Y = 82; // below the timer layout's top
+const PHOTO_ASPECT = 2 / 3;
+const LINK_SCHEMES = /^(https?:\/\/|file:\/\/\/|app:[A-Za-z0-9_.-]+$)/;
+
+// Where a list card's rows and buttons go, in card-local pixels.
+export function listGeometry(model) {
+    let y = PAD + 22;
+    if (model.headline !== undefined && model.headline !== null)
+        y += 62;
+    const rows = (model.rows || []).map(row => {
+        const height = rowHeight(row);
+        const placed = {y, height};
+        y += height + 8;
+        return placed;
+    });
+    let bottom = y;
+    if (rows.length)
+        bottom = y - 8;
+    else if (model.empty)
+        bottom = y + 22;
+    let buttonsY = null;
+    if (model.buttons?.length) {
+        buttonsY = bottom + 12;
+        bottom = buttonsY + BUTTON_HEIGHT;
+    }
+    return {rows, buttonsY, height: Math.max(96, bottom + PAD)};
+}
+
+// Equal-width buttons across the card at `y`.
+export function buttonRects(width, y, buttons) {
+    const inner = width - PAD * 2;
+    const each = (inner - BUTTON_GAP * (buttons.length - 1)) / buttons.length;
+    return buttons.map((button, index) => ({
+        ...button, x: PAD + index * (each + BUTTON_GAP), y, width: each, height: BUTTON_HEIGHT,
+    }));
+}
+
+function photoHeight(width) {
+    return Math.round((width - PAD * 2) * PHOTO_ASPECT);
+}
+
+// Everything clickable on a card, most specific first. Each target has a
+// rectangle in card-local pixels and an action: {kind: 'media', id},
+// {kind: 'link', uri} or {kind: 'button', id}.
+export function actionTargets(model, width, height) {
+    const targets = [];
+    const inner = width - PAD * 2;
+    if (model.layout === 'media' && model.actions) {
+        for (const rect of mediaActionRects(width))
+            targets.push({...rect, action: {kind: 'media', id: rect.id}});
+    }
+    let buttonsY = null;
+    if (model.layout === 'list') {
+        const geometry = listGeometry(model);
+        buttonsY = geometry.buttonsY;
+        (model.rows || []).forEach((row, index) => {
+            const place = geometry.rows[index];
+            let action = null;
+            if (row.action)
+                action = {kind: 'button', id: row.action};
+            else if (typeof row.link === 'string' && LINK_SCHEMES.test(row.link))
+                action = {kind: 'link', uri: row.link};
+            if (action)
+                targets.push({x: PAD - 6, y: place.y - 4, width: inner + 12, height: place.height + 8, action});
+        });
+    } else if (model.layout === 'timer') {
+        buttonsY = PAD + 22 + TIMER_BUTTONS_Y;
+    } else if (model.layout === 'photo' && model.next) {
+        targets.push({x: PAD, y: PAD + 22, width: inner, height: photoHeight(width),
+            action: {kind: 'button', id: 'next'}});
+    }
+    if (buttonsY !== null && model.buttons?.length) {
+        for (const rect of buttonRects(width, buttonsY, model.buttons))
+            targets.push({...rect, action: {kind: 'button', id: rect.id}});
+    }
+    if (typeof model.link === 'string' && LINK_SCHEMES.test(model.link))
+        targets.push({x: 0, y: 0, width, height, action: {kind: 'link', uri: model.link}});
+    return targets;
+}
+
+// The action under a card-local point, or null.
+export function actionAt(model, width, height, x, y) {
+    const target = actionTargets(model, width, height).find(rect =>
+        x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
+    return target?.action ?? null;
+}
+
+export function cardHeight(model, width = 250) {
     const top = PAD + 22;
     switch (model.layout) {
-    case 'list': {
-        let height = top;
-        if (model.headline !== undefined && model.headline !== null)
-            height += 62;
-        const rows = model.rows || [];
-        if (rows.length)
-            height += rows.reduce((sum, row) => sum + rowHeight(row), 0) + 8 * (rows.length - 1);
-        else if (model.empty)
-            height += 22;
-        return Math.max(96, height + PAD);
-    }
+    case 'list':
+        return listGeometry(model).height;
+    case 'timer':
+        return top + TIMER_BUTTONS_Y + BUTTON_HEIGHT + PAD;
+    case 'photo':
+        return top + photoHeight(width) + (model.caption ? 26 : 0) + PAD;
     case 'latency':
         return model.showGraph ? 160 : 112;
     case 'media':
@@ -437,6 +522,18 @@ function bar(cr, x, y, width, fraction, color, colors, height = 4) {
     }
 }
 
+function drawButtons(cr, rects, colors) {
+    for (const rect of rects) {
+        cr.newPath();
+        cr.setSourceRGBA(...colors.accent, rect.primary ? 0.42 : 0.2);
+        pill(cr, rect.x, rect.y, rect.width, rect.height, rect.height / 2);
+        cr.fill();
+        const label = makeLayout(cr, rect.label, 12.5, 600, {width: rect.width, align: 'center', ellipsize: true});
+        show(cr, label, rect.x, rect.y + (rect.height - logicalExtent(label).height) / 2,
+            colors.fg, colors.textShadow);
+    }
+}
+
 function ellipsized(cr, text, size, weight, width, extra = {}) {
     return makeLayout(cr, text, size, weight, {width, ellipsize: true, ...extra});
 }
@@ -461,10 +558,10 @@ const DRAWERS = {
             y += 62;
         }
         const rows = model.rows || [];
-        if (!rows.length && model.empty) {
+        if (!rows.length && model.empty)
             show(cr, makeLayout(cr, model.empty, 13, 500, {width: inner}), PAD, y, dim, shadow);
-            return;
-        }
+        if (model.buttons?.length)
+            drawButtons(cr, buttonRects(width, listGeometry(model).buttonsY, model.buttons), colors);
         for (const row of rows) {
             let x = PAD;
             if (row.dot) {
@@ -491,6 +588,55 @@ const DRAWERS = {
             }
             y += height + 8;
         }
+    },
+
+    // A countdown (Pomodoro): time, phase chip, detail, progress, buttons.
+    timer(cr, model, width, colors, top) {
+        const {fg, dim, textShadow: shadow} = colors;
+        const inner = width - PAD * 2;
+        show(cr, makeLayout(cr, model.value, 40, 300, {tabular: true}), PAD - 1, top - 8, fg, shadow);
+        if (model.primary) {
+            const chip = makeLayout(cr, model.primary, 12, 700);
+            const chipWidth = logicalExtent(chip).width + 18;
+            const chipX = width - PAD - chipWidth;
+            const color = model.phase === 'work' ? colors.accent : GOOD;
+            cr.newPath();
+            cr.setSourceRGBA(...color, 0.24);
+            pill(cr, chipX, top + 2, chipWidth, 22, 11);
+            cr.fill();
+            show(cr, chip, chipX + 9, top + 5, fg, shadow);
+        }
+        show(cr, ellipsized(cr, model.secondary || '', 12.5, 500, inner), PAD, top + 42, dim, shadow);
+        bar(cr, PAD, top + 66, inner, model.fraction ?? 0,
+            model.phase === 'work' ? colors.accent : GOOD, colors);
+        drawButtons(cr, buttonRects(width, top + TIMER_BUTTONS_Y, model.buttons || []), colors);
+    },
+
+    // A picture filling the card (cover fit), with an optional caption.
+    photo(cr, model, width, colors, top) {
+        const {fg, dim, textShadow: shadow} = colors;
+        const inner = width - PAD * 2;
+        const height = photoHeight(width);
+        cr.save();
+        rounded(cr, PAD, top, inner, height, 14);
+        cr.clip();
+        const surface = model.artSurface;
+        if (surface) {
+            const scale = Math.max(inner / surface.getWidth(), height / surface.getHeight());
+            cr.translate(PAD + (inner - surface.getWidth() * scale) / 2,
+                top + (height - surface.getHeight() * scale) / 2);
+            cr.scale(scale, scale);
+            cr.setSourceSurface(surface, 0, 0);
+            cr.paint();
+        } else {
+            cr.setSourceRGBA(...colors.accent, 0.18);
+            cr.paint();
+            const label = makeLayout(cr, model.value || '', 13, 500, {width: inner - 24, align: 'center'});
+            show(cr, label, PAD + 12, top + height / 2 - logicalExtent(label).height / 2, dim, shadow);
+        }
+        cr.restore();
+        if (model.caption)
+            show(cr, ellipsized(cr, model.caption, 12, 500, inner), PAD, top + height + 8, fg, shadow);
     },
 
     latency(cr, model, width, colors, top) {

@@ -34,7 +34,7 @@ mockup.
 
 ## What it can show
 
-Forty-three widgets:
+Forty-six widgets:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -85,6 +85,11 @@ Forty-three widgets:
   due-soon first (read-only)
 - Backup status: when Déjà Dup (or any tool that touches a stamp file) last
   finished, with a warning when it's overdue
+- Focus timer: a Pomodoro timer with Start/Pause, Skip and Reset buttons on
+  the card, and a notification when a session ends
+- Clipboard history: recently copied text; click an entry to copy it again
+- Photo frame: pictures from a folder, changing on a schedule; click for the
+  next one
 
 **Online**
 
@@ -118,6 +123,12 @@ Frosted glass** for plain translucent cards.
 Gauges change color as they approach their limits (amber at 75%, red at 90%;
 inverted for battery). CPU, memory, and network cards show the last minute of
 history.
+
+Cards you can act on take clicks on the desktop: rows open their page
+(headlines, servers, pull requests, quotes, parcels), and cards like
+Calendar, Updates, Backup Status and Tasks open the matching app or file.
+Only `http(s)` and `file://` links and installed apps are opened. Cards
+without anything to click let clicks through to the desktop.
 
 Widgets support drag-to-place, per-display placement, corner anchoring,
 margins, width, refresh interval, enable/disable, and type-specific options. Global appearance
@@ -323,6 +334,9 @@ the online and account widgets below is read on this computer.
 | Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
+| Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so the editor can show it | No |
+| Clipboard History | GNOME Shell's clipboard, kept in memory only while the card is on the desktop. Never written to disk; entries password managers mark secret are skipped | No |
+| Photo Frame | The pictures in one folder (default: Pictures) | No |
 
 Commands run without a shell, with a time limit and capped output. Hosts for
 Network Performance are validated, so an entry such as `-oSomething` can never
@@ -502,8 +516,9 @@ it is.
   0.3.1 took about 7 ms. Drawing the cards costs more, and the cost grows with
   the number of widgets.
 - In the Flatpak editor, the preview can't read your files, so Tasks, Backup
-  Status and Syncthing's automatic key show "On the desktop" there; the
-  desktop cards read them normally.
+  Status, Photo Frame and Syncthing's automatic key show "On the desktop"
+  there; the desktop cards read them normally. Clipboard History is never
+  shown in the editor, and card buttons work on the desktop only.
 - Pi-hole support needs Pi-hole 6 or newer. Ship24's free plan tracks a
   limited number of parcels a month, so the tracker checks at most every 30
   minutes (hourly by default).

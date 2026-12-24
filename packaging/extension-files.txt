@@ -8,6 +8,7 @@ lib/astro.js
 lib/backdrop.js
 lib/calendar-copy.js
 lib/cards.js
+lib/clipboard.js
 lib/config.js
 lib/credentials.js
 lib/editorlink.js
@@ -16,6 +17,8 @@ lib/io.js
 lib/livecards.js
 lib/online.js
 lib/optionspec.js
+lib/photos.js
+lib/pomodoro.js
 lib/providers.js
 lib/render.js
 lib/scene.js

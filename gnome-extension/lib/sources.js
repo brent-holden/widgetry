@@ -804,3 +804,53 @@ export function parseTodo(raw, limit = 200) {
     }
     return tasks;
 }
+
+
+// -- Photo frame and file links ------------------------------------------------------------
+const PHOTO_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+export function isPhoto(name) {
+    const lower = name.toLowerCase();
+    return !name.startsWith('.') && PHOTO_EXTENSIONS.some(extension => lower.endsWith(extension));
+}
+
+function fnv1a(text) {
+    let value = 0x811c9dc5;
+    for (const byte of new TextEncoder().encode(text))
+        value = Math.imul(value ^ byte, 0x01000193) >>> 0;
+    return value;
+}
+
+// Python's sorted() order for strings: by code point.
+const byCodePoint = (a, b) => {
+    const x = [...a], y = [...b];
+    for (let index = 0; index < Math.min(x.length, y.length); index++) {
+        if (x[index] !== y[index])
+            return x[index].codePointAt(0) - y[index].codePointAt(0);
+    }
+    return x.length - y.length;
+};
+
+// The name for rotation `cycle`: in order, or in a fixed shuffled order.
+export function pickPhoto(names, cycle, shuffle) {
+    if (!names?.length)
+        return null;
+    const ordered = [...names].sort(byCodePoint);
+    if (shuffle)
+        ordered.sort((a, b) => fnv1a(a) - fnv1a(b) || byCodePoint(a, b));
+    const index = ((cycle % ordered.length) + ordered.length) % ordered.length;
+    return ordered[index];
+}
+
+// file:// URI for an absolute path ('' for anything else).
+export function fileUri(path) {
+    if (typeof path !== 'string' || !path.startsWith('/'))
+        return '';
+    const safe = /[A-Za-z0-9/._~-]/;
+    let uri = 'file://';
+    for (const byte of new TextEncoder().encode(path)) {
+        const char = String.fromCharCode(byte);
+        uri += byte < 128 && safe.test(char) ? char : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+    }
+    return uri;
+}

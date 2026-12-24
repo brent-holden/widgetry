@@ -7,17 +7,22 @@
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
-import {mediaActionRects} from '../lib/cards.js';
+import {actionAt, actionTargets} from '../lib/cards.js';
+import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Online} from '../lib/online.js';
+import {PhotoFolders} from '../lib/photos.js';
+import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
 import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
 import {Scene, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
@@ -39,6 +44,28 @@ function timingThreshold() {
     return Number.isFinite(number) && number >= 0 ? number : null;
 }
 
+// The Shell clipboard, in the shape lib/clipboard.js expects.
+function shellClipboard() {
+    const clipboard = St.Clipboard.get_default();
+    const type = St.ClipboardType.CLIPBOARD;
+    return {
+        getText: callback => clipboard.get_text(type, (_clipboard, text) => callback(text)),
+        setText: text => clipboard.set_text(type, text),
+        mimeTypes: () => clipboard.get_mimetypes(type),
+    };
+}
+
+function watchClipboard(callback) {
+    const selection = global.display.get_selection();
+    const id = selection.connect('owner-changed', (_selection, type) => {
+        if (type === Meta.SelectionType.SELECTION_CLIPBOARD)
+            callback();
+    });
+    return () => selection.disconnect(id);
+}
+
+const MEDIA_METHODS = {previous: 'Previous', playpause: 'PlayPause', next: 'Next'};
+
 export class Desktop {
     constructor() {
         this._destroyed = false;
@@ -54,6 +81,16 @@ export class Desktop {
         this._providers = new Providers(type => this._refreshType(type));
         this._online = new Online(type => this._refreshType(type));
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
+        this._photoArt = new ArtLoader(() => this._refreshType('photo'), {size: 720, maxCached: 8});
+        this._photos = new PhotoFolders(() => this._refreshType('photo'));
+        this._timers = new PomodoroTimers({
+            onChange: () => this._refreshType('pomodoro'),
+            onExpire: (_widget, title, body) => this._notify(title, body),
+        });
+        this._clipboard = new ClipboardHistory({
+            clipboard: shellClipboard(), watch: watchClipboard,
+            onChange: () => this._refreshType('clipboard'),
+        });
         this._calendar = new ShellCalendar(() => {
             this._refreshType('calendar');
             this._refreshType('next_meeting');
@@ -62,6 +99,8 @@ export class Desktop {
             stats: this._provider, disks: this._disks, gpu: this._gpu, providers: this._providers,
             online: this._online, weather: this._weather, calendar: this._calendar,
             art: path => this._art.surface(path), clockFormat: () => this._clockFormat(), timer,
+            timers: this._timers, clipboard: this._clipboard, photos: this._photos,
+            photoArt: path => this._photoArt.surface(path),
             onUpdate: entry => this._entryUpdated(entry),
         });
         this._config = null;
@@ -122,6 +161,8 @@ export class Desktop {
         this._publishWorkAreas();
         this._stackTimer = GLib.timeout_add_seconds(
             GLib.PRIORITY_DEFAULT, 1, () => {
+                if (this._config)
+                    this._timers.check(this._config.widgets);
                 this._rotateStacks();
                 return GLib.SOURCE_CONTINUE;
             });
@@ -184,6 +225,14 @@ export class Desktop {
         this._online = null;
         this._art.destroy();
         this._art = null;
+        this._photoArt.destroy();
+        this._photoArt = null;
+        this._photos.destroy();
+        this._photos = null;
+        this._timers.destroy();
+        this._timers = null;
+        this._clipboard.destroy();
+        this._clipboard = null;
         this._disks.destroy();
         this._disks = null;
         this._gpu.destroy();
@@ -344,9 +393,14 @@ export class Desktop {
     }
 
     _setActorEditMode(entry) {
-        const interactive = entry.widget.type === 'now_playing';
-        entry.actor.reactive = this._editMode || interactive;
+        entry.actor.reactive = this._editMode || this._interactive(entry);
         entry.actor.track_hover = this._editMode;
+    }
+
+    // Cards with links or buttons take clicks; the rest let them through.
+    _interactive(entry) {
+        return Boolean(entry.model) &&
+            actionTargets(entry.model, entry.widget.width, entry.height).length > 0;
     }
 
     // -- Actor lifecycle ------------------------------------------------
@@ -516,9 +570,7 @@ export class Desktop {
             appearance.theme, appearance.accent, appearance.opacity, this._isDark());
         const parent = Main.layoutManager._backgroundGroup || global.window_group;
         for (const entry of this._scene.setConfig(this._config)) {
-            entry.actor = new St.DrawingArea({
-                reactive: this._editMode || entry.widget.type === 'now_playing',
-            });
+            entry.actor = new St.DrawingArea({reactive: this._editMode});
             entry.actor.track_hover = this._editMode;
             entry.actor.connect('repaint', area => this._paint(entry, area));
             entry.actor.connect('button-press-event', (actor, event) =>
@@ -529,6 +581,8 @@ export class Desktop {
             this._actors.set(entry.widget.id, entry);
         }
         this._layoutStacks();
+        // Copied text is watched only while a clipboard card is on the desktop.
+        this._clipboard.setActive(this._scene.entries().some(entry => entry.widget.type === 'clipboard'));
         // Within the tick budget; cards left over are due at the next tick.
         this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
     }
@@ -542,6 +596,7 @@ export class Desktop {
         const height = Math.ceil((entry.height + SHADOW * 2) * scale);
         if (entry.actor.width !== width || entry.actor.height !== height)
             entry.actor.set_size(width, height);
+        entry.actor.reactive = this._editMode || this._interactive(entry);
         if (this._stackPlacements.size)
             this._reposition();
         else
@@ -634,23 +689,73 @@ export class Desktop {
 
     // -- Interactive cards ------------------------------------------------
     _onWidgetButtonRelease(entry, _actor, event) {
-        if (this._editMode || !entry.model?.actions || !entry.monitor)
+        if (this._editMode || !entry.model || !entry.monitor || event.get_button() !== 1)
             return false;
         const [x, y] = event.get_coords();
         const scale = this._config.appearance.scale;
         const localX = (x - (entry.monitor.x + entry.cardX)) / scale;
         const localY = (y - (entry.monitor.y + entry.cardY)) / scale;
-        const action = mediaActionRects(entry.widget.width).find(rect =>
-            localX >= rect.x && localX <= rect.x + rect.width &&
-            localY >= rect.y && localY <= rect.y + rect.height);
+        const action = actionAt(entry.model, entry.widget.width, entry.height, localX, localY);
         if (!action)
             return false;
-        const method = {
-            previous: 'Previous', playpause: 'PlayPause', next: 'Next',
-        }[action.id];
-        if (method)
-            this._providers.mpris(entry.model.busName, method);
+        switch (action.kind) {
+        case 'media':
+            this._providers.mpris(entry.model.busName, MEDIA_METHODS[action.id]);
+            break;
+        case 'link':
+            this._openLink(action.uri);
+            break;
+        case 'button':
+            this._pressButton(entry, action.id);
+            break;
+        }
         return true;
+    }
+
+    // http(s) and file:// links open in their default app; app:ID launches
+    // an installed app. Anything else in a model is ignored (actionTargets).
+    _openLink(uri) {
+        try {
+            if (uri.startsWith('app:')) {
+                const app = Shell.AppSystem.get_default().lookup_app(`${uri.slice(4)}.desktop`);
+                app?.activate();
+                return;
+            }
+            Gio.AppInfo.launch_default_for_uri_async(uri, global.create_app_launch_context(0, -1), null,
+                (_source, result) => {
+                    try {
+                        Gio.AppInfo.launch_default_for_uri_finish(result);
+                    } catch (error) {
+                        console.warn(`Widgetry: could not open ${uri}: ${error.message}`);
+                    }
+                });
+        } catch (error) {
+            console.warn(`Widgetry: could not open ${uri}: ${error.message}`);
+        }
+    }
+
+    _pressButton(entry, id) {
+        const widget = entry.widget;
+        if (widget.type === 'pomodoro') {
+            this._timers.act(widget, id);
+        } else if (widget.type === 'photo' && id === 'next') {
+            this._photos.next(widget);
+        } else if (widget.type === 'clipboard') {
+            const match = /^copy:(\d+)$/.exec(id);
+            if (match)
+                this._clipboard.copy(Number(match[1]));
+            else if (id === 'clear')
+                this._clipboard.clear();
+        }
+        this._scene.update(entry);
+    }
+
+    _notify(title, body) {
+        try {
+            Main.notify(title, body);
+        } catch (error) {
+            console.warn(`Widgetry: could not show a notification: ${error}`);
+        }
     }
 
     // -- Desktop dragging ------------------------------------------------

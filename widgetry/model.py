@@ -293,6 +293,24 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "drive-harddisk-symbolic",
         "refresh": 600.0,
     },
+    "pomodoro": {
+        "name": "Focus Timer",
+        "description": "A Pomodoro timer: focus sessions with short and long breaks",
+        "icon": "emoji-food-symbolic",
+        "refresh": 1.0,
+    },
+    "clipboard": {
+        "name": "Clipboard History",
+        "description": "Recently copied text; click an entry to copy it again",
+        "icon": "edit-paste-symbolic",
+        "refresh": 2.0,
+    },
+    "photo": {
+        "name": "Photo Frame",
+        "description": "Pictures from a folder, changing on a schedule",
+        "icon": "image-x-generic-symbolic",
+        "refresh": 10.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -365,6 +383,9 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "packages": {"parcels": []},
     "tasks": {"file": "", "count": 5, "show_done": False},
     "backup": {"file": "", "warn_days": 7},
+    "pomodoro": {"work": 25, "short_break": 5, "long_break": 15, "rounds": 4, "notify": True},
+    "clipboard": {"count": 5},
+    "photo": {"directory": "", "interval": 300, "shuffle": True, "show_caption": False},
 }
 
 _OPTION_CHOICES = {
@@ -384,11 +405,14 @@ _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
     "show_hourly", "system", "flatpak", "show_pollen", "participating", "show_done",
+    "notify", "shuffle", "show_caption",
 )
 _INTEGER_OPTIONS = {
     "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),
     "timeout": (1, 30), "max_lines": (1, 12), "lookahead": (1, 48),
     "port": (1, 65535), "warn_days": (1, 90),
+    "work": (1, 180), "short_break": (1, 60), "long_break": (1, 120), "rounds": (1, 12),
+    "interval": (10, 86400),
 }
 # String lists: (item pattern, what an item is). Up to MAX_LIST_ITEMS each.
 _URL_PATTERN = r"https?://[^\s\x00-\x1f\x7f]{1,490}"
@@ -406,6 +430,7 @@ _TEXT_PATTERNS = {
     "username": (r"[^\x00-\x1f\x7f]{1,254}", "a user name without control characters"),
     "folder": (r"[^\x00-\x1f\x7f]{1,100}", "a folder name without control characters"),
     "file": (r"/[^\x00-\x1f\x7f]{0,511}", "an absolute path"),
+    "directory": (r"/[^\x00-\x1f\x7f]{0,511}", "an absolute path"),
 }
 MAX_PATTERN_TEXT = 512
 MAX_LIST_ITEMS = 8

@@ -218,3 +218,30 @@ def test_forget_removes_a_widgets_secrets():
     credentials.put("w", "token", "abc", "x")
     credentials.forget("w")
     assert credentials.get("w", "token", "x") is None
+
+
+def test_pomodoro_reads_the_desktops_timer(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}))
+    card = widget("pomodoro")
+    assert fetcher.data(card) is None
+    (tmp_path / "widgetry").mkdir()
+    (tmp_path / "widgetry" / "pomodoro.json").write_text(json.dumps(
+        {"version": 1, "timers": {card.id: {"phase": "short", "running": False, "remaining": 60, "round": 2}}}))
+    assert fetcher.data(card)["phase"] == "short"
+    (tmp_path / "widgetry" / "pomodoro.json").write_text("not json")
+    assert fetcher.data(card) is None
+
+
+def test_clipboard_is_never_visible_to_the_editor():
+    assert online.Online(NowBackground(), fetch=FakeHttp({})).data(widget("clipboard")) is None
+
+
+def test_photo_lists_pictures_only(tmp_path):
+    for name in ("b.JPG", "a.png", ".hidden.jpg", "notes.txt"):
+        (tmp_path / name).write_text("")
+    (tmp_path / "folder.jpg").mkdir()
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}))
+    data = fetcher.data(widget("photo", directory=str(tmp_path)))
+    assert data == {"directory": str(tmp_path), "names": ["a.png", "b.JPG"], "offset": 0}
+    assert fetcher.data(widget("photo", directory=str(tmp_path / "gone")))["error"] == "no-folder"

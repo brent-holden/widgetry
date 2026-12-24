@@ -28,6 +28,7 @@ const LAYOUTS = {
     next_meeting: ['system'], github: ['big', 'list'], home_assistant: ['big', 'list'],
     pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
     packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
+    pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'],
 };
 
 const out = GLib.getenv('HELPER_OUT');
@@ -354,9 +355,11 @@ async function desktopDrag() {
     }
     check(await until(() => desktop()?._editMode === false, 3000),
         'closing the configurator did not leave edit mode');
-    check(entries().every(entry => entry.actor.reactive === false ||
-        entry.widget.type === 'now_playing'),
-    'desktop widgets stayed reactive after the configurator closed');
+    // Outside edit mode only cards with links or buttons take clicks.
+    check(entries().every(entry => entry.actor.reactive === desktop()._interactive(entry)),
+        'desktop widgets stayed reactive after the configurator closed');
+    check(entries().some(entry => entry.actor.reactive === false),
+        'cards without links or buttons took clicks');
 }
 
 let started = false;

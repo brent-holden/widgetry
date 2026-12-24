@@ -145,6 +145,21 @@ extension's settings window first (one prefs window per host).
       wallpaper variants), and try zoom/scaled/centered/none picture options;
       the blur behind each card must match the wallpaper under it. Toggle
       Appearance → Frosted glass off and on.
+- [ ] Clicks: a News Feeds headline, a Server Status row and a Stocks row open
+      the browser; Calendar and Updates open their apps; a card without links
+      (Clock) lets a desktop right-click through. Nothing opens in edit mode.
+- [ ] Focus Timer: Start, Pause, Skip and Reset; let a 1-minute session run
+      out and confirm one notification; restart GNOME Shell (X11) or
+      disable/enable the extension mid-session and confirm the timer resumes.
+- [ ] Clipboard History: copy text in two apps, click an older entry and paste
+      it; copy a password from a password manager (KeePassXC) and confirm it
+      is not listed; remove the card and confirm the history is gone.
+- [ ] Photo Frame: a folder with large camera JPEGs; the card changes on
+      schedule, a click shows the next picture, and the Shell stays smooth.
+- [ ] Account widgets with real services: GitHub (classic token), an IMAP
+      mailbox (Gmail app password), Home Assistant, Pi-hole 6, Syncthing on
+      this computer (no key entered) and on another device; change a server
+      address and confirm the card asks for the secret again.
 - [ ] CLI edits while the editor is open are picked up by the extension and do
       not get overwritten by a stale editor save.
 - [ ] Disable/uninstall removes every actor and leaves no Shell errors; user

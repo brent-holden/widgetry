@@ -406,6 +406,223 @@
     "max_lines": 6,
     "unit": ""
    }
+  },
+  {
+   "id": "h-next-meeting",
+   "type": "next_meeting",
+   "title": "Next Meeting",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 400,
+   "width": 250,
+   "refresh": 30.0,
+   "enabled": true,
+   "options": {
+    "lookahead": 12
+   }
+  },
+  {
+   "id": "h-transit",
+   "type": "transit",
+   "title": "Transit Departures",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 284,
+   "y": 400,
+   "width": 250,
+   "refresh": 60.0,
+   "enabled": true,
+   "options": {
+    "provider": "mbta",
+    "stop": "place-pktrm",
+    "count": 5
+   }
+  },
+  {
+   "id": "h-stocks",
+   "type": "stocks",
+   "title": "Stocks",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 544,
+   "y": 400,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "symbols": [
+     "AAPL",
+     "MSFT",
+     "^GSPC"
+    ]
+   }
+  },
+  {
+   "id": "h-server-status",
+   "type": "server_status",
+   "title": "Server Status",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 804,
+   "y": 400,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "urls": [
+     "https://fedoraproject.org"
+    ]
+   }
+  },
+  {
+   "id": "h-github",
+   "type": "github",
+   "title": "GitHub",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 440,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "count": 5,
+    "participating": false
+   }
+  },
+  {
+   "id": "h-pihole",
+   "type": "pihole",
+   "title": "Pi-hole",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 284,
+   "y": 440,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "url": "http://pi.hole"
+   }
+  },
+  {
+   "id": "h-syncthing",
+   "type": "syncthing",
+   "title": "Syncthing",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 544,
+   "y": 440,
+   "width": 250,
+   "refresh": 120.0,
+   "enabled": true,
+   "options": {
+    "url": "http://127.0.0.1:8384"
+   }
+  },
+  {
+   "id": "h-email",
+   "type": "email",
+   "title": "Email",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 804,
+   "y": 440,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "host": "imap.example.com",
+    "port": 993,
+    "username": "me",
+    "folder": "INBOX"
+   }
+  },
+  {
+   "id": "h-tasks",
+   "type": "tasks",
+   "title": "Tasks",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 480,
+   "width": 250,
+   "refresh": 60.0,
+   "enabled": true,
+   "options": {
+    "file": "/nonexistent/todo.txt",
+    "count": 5,
+    "show_done": false
+   }
+  },
+  {
+   "id": "h-backup",
+   "type": "backup",
+   "title": "Backup Status",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 284,
+   "y": 480,
+   "width": 250,
+   "refresh": 600.0,
+   "enabled": true,
+   "options": {
+    "file": "",
+    "warn_days": 7
+   }
+  },
+  {
+   "id": "h-pomodoro",
+   "type": "pomodoro",
+   "title": "Focus Timer",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 544,
+   "y": 480,
+   "width": 250,
+   "refresh": 1.0,
+   "enabled": true,
+   "options": {
+    "work": 25,
+    "short_break": 5,
+    "long_break": 15,
+    "rounds": 4,
+    "notify": true
+   }
+  },
+  {
+   "id": "h-clipboard",
+   "type": "clipboard",
+   "title": "Clipboard History",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 804,
+   "y": 480,
+   "width": 250,
+   "refresh": 2.0,
+   "enabled": true,
+   "options": {
+    "count": 5
+   }
+  },
+  {
+   "id": "h-photo",
+   "type": "photo",
+   "title": "Photo Frame",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 520,
+   "width": 250,
+   "refresh": 10.0,
+   "enabled": true,
+   "options": {
+    "directory": "",
+    "interval": 300,
+    "shuffle": true,
+    "show_caption": false
+   }
   }
  ]
 }

@@ -422,6 +422,71 @@ class Online:
 
         return self._local_get(f"backup:{path}", widget, fetch, minimum=60.0)
 
+    # -- Desktop-only state -----------------------------------------------------
+    def _pomodoro(self, widget, options):
+        """The desktop's timer for this widget ($XDG_RUNTIME_DIR, written by the extension)."""
+
+        path = pomodoro_path()
+        if path is None or os.environ.get("WIDGETRY_NO_HOST_ACCESS"):
+            return None
+        try:
+            data = json.loads(read_local(path, 65536) or b"null")
+        except ValueError:
+            return None
+        timers = data.get("timers") if isinstance(data, dict) else None
+        state = timers.get(widget.id) if isinstance(timers, dict) else None
+        return state if isinstance(state, dict) else None
+
+    def _clipboard(self, widget, options):
+        return None  # kept in the desktop's memory only; the editor never sees it
+
+    def _photo(self, widget, options):
+        directory = options["directory"] or pictures_dir()
+
+        def fetch():
+            names = list_photos(directory)
+            if names is None:
+                return _error("sandboxed" if sandboxed() else "no-folder")
+            return {"directory": directory, "names": names, "offset": 0}
+
+        return self._local_get(f"photo:{directory}", widget, fetch, minimum=60.0)
+
+
+def pomodoro_path() -> str | None:
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(runtime, "widgetry", "pomodoro.json") if runtime else None
+
+
+def pictures_dir() -> str:
+    """The folder a photo frame with no folder chosen shows."""
+
+    try:
+        import gi
+
+        gi.require_version("GLib", "2.0")
+        from gi.repository import GLib
+
+        found = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    except (ImportError, ValueError, AttributeError):
+        found = None
+    return found or os.path.expanduser("~/Pictures")
+
+
+def list_photos(directory: str, limit: int = 1000) -> list[str] | None:
+    """Picture file names in one folder (not subfolders), or None when unreadable."""
+
+    names = []
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                if len(names) >= limit:
+                    break
+                if sources.is_photo(entry.name) and entry.is_file():
+                    names.append(entry.name)
+    except OSError:
+        return None
+    return sorted(names)
+
 
 def deja_dup_state() -> dict[str, Any] | None:
     """Last backup, last attempt and schedule from Déjà Dup's settings, if installed."""

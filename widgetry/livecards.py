@@ -19,14 +19,15 @@ from typing import Any
 from .astro import moon_phase, sun_times
 from .sources import (
     LEAGUES, TRANSIT, aqi_category, aurora_outlook, distance_km, format_coordinate,
-    MILESTONES, group_digits, host_of, parse_parcel, pollen_level, stargazing_label,
+    MILESTONES, file_uri, group_digits, host_of, parse_parcel, pick_photo, pollen_level,
+    stargazing_label,
 )
 from .stats import format_bytes
 
 TYPES = {
     "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
     "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
-    "packages", "tasks", "backup",
+    "packages", "tasks", "backup", "pomodoro", "clipboard", "photo",
 }
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MINUS = "−"
@@ -94,6 +95,12 @@ def model(kind: str, options: dict[str, Any], snapshot: dict[str, Any], history:
 
 
 # -- Stocks ------------------------------------------------------------------
+def quote_symbol(symbol: str) -> str:
+    """A ticker symbol for a URL path (^GSPC -> %5EGSPC)."""
+
+    return "".join(char if char.isalnum() or char in ".-" else f"%{ord(char):02X}" for char in symbol.upper())
+
+
 def _model_stocks(options, now, data, clock_format):
     if not options["symbols"]:
         return {"layout": "list", "rows": [], "empty": "Add ticker symbols in Widgetry"}
@@ -116,7 +123,8 @@ def _model_stocks(options, now, data, clock_format):
         if quote["name"]:
             detail = f"{detail} · {quote['name']}" if detail else quote["name"]
         row = {"label": quote["symbol"] or symbol.upper(),
-               "value": prefix + group_digits(quote["price"], digits), "detail": detail}
+               "value": prefix + group_digits(quote["price"], digits), "detail": detail,
+               "link": f"https://finance.yahoo.com/quote/{quote_symbol(symbol)}"}
         if tone:
             row["tone"] = tone
         rows.append(row)
@@ -380,6 +388,7 @@ def _problem(data: Any, service: str, secret: str = "token") -> dict[str, Any] |
         "bad-reply": ("Unexpected reply", f"{service} sent something Widgetry can't read"),
         "not-found": ("Not found", f"{service} doesn't know that"),
         "no-file": ("File not found", "Check the file in Widgetry"),
+        "no-folder": ("Folder not found", "Check the folder in Widgetry"),
         "sandboxed": ("On the desktop", "The Flatpak preview can't read your files; the desktop card can"),
     }
     value, primary = messages.get(error, ("Error", f"{service} failed"))
@@ -411,7 +420,7 @@ def _model_github(options, now, data, clock_format):
         if item.get("link"):
             row["link"] = item["link"]
         rows.append(row)
-    return {"layout": "list", "rows": rows, "empty": "",
+    return {"layout": "list", "rows": rows, "empty": "", "link": "https://github.com/notifications",
             "headline": str(len(items)),
             "headline_detail": f"unread · {_checked(now, data)}" if items else f"All caught up · {_checked(now, data)}",
             "headline_good": not items}
@@ -446,7 +455,7 @@ def _model_home_assistant(options, now, data, clock_format):
         elif state["state"] in ("unavailable", "problem"):
             row["tone"] = "bad"
         rows.append(row)
-    return {"layout": "list", "rows": rows, "empty": "No entities"}
+    return {"layout": "list", "rows": rows, "empty": "No entities", "link": options["url"]}
 
 
 # -- Pi-hole -------------------------------------------------------------------------------
@@ -471,7 +480,7 @@ def _model_pihole(options, now, data, clock_format):
         {"label": "Domains on blocklists", "value": count("domains")},
         {"label": "Active clients", "value": count("clients")},
     ]
-    return {"layout": "list", "rows": rows, "empty": "",
+    return {"layout": "list", "rows": rows, "empty": "", "link": options["url"].rstrip("/") + "/admin/",
             "headline": "–" if percent is None else f"{percent:.1f}%",
             "headline_detail": f"of queries blocked · {_checked(now, data)}",
             "headline_good": blocking == "enabled",
@@ -516,7 +525,7 @@ def _model_syncthing(options, now, data, clock_format):
     else:
         headline = "Up to date"
     devices = data.get("devices", 0)
-    return {"layout": "list", "rows": rows, "empty": "No folders",
+    return {"layout": "list", "rows": rows, "empty": "No folders", "link": options["url"],
             "headline": headline,
             "headline_detail": f"{data.get('connected', 0)} of {devices} devices connected",
             "headline_good": not errors and not syncing}
@@ -558,7 +567,8 @@ def _model_packages(options, now, data, clock_format):
             rows.append({"label": label, "value": "–", "detail": f"No updates for {number}"})
             continue
         milestone = result["milestone"]
-        row = {"label": label, "value": MILESTONES[milestone]}
+        row = {"label": label, "value": MILESTONES[milestone],
+               "link": f"https://www.ship24.com/tracking?p={number}"}
         parts = []
         if result.get("eta") and milestone != "delivered":
             parts.append(f"arrives {_when_day(datetime.fromtimestamp(result['eta']).date(), today)}")
@@ -640,7 +650,7 @@ def _model_tasks(options, now, data, clock_format):
         detail = f"{due_today} due today"
     else:
         detail = "nothing due today"
-    return {"layout": "list", "rows": rows, "empty": "Nothing to do",
+    return {"layout": "list", "rows": rows, "empty": "Nothing to do", "link": file_uri(options["file"]),
             "headline": str(len(pending)), "headline_detail": f"open · {detail}",
             "headline_good": not overdue}
 
@@ -677,8 +687,104 @@ def _model_backup(options, now, data, clock_format):
     elif data.get("source") == "dejadup":
         rows.append({"label": "Schedule", "value": "Manual", "detail": "automatic backups are off"})
     late = last is None or moment - last > warn
-    return {"layout": "list", "rows": rows, "empty": "",
+    link = {"link": "app:org.gnome.DejaDup"} if data.get("source") == "dejadup" else {}
+    return {"layout": "list", "rows": rows, "empty": "", **link,
             "headline": "Never" if last is None else _age(moment - last),
             "headline_detail": f"since the last backup · warn after {options['warn_days']} d" if last is not None else "no backup yet",
             "headline_good": not late,
             "fraction": None if last is None else min(1.0, (moment - last) / warn)}
+
+
+# -- Pomodoro --------------------------------------------------------------------------
+PHASES = {"work": "Focus", "short": "Short break", "long": "Long break"}
+
+
+def pomodoro_durations(options: dict[str, Any]) -> dict[str, int]:
+    return {"work": options["work"] * 60, "short": options["short_break"] * 60,
+            "long": options["long_break"] * 60}
+
+
+def _clock(seconds: int) -> str:
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def _model_pomodoro(options, now, data, clock_format):
+    durations = pomodoro_durations(options)
+    state = data if isinstance(data, dict) and data.get("phase") in PHASES else {}
+    phase = state.get("phase", "work")
+    running = state.get("running") is True and isinstance(state.get("ends_at"), (int, float))
+    round_ = min(max(1, int(state.get("round") or 1)), options["rounds"])
+    total = durations[phase]
+    if running:
+        left = max(0.0, state["ends_at"] - now.timestamp())
+    else:
+        remaining = state.get("remaining")
+        left = total if not isinstance(remaining, (int, float)) else max(0.0, min(total, remaining))
+    seconds = math.ceil(left)
+    count = f"Round {round_} of {options['rounds']}"
+    if running and seconds == 0:
+        secondary = f"{count} · time's up"
+    elif running:
+        secondary = f"{count} · ends {_hm(datetime.fromtimestamp(state['ends_at']), _twelve(clock_format))}"
+    elif seconds < total:
+        secondary = f"{count} · paused"
+    else:
+        secondary = f"{count} · ready"
+    return {
+        "layout": "timer", "value": _clock(seconds), "primary": PHASES[phase], "phase": phase,
+        "secondary": secondary, "fraction": 1 - left / total if total else 0.0,
+        "buttons": [{"id": "toggle", "label": "Pause" if running else "Start", "primary": True},
+                    {"id": "skip", "label": "Skip"}, {"id": "reset", "label": "Reset"}],
+    }
+
+
+# -- Clipboard history ------------------------------------------------------------------
+def clipboard_label(text: str) -> tuple[str, int]:
+    """The first non-blank line, whitespace collapsed (at most 80 characters), and the line count."""
+
+    lines = [line for line in text.splitlines() if line.strip()]
+    first = " ".join(lines[0].split()) if lines else ""
+    return (first[:79] + "…" if len(first) > 80 else first), len(lines)
+
+
+def _model_clipboard(options, now, data, clock_format):
+    if data is None:
+        return {"layout": "list", "rows": [], "empty": "Copied text appears here on the desktop"}
+    moment = now.timestamp()
+    items = (data.get("items") or [])[:options["count"]]
+    rows = []
+    for index, item in enumerate(items):
+        label, lines = clipboard_label(item["text"])
+        parts = ([f"{lines} lines"] if lines > 1 else []) + [ago(moment - item["at"])]
+        rows.append({"label": label or "(blank)", "detail": " · ".join(parts), "action": f"copy:{index}"})
+    model = {"layout": "list", "rows": rows, "empty": "Nothing copied yet"}
+    if rows:
+        model["buttons"] = [{"id": "clear", "label": "Clear history"}]
+    return model
+
+
+# -- Photo frame --------------------------------------------------------------------------
+def photo_path(options: dict[str, Any], data: Any, moment: float) -> str | None:
+    """The picture to show now: the folder's names rotate every `interval` seconds."""
+
+    if not isinstance(data, dict) or not data.get("names"):
+        return None
+    cycle = int(moment // options["interval"]) + int(data.get("offset") or 0)
+    name = pick_photo(data["names"], cycle, options["shuffle"])
+    return f"{data['directory'].rstrip('/')}/{name}" if name else None
+
+
+def _model_photo(options, now, data, clock_format):
+    if data is None:
+        return {"layout": "photo", "art_path": None, "value": "Loading pictures…", "caption": ""}
+    problem = _problem(data, "the picture folder")
+    if problem:
+        return problem
+    path = photo_path(options, data, now.timestamp())
+    if path is None:
+        return {"layout": "big", "value": "No pictures",
+                "primary": f"Add JPEG, PNG or WebP files to {data.get('directory') or 'the folder'}"}
+    name = path.rsplit("/", 1)[-1]
+    stem = name.rsplit(".", 1)[0] if "." in name else name
+    return {"layout": "photo", "art_path": path, "value": name,
+            "caption": stem if options["show_caption"] else "", "next": True}

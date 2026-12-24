@@ -425,7 +425,7 @@ export function optionsGroup(widget, ctx) {
             break;
         case 'file':
             result.add(fileRow(row, options[row.key], path => {
-                const [pattern] = TEXT_PATTERNS.file;
+                const [pattern] = TEXT_PATTERNS[row.key];
                 if (path && !pattern.test(path)) {
                     ctx.toast(row.invalid);
                     return false;
@@ -445,15 +445,17 @@ export function optionsGroup(widget, ctx) {
 function fileRow(row, value, onPath, ctx) {
     const entry = entryRow(row.label, value, text => onPath(expandHome(text.trim())));
     const button = new Gtk.Button({
-        icon_name: 'document-open-symbolic', tooltip_text: 'Choose a file',
+        icon_name: row.folder ? 'folder-open-symbolic' : 'document-open-symbolic',
+        tooltip_text: row.folder ? 'Choose a folder' : 'Choose a file',
         valign: Gtk.Align.CENTER, css_classes: ['flat'],
     });
     button.connect('clicked', () => {
         const dialog = new Gtk.FileDialog({title: row.label, modal: true});
-        dialog.open(entry.get_root(), null, (source, result) => {
+        const open = row.folder ? 'select_folder' : 'open';
+        dialog[open](entry.get_root(), null, (source, result) => {
             let file;
             try {
-                file = source.open_finish(result);
+                file = source[`${open}_finish`](result);
             } catch (_error) {
                 return; // cancelled
             }

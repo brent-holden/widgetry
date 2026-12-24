@@ -5,14 +5,14 @@
 import {moonPhase, sunTimes} from './astro.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
-    LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, formatCoordinate,
-    groupDigits, hostOf, parseParcel, pollenLevel, stargazingLabel,
+    LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, fileUri, formatCoordinate,
+    groupDigits, hostOf, parseParcel, pickPhoto, pollenLevel, stargazingLabel,
 } from './sources.js';
 
 export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
-    'packages', 'tasks', 'backup',
+    'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -80,6 +80,37 @@ function pickCity(options) {
     return null;
 }
 
+// A ticker symbol for a URL path (^GSPC -> %5EGSPC).
+export function quoteSymbol(symbol) {
+    return [...symbol.toUpperCase()].map(char => (/[A-Za-z0-9.-]/.test(char) ? char
+        : `%${char.codePointAt(0).toString(16).toUpperCase().padStart(2, '0')}`)).join('');
+}
+
+const PHASES = {work: 'Focus', short: 'Short break', long: 'Long break'};
+
+export function pomodoroDurations(options) {
+    return {work: options.work * 60, short: options.short_break * 60, long: options.long_break * 60};
+}
+
+const clock = seconds => `${Math.floor(seconds / 60)}:${pad2(seconds % 60)}`;
+
+// The first non-blank line, whitespace collapsed (at most 80 characters), and the line count.
+export function clipboardLabel(text) {
+    const lines = text.split(/\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/).filter(line => line.trim());
+    const first = lines.length ? lines[0].trim().split(/\s+/).join(' ') : '';
+    const chars = [...first];
+    return [chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : first, lines.length];
+}
+
+// The picture to show now: the folder's names rotate every `interval` seconds.
+export function photoPath(options, data, moment) {
+    if (!data || typeof data !== 'object' || !data.names?.length)
+        return null;
+    const cycle = Math.floor(moment / options.interval) + Math.trunc(data.offset || 0);
+    const name = pickPhoto(data.names, cycle, options.shuffle);
+    return name ? `${data.directory.replace(/\/+$/, '')}/${name}` : null;
+}
+
 const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
 const shortDate = day => `${MONTHS[day.getMonth()]} ${day.getDate()}`;
 
@@ -118,6 +149,7 @@ function problem(data, service, secret = 'token') {
         'bad-reply': ['Unexpected reply', `${service} sent something Widgetry can't read`],
         'not-found': ['Not found', `${service} doesn't know that`],
         'no-file': ['File not found', 'Check the file in Widgetry'],
+        'no-folder': ['Folder not found', 'Check the folder in Widgetry'],
         'sandboxed': ['On the desktop', "The Flatpak preview can't read your files; the desktop card can"],
     };
     const [value, primary] = messages[error] ?? ['Error', `${service} failed`];
@@ -177,6 +209,7 @@ const BUILDERS = {
             const row = {
                 label: quote.symbol || symbol.toUpperCase(),
                 value: prefix + groupDigits(quote.price, digits), detail,
+                link: `https://finance.yahoo.com/quote/${quoteSymbol(symbol)}`,
             };
             if (tone)
                 row.tone = tone;
@@ -480,7 +513,7 @@ const BUILDERS = {
             return row;
         });
         return {
-            layout: 'list', rows, empty: '',
+            layout: 'list', rows, empty: '', link: 'https://github.com/notifications',
             headline: String(items.length),
             headlineDetail: items.length ? `unread · ${checked(now, data)}` : `All caught up · ${checked(now, data)}`,
             headlineGood: !items.length,
@@ -507,7 +540,7 @@ const BUILDERS = {
                 row.tone = 'bad';
             return row;
         });
-        return {layout: 'list', rows, empty: 'No entities'};
+        return {layout: 'list', rows, empty: 'No entities', link: options.url};
     },
 
     pihole(options, now, data) {
@@ -528,7 +561,7 @@ const BUILDERS = {
             {label: 'Active clients', value: count('clients')},
         ];
         return {
-            layout: 'list', rows, empty: '',
+            layout: 'list', rows, empty: '', link: `${options.url.replace(/\/+$/, '')}/admin/`,
             headline: percent === null ? '–' : `${formatFixed(percent, 1)}%`,
             headlineDetail: `of queries blocked · ${checked(now, data)}`,
             headlineGood: blocking === 'enabled',
@@ -577,7 +610,7 @@ const BUILDERS = {
         else if (syncing)
             headline = 'Syncing';
         return {
-            layout: 'list', rows, empty: 'No folders', headline,
+            layout: 'list', rows, empty: 'No folders', link: options.url, headline,
             headlineDetail: `${data.connected ?? 0} of ${data.devices ?? 0} devices connected`,
             headlineGood: !errors && !syncing,
         };
@@ -617,7 +650,7 @@ const BUILDERS = {
             if (!result)
                 return {label, value: '–', detail: `No updates for ${number}`};
             const milestone = result.milestone;
-            const row = {label, value: MILESTONES[milestone]};
+            const row = {label, value: MILESTONES[milestone], link: `https://www.ship24.com/tracking?p=${number}`};
             const parts = [];
             if (result.eta && milestone !== 'delivered')
                 parts.push(`arrives ${whenDay(at(result.eta), now)}`);
@@ -685,7 +718,7 @@ const BUILDERS = {
         else if (dueToday)
             detail = `${dueToday} due today`;
         return {
-            layout: 'list', rows, empty: 'Nothing to do',
+            layout: 'list', rows, empty: 'Nothing to do', link: fileUri(options.file),
             headline: String(pending.length), headlineDetail: `open · ${detail}`,
             headlineGood: !overdue,
         };
@@ -728,11 +761,76 @@ const BUILDERS = {
             rows.push({label: 'Schedule', value: 'Manual', detail: 'automatic backups are off'});
         const late = last === null || moment - last > warn;
         return {
-            layout: 'list', rows, empty: '',
+            layout: 'list', rows, empty: '', ...data.source === 'dejadup' ? {link: 'app:org.gnome.DejaDup'} : {},
             headline: last === null ? 'Never' : age(moment - last),
             headlineDetail: last !== null ? `since the last backup · warn after ${options.warn_days} d` : 'no backup yet',
             headlineGood: !late,
             fraction: last === null ? null : Math.min(1, (moment - last) / warn),
+        };
+    },
+
+    pomodoro(options, now, data, clockFormat) {
+        const durations = pomodoroDurations(options);
+        const state = data && typeof data === 'object' && Object.hasOwn(PHASES, data.phase) ? data : {};
+        const phase = state.phase ?? 'work';
+        const running = state.running === true && typeof state.ends_at === 'number';
+        const round = Math.min(Math.max(1, Math.trunc(state.round || 1)), options.rounds);
+        const total = durations[phase];
+        let left;
+        if (running)
+            left = Math.max(0, state.ends_at - now.getTime() / 1000);
+        else
+            left = typeof state.remaining !== 'number' ? total : Math.max(0, Math.min(total, state.remaining));
+        const seconds = Math.ceil(left);
+        const count = `Round ${round} of ${options.rounds}`;
+        let secondary = `${count} · ready`;
+        if (running && seconds === 0)
+            secondary = `${count} · time's up`;
+        else if (running)
+            secondary = `${count} · ends ${hm(at(state.ends_at), twelveHour(clockFormat))}`;
+        else if (seconds < total)
+            secondary = `${count} · paused`;
+        return {
+            layout: 'timer', value: clock(seconds), primary: PHASES[phase], phase, secondary,
+            fraction: total ? 1 - left / total : 0,
+            buttons: [{id: 'toggle', label: running ? 'Pause' : 'Start', primary: true},
+                {id: 'skip', label: 'Skip'}, {id: 'reset', label: 'Reset'}],
+        };
+    },
+
+    clipboard(options, now, data) {
+        if (data === null || data === undefined)
+            return {layout: 'list', rows: [], empty: 'Copied text appears here on the desktop'};
+        const moment = now.getTime() / 1000;
+        const rows = (data.items || []).slice(0, options.count).map((item, index) => {
+            const [label, lines] = clipboardLabel(item.text);
+            const parts = [...lines > 1 ? [`${lines} lines`] : [], ago(moment - item.at)];
+            return {label: label || '(blank)', detail: parts.join(' · '), action: `copy:${index}`};
+        });
+        const model = {layout: 'list', rows, empty: 'Nothing copied yet'};
+        if (rows.length)
+            model.buttons = [{id: 'clear', label: 'Clear history'}];
+        return model;
+    },
+
+    photo(options, now, data) {
+        if (data === null || data === undefined)
+            return {layout: 'photo', artPath: null, value: 'Loading pictures…', caption: ''};
+        const failed = problem(data, 'the picture folder');
+        if (failed)
+            return failed;
+        const path = photoPath(options, data, now.getTime() / 1000);
+        if (path === null) {
+            return {
+                layout: 'big', value: 'No pictures',
+                primary: `Add JPEG, PNG or WebP files to ${data.directory || 'the folder'}`,
+            };
+        }
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        const stem = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name;
+        return {
+            layout: 'photo', artPath: path, value: name,
+            caption: options.show_caption ? stem : '', next: true,
         };
     },
 };
