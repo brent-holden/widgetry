@@ -195,6 +195,13 @@
     .note-p a:hover { color: var(--ink); }
     .note-p code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
     .req { margin: .45rem 0 0; font-size: .86rem; color: var(--dim); }
+    .steps { list-style: none; counter-reset: step; margin: 1.4rem auto 0; padding: 0; max-width: 34rem;
+             display: grid; gap: .7rem; text-align: left; }
+    .steps li { counter-increment: step; display: grid; grid-template-columns: 2rem 1fr; gap: .8rem; align-items: start; }
+    .steps li::before { content: counter(step); display: grid; place-items: center; width: 2rem; height: 2rem;
+                        border-radius: 50%; background: #3584e4; color: #fff; font-weight: 700; }
+    .steps strong { display: block; color: var(--ink); }
+    .steps span { color: var(--dim); font-size: .95rem; }
 
     .features {
       margin: 2.6rem 0 0; padding: 0; list-style: none;
@@ -337,18 +344,24 @@
       </button>
     </div>
     <div class="term-body">
-      <span class="prompt">$</span><code class="cmd">flatpak install --user https://brent-holden.github.io/widgetry/widgetry.flatpakref</code>
+      <span class="prompt">$</span><code class="cmd">curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash</code>
     </div>
   </div>
 
+  <ol class="steps">
+    <li><div><strong>Paste the command above into a terminal.</strong><span>It installs the app and switches on its desktop extension, just for you. No sudo.</span></div></li>
+    <li><div><strong>Log out and back in.</strong><span>Only the first time: GNOME picks up new extensions at login.</span></div></li>
+    <li><div><strong>Open Widgetry and drag your widgets into place.</strong><span>Click Add Widget for more. Changes show on your desktop as you make them.</span></div></li>
+  </ol>
+
   <div class="cta">
     <div class="cta-actions">
-      <a class="install" href="flatpak+https://brent-holden.github.io/widgetry/widgetry.flatpakref">Install for GNOME</a>
+      <a class="install" href="install.sh">Read the install script</a>
       <a class="source-btn" href="https://github.com/brent-holden/widgetry"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>View source on GitHub</a>
     </div>
-    <p class="note-p">Or run the command above. Both install from <a href="https://brent-holden.github.io/widgetry/widgetry.flatpakrepo">Widgetry's signed Flatpak repository</a>, and updates arrive with <code>flatpak update</code> and through GNOME Software.</p>
+    <p class="note-p">The app comes from <a href="https://brent-holden.github.io/widgetry/widgetry.flatpakrepo">Widgetry's signed Flatpak repository</a>, so updates arrive with <code>flatpak update</code> and GNOME Software. Run the command again to update the desktop extension too; add <code>-s -- --uninstall</code> after <code>bash</code> to remove everything.</p>
     <p class="note-p">Prefer a native package? <a href="https://github.com/brent-holden/widgetry/releases/latest">RPM, DEB and Arch packages</a> install the app and the Shell extension system-wide.</p>
-    <p class="req">Needs GNOME Shell 46 or newer. On first launch, choose <strong>Install</strong> in the app’s banner to add the Shell extension, log out and back in once, then choose <strong>Enable</strong>.</p>
+    <p class="req">Needs GNOME 46 or newer and Flatpak.</p>
   </div>
 
   <ul class="features">

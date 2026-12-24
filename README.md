@@ -9,6 +9,33 @@ watch it move on the real desktop as you drag.
 
 ![Widgetry on a GNOME 51 desktop, dark style](docs/desktop-dark.jpg)
 
+## Get started
+
+Paste this into a terminal:
+
+```bash
+curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+```
+
+Then:
+
+1. **Log out and back in** (only the first time).
+2. **Open Widgetry** from your app grid and drag the widgets where you want
+   them. Click **Add Widget** for more.
+
+You need GNOME 46 or newer and Flatpak. No `sudo` is needed: the command
+installs the Widgetry app from its own Flatpak repository, adds the desktop
+extension to your account, and switches it on. Run the same command again to
+update. To remove Widgetry:
+
+```bash
+curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash -s -- --uninstall
+```
+
+Want to read the script before running it? It's
+[site/install.sh](site/install.sh). You can also install
+[without it](#other-ways-to-install).
+
 It is not a Conky skin or a port. It is a separate, smaller project with a
 visual-first design.
 
@@ -168,7 +195,7 @@ other windows. Widgetry therefore installs two cooperating pieces:
 There is no background Python daemon. Close the editor and the widgets keep
 running in GNOME Shell.
 
-## Install
+## Other ways to install
 
 ### Packages (Fedora, Ubuntu, Arch Linux)
 
