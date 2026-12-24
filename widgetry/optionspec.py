@@ -169,4 +169,8 @@ OPTION_SPEC: dict[str, dict[str, Any]] = {
             {"key": "show_caption", "kind": "switch", "label": "Show the file name"},
         ],
     },
+    "plugin": {
+        "description": "Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch from the hosts and read the files it declares, and cannot run commands.",
+        "rows": [{"key": "plugin", "keys": ["plugin", "settings"], "kind": "plugin", "label": "Plugin"}],
+    },
 }

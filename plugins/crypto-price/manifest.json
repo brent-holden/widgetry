@@ -1,0 +1,25 @@
+{
+  "api": 1,
+  "id": "crypto-price",
+  "name": "Crypto Price",
+  "description": "The spot price of a cryptocurrency from Coinbase.",
+  "version": "1.0.0",
+  "author": "Widgetry",
+  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+  "icon": "money-symbolic",
+  "refresh": 300,
+  "permissions": {"hosts": ["api.coinbase.com"]},
+  "settings": [
+    {"key": "coin", "kind": "choice", "label": "Coin", "default": "BTC",
+     "choices": [["BTC", "Bitcoin"], ["ETH", "Ether"], ["SOL", "Solana"], ["LTC", "Litecoin"]]},
+    {"key": "currency", "kind": "text", "label": "Currency (ISO code)", "default": "USD",
+     "pattern": "[A-Z]{3}", "max_length": 3}
+  ],
+  "source": {"type": "http-json", "url": "https://api.coinbase.com/v2/prices/{settings.coin}-{settings.currency}/spot"},
+  "view": {
+    "layout": "big",
+    "value": "{data.data.amount|thousands}",
+    "primary": "{data.data.base} in {data.data.currency}",
+    "link": "https://www.coinbase.com/price/{settings.coin}"
+  }
+}

@@ -62,6 +62,7 @@ export const WIDGET_TYPES = {
     pomodoro: ['Focus Timer', 'A Pomodoro timer: focus sessions with short and long breaks', 'emoji-food-symbolic'],
     clipboard: ['Clipboard History', 'Recently copied text; click an entry to copy it again', 'edit-paste-symbolic'],
     photo: ['Photo Frame', 'Pictures from a folder, changing on a schedule', 'image-x-generic-symbolic'],
+    plugin: ['Community Widget', 'A widget from an installed plugin: news, prices, your own data', 'application-x-addon-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -325,6 +326,10 @@ export const OPTION_SPEC = {
             {key: 'shuffle', kind: 'switch', label: 'Shuffle'},
             {key: 'show_caption', kind: 'switch', label: 'Show the file name'},
         ],
+    },
+    plugin: {
+        description: 'Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch from the hosts and read the files it declares, and cannot run commands.',
+        rows: [{key: 'plugin', keys: ['plugin', 'settings'], kind: 'plugin', label: 'Plugin'}],
     },
     command: {
         description: 'Runs only after you approve the exact argument list. No shell is used.',

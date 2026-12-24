@@ -16229,6 +16229,1149 @@
    "weather": null,
    "disk": null,
    "env": {}
+  },
+  {
+   "id": "plugin-unset",
+   "type": "plugin",
+   "options": {},
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": null,
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-loading",
+   "type": "plugin",
+   "options": {
+    "plugin": "hacker-news"
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": null,
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-missing",
+   "type": "plugin",
+   "options": {
+    "plugin": "gone"
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "error": "no-plugin"
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-changed",
+   "type": "plugin",
+   "options": {
+    "plugin": "hacker-news"
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "error": "not-approved"
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-list",
+   "type": "plugin",
+   "options": {
+    "plugin": "hacker-news",
+    "settings": {
+     "count": 3
+    }
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "hacker-news",
+     "name": "Hacker News",
+     "description": "Stories on the Hacker News front page, with points and comments.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "icon": "web-browser-symbolic",
+     "refresh": 900,
+     "permissions": {
+      "hosts": [
+       "hn.algolia.com"
+      ],
+      "files": []
+     },
+     "settings": [
+      {
+       "key": "count",
+       "kind": "int",
+       "label": "Stories to show",
+       "min": 1,
+       "max": 10,
+       "default": 5
+      }
+     ],
+     "source": {
+      "type": "http-json",
+      "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
+     },
+     "view": {
+      "layout": "list",
+      "empty": "No stories right now",
+      "link": "https://news.ycombinator.com/",
+      "items": "data.hits",
+      "count": "{settings.count}",
+      "row": {
+       "label": "{item.title}",
+       "value": "{item.points}",
+       "detail": "{item.num_comments} comments · {item.author}",
+       "link": "https://news.ycombinator.com/item?id={item.objectID}"
+      }
+     }
+    },
+    "json": {
+     "hits": [
+      {
+       "title": "Story 0",
+       "points": 100,
+       "num_comments": 0,
+       "author": "user0",
+       "objectID": "4000"
+      },
+      {
+       "title": "Story 1",
+       "points": 101,
+       "num_comments": 3,
+       "author": "user1",
+       "objectID": "4001"
+      },
+      {
+       "title": "Story 2",
+       "points": 102,
+       "num_comments": 6,
+       "author": "user2",
+       "objectID": "4002"
+      },
+      {
+       "title": "Story 3",
+       "points": 103,
+       "num_comments": 9,
+       "author": "user3",
+       "objectID": "4003"
+      },
+      {
+       "title": "Story 4",
+       "points": 104,
+       "num_comments": 12,
+       "author": "user4",
+       "objectID": "4004"
+      },
+      {
+       "title": "Story 5",
+       "points": 105,
+       "num_comments": 15,
+       "author": "user5",
+       "objectID": "4005"
+      },
+      {
+       "title": "Story 6",
+       "points": 106,
+       "num_comments": 18,
+       "author": "user6",
+       "objectID": "4006"
+      },
+      {
+       "title": "Story 7",
+       "points": 107,
+       "num_comments": 21,
+       "author": "user7",
+       "objectID": "4007"
+      }
+     ]
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-list-bad-setting",
+   "type": "plugin",
+   "options": {
+    "plugin": "hacker-news",
+    "settings": {
+     "count": 99
+    }
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "hacker-news",
+     "name": "Hacker News",
+     "description": "Stories on the Hacker News front page, with points and comments.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "icon": "web-browser-symbolic",
+     "refresh": 900,
+     "permissions": {
+      "hosts": [
+       "hn.algolia.com"
+      ],
+      "files": []
+     },
+     "settings": [
+      {
+       "key": "count",
+       "kind": "int",
+       "label": "Stories to show",
+       "min": 1,
+       "max": 10,
+       "default": 5
+      }
+     ],
+     "source": {
+      "type": "http-json",
+      "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
+     },
+     "view": {
+      "layout": "list",
+      "empty": "No stories right now",
+      "link": "https://news.ycombinator.com/",
+      "items": "data.hits",
+      "count": "{settings.count}",
+      "row": {
+       "label": "{item.title}",
+       "value": "{item.points}",
+       "detail": "{item.num_comments} comments · {item.author}",
+       "link": "https://news.ycombinator.com/item?id={item.objectID}"
+      }
+     }
+    },
+    "json": {
+     "hits": [
+      {
+       "title": "Story 0",
+       "points": 100,
+       "num_comments": 0,
+       "author": "user0",
+       "objectID": "4000"
+      },
+      {
+       "title": "Story 1",
+       "points": 101,
+       "num_comments": 3,
+       "author": "user1",
+       "objectID": "4001"
+      },
+      {
+       "title": "Story 2",
+       "points": 102,
+       "num_comments": 6,
+       "author": "user2",
+       "objectID": "4002"
+      },
+      {
+       "title": "Story 3",
+       "points": 103,
+       "num_comments": 9,
+       "author": "user3",
+       "objectID": "4003"
+      },
+      {
+       "title": "Story 4",
+       "points": 104,
+       "num_comments": 12,
+       "author": "user4",
+       "objectID": "4004"
+      },
+      {
+       "title": "Story 5",
+       "points": 105,
+       "num_comments": 15,
+       "author": "user5",
+       "objectID": "4005"
+      },
+      {
+       "title": "Story 6",
+       "points": 106,
+       "num_comments": 18,
+       "author": "user6",
+       "objectID": "4006"
+      },
+      {
+       "title": "Story 7",
+       "points": 107,
+       "num_comments": 21,
+       "author": "user7",
+       "objectID": "4007"
+      }
+     ]
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-list-empty",
+   "type": "plugin",
+   "options": {
+    "plugin": "hacker-news"
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "hacker-news",
+     "name": "Hacker News",
+     "description": "Stories on the Hacker News front page, with points and comments.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+     "icon": "web-browser-symbolic",
+     "refresh": 900,
+     "permissions": {
+      "hosts": [
+       "hn.algolia.com"
+      ],
+      "files": []
+     },
+     "settings": [
+      {
+       "key": "count",
+       "kind": "int",
+       "label": "Stories to show",
+       "min": 1,
+       "max": 10,
+       "default": 5
+      }
+     ],
+     "source": {
+      "type": "http-json",
+      "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
+     },
+     "view": {
+      "layout": "list",
+      "empty": "No stories right now",
+      "link": "https://news.ycombinator.com/",
+      "items": "data.hits",
+      "count": "{settings.count}",
+      "row": {
+       "label": "{item.title}",
+       "value": "{item.points}",
+       "detail": "{item.num_comments} comments · {item.author}",
+       "link": "https://news.ycombinator.com/item?id={item.objectID}"
+      }
+     }
+    },
+    "json": {
+     "hits": []
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-big",
+   "type": "plugin",
+   "options": {
+    "plugin": "crypto-price",
+    "settings": {
+     "coin": "ETH",
+     "currency": "EUR"
+    }
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "crypto-price",
+     "name": "Crypto Price",
+     "description": "The spot price of a cryptocurrency from Coinbase.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+     "icon": "money-symbolic",
+     "refresh": 300,
+     "permissions": {
+      "hosts": [
+       "api.coinbase.com"
+      ],
+      "files": []
+     },
+     "settings": [
+      {
+       "key": "coin",
+       "kind": "choice",
+       "label": "Coin",
+       "choices": [
+        [
+         "BTC",
+         "Bitcoin"
+        ],
+        [
+         "ETH",
+         "Ether"
+        ],
+        [
+         "SOL",
+         "Solana"
+        ],
+        [
+         "LTC",
+         "Litecoin"
+        ]
+       ],
+       "default": "BTC"
+      },
+      {
+       "key": "currency",
+       "kind": "text",
+       "label": "Currency (ISO code)",
+       "max_length": 3,
+       "pattern": "[A-Z]{3}",
+       "default": "USD"
+      }
+     ],
+     "source": {
+      "type": "http-json",
+      "url": "https://api.coinbase.com/v2/prices/{settings.coin}-{settings.currency}/spot"
+     },
+     "view": {
+      "layout": "big",
+      "value": "{data.data.amount|thousands}",
+      "primary": "{data.data.base} in {data.data.currency}",
+      "link": "https://www.coinbase.com/price/{settings.coin}"
+     }
+    },
+    "json": {
+     "data": {
+      "amount": "3141.5926",
+      "base": "ETH",
+      "currency": "EUR"
+     }
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-big-missing-field",
+   "type": "plugin",
+   "options": {
+    "plugin": "crypto-price"
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "crypto-price",
+     "name": "Crypto Price",
+     "description": "The spot price of a cryptocurrency from Coinbase.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/crypto-price",
+     "icon": "money-symbolic",
+     "refresh": 300,
+     "permissions": {
+      "hosts": [
+       "api.coinbase.com"
+      ],
+      "files": []
+     },
+     "settings": [
+      {
+       "key": "coin",
+       "kind": "choice",
+       "label": "Coin",
+       "choices": [
+        [
+         "BTC",
+         "Bitcoin"
+        ],
+        [
+         "ETH",
+         "Ether"
+        ],
+        [
+         "SOL",
+         "Solana"
+        ],
+        [
+         "LTC",
+         "Litecoin"
+        ]
+       ],
+       "default": "BTC"
+      },
+      {
+       "key": "currency",
+       "kind": "text",
+       "label": "Currency (ISO code)",
+       "max_length": 3,
+       "pattern": "[A-Z]{3}",
+       "default": "USD"
+      }
+     ],
+     "source": {
+      "type": "http-json",
+      "url": "https://api.coinbase.com/v2/prices/{settings.coin}-{settings.currency}/spot"
+     },
+     "view": {
+      "layout": "big",
+      "value": "{data.data.amount|thousands}",
+      "primary": "{data.data.base} in {data.data.currency}",
+      "link": "https://www.coinbase.com/price/{settings.coin}"
+     }
+    },
+    "json": {
+     "data": {}
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
+  },
+  {
+   "id": "plugin-text-file",
+   "type": "plugin",
+   "options": {
+    "plugin": "status-file",
+    "settings": {
+     "count": 2
+    }
+   },
+   "title": "Plugin",
+   "width": 250,
+   "now": "2026-12-23T14:37:05",
+   "clock_format": "24h",
+   "snapshot": {
+    "cpu": {
+     "percent": 37.4,
+     "cores": 16,
+     "load": [
+      1.234,
+      0.9,
+      0.7
+     ]
+    },
+    "memory": {
+     "total": 33000000000,
+     "available": 12345678901,
+     "used": 20654321099,
+     "percent": 62.6
+    },
+    "network": {
+     "received": 1000,
+     "transmitted": 2000,
+     "received_per_second": 1234567.0,
+     "transmitted_per_second": 45678.0
+    },
+    "battery": {
+     "name": "BAT0",
+     "percent": 81,
+     "status": "Discharging",
+     "charging": false,
+     "full": false
+    },
+    "temperature": {
+     "sensor": "x86_pkg_temp",
+     "celsius": 54.3
+    },
+    "uptime": 200000.0,
+    "cores": [
+     12.3,
+     45.6,
+     7.8,
+     99.1
+    ],
+    "disk_io": {
+     "read_per_second": 2345678.0,
+     "write_per_second": 345.0,
+     "busy": 0.2,
+     "disks": 1
+    },
+    "system": {
+     "hostname": "golden-host",
+     "os": "Fedora Linux 45 (Workstation Edition)",
+     "kernel": "7.3.9-300.fc45.x86_64"
+    }
+   },
+   "history": {},
+   "data": {
+    "manifest": {
+     "api": 1,
+     "id": "status-file",
+     "name": "Status File",
+     "description": "Lines from ~/.cache/widgetry-status.txt, which your own scripts can write.",
+     "version": "1.0.0",
+     "author": "Widgetry",
+     "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/status-file",
+     "icon": "text-x-generic-symbolic",
+     "refresh": 60,
+     "permissions": {
+      "hosts": [],
+      "files": [
+       "~/.cache/widgetry-status.txt"
+      ]
+     },
+     "settings": [
+      {
+       "key": "count",
+       "kind": "int",
+       "label": "Lines to show",
+       "min": 1,
+       "max": 10,
+       "default": 6
+      }
+     ],
+     "source": {
+      "type": "file",
+      "path": "~/.cache/widgetry-status.txt",
+      "format": "text"
+     },
+     "view": {
+      "layout": "list",
+      "empty": "Write lines to ~/.cache/widgetry-status.txt",
+      "items": "data.lines",
+      "count": "{settings.count}",
+      "row": {
+       "label": "{item}"
+      }
+     }
+    },
+    "json": {
+     "text": "backup ok\n\nbuild green\nmore",
+     "lines": [
+      "backup ok",
+      "build green",
+      "more"
+     ]
+    },
+    "updated_at": 1798054200.0
+   },
+   "weather": null,
+   "disk": null,
+   "env": {}
   }
  ]
 }

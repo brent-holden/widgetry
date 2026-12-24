@@ -7,6 +7,7 @@ changed case in the commit message).
 """
 import json, sys
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 NY = ZoneInfo("America/New_York")
@@ -537,9 +538,41 @@ case("photo-shuffle", "photo", data=PHOTOS)
 case("photo-ordered-caption", "photo", options={"shuffle": False, "show_caption": True, "interval": 60},
      data={**PHOTOS, "offset": 3})
 case("photo-narrow", "photo", width=180, options={"shuffle": False, "interval": 86400}, data=PHOTOS)
+# plugin (manifests from plugins/, checked by widgetry.plugins)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from widgetry.plugins import validate_manifest  # noqa: E402
+
+PLUGINS = Path(__file__).resolve().parents[2] / "plugins"
+
+
+def manifest(name):
+    return validate_manifest(json.loads((PLUGINS / name / "manifest.json").read_text()))
+
+
+HN = manifest("hacker-news")
+HITS = {"hits": [{"title": f"Story {i}", "points": 100 + i, "num_comments": i * 3, "author": f"user{i}",
+                  "objectID": str(4000 + i)} for i in range(8)]}
+case("plugin-unset", "plugin")
+case("plugin-loading", "plugin", options={"plugin": "hacker-news"}, data=None)
+case("plugin-missing", "plugin", options={"plugin": "gone"}, data={"error": "no-plugin"})
+case("plugin-changed", "plugin", options={"plugin": "hacker-news"}, data={"error": "not-approved"})
+case("plugin-list", "plugin", options={"plugin": "hacker-news", "settings": {"count": 3}},
+     data={"manifest": HN, "json": HITS, "updated_at": ts("2026-12-23T14:30:00")})
+case("plugin-list-bad-setting", "plugin", options={"plugin": "hacker-news", "settings": {"count": 99}},
+     data={"manifest": HN, "json": HITS, "updated_at": ts("2026-12-23T14:30:00")})
+case("plugin-list-empty", "plugin", options={"plugin": "hacker-news"},
+     data={"manifest": HN, "json": {"hits": []}, "updated_at": ts("2026-12-23T14:30:00")})
+case("plugin-big", "plugin", options={"plugin": "crypto-price", "settings": {"coin": "ETH", "currency": "EUR"}},
+     data={"manifest": manifest("crypto-price"),
+           "json": {"data": {"amount": "3141.5926", "base": "ETH", "currency": "EUR"}}, "updated_at": ts("2026-12-23T14:30:00")})
+case("plugin-big-missing-field", "plugin", options={"plugin": "crypto-price"},
+     data={"manifest": manifest("crypto-price"), "json": {"data": {}}, "updated_at": ts("2026-12-23T14:30:00")})
+case("plugin-text-file", "plugin", options={"plugin": "status-file", "settings": {"count": 2}},
+     data={"manifest": manifest("status-file"), "json": {"text": "backup ok\n\nbuild green\nmore", "lines":
+           ["backup ok", "build green", "more"]}, "updated_at": ts("2026-12-23T14:30:00")})
 
 types = {c["type"] for c in CASES}
-assert len(types) == 46, sorted(types)
+assert len(types) == 47, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

@@ -859,7 +859,9 @@ class WidgetryWindow(Adw.ApplicationWindow):
             if spec.get("description"):
                 group.set_description(spec["description"])
             for row in spec["rows"]:
-                group.add(self._spec_row(widget, row))
+                made = self._spec_row(widget, row)
+                for item in made if isinstance(made, list) else [made]:
+                    group.add(item)
         return group
 
     # -- Data-driven option rows (optionspec.py) ---------------------------
@@ -899,7 +901,89 @@ class WidgetryWindow(Adw.ApplicationWindow):
             return self._file_row(key, label, options[key], row.get("invalid"), folder=row.get("folder", False))
         if kind == "secret":
             return self._secret_row(widget, row)
+        if kind == "plugin":
+            return self._plugin_rows(widget)
         raise ValueError(f"unknown option row kind: {kind}")
+
+    def _plugin_rows(self, widget: Widget) -> list[Gtk.Widget]:
+        """A choice of reviewed plugins, then the chosen plugin's settings."""
+        from . import plugins
+
+        available = [item["manifest"] for item in plugins.installed() if item["manifest"]]
+        current = widget.options["plugin"]
+        if not available:
+            row = Adw.ActionRow(title="No plugins installed",
+                                subtitle="Install one with: widgetry plugin install hacker-news")
+            row.set_subtitle_selectable(True)
+            return [row]
+        ids = [manifest["id"] for manifest in available]
+        labels = [manifest["name"] for manifest in available]
+        if current not in ids:
+            ids.insert(0, current)
+            labels.insert(0, f"{current} (not installed)" if current else "Choose a plugin")
+
+        def choose(index: int) -> None:
+            chosen = ids[index]
+            target = self.selected_widget()
+            if target is None or chosen == target.options["plugin"] or not chosen:
+                return
+            manifest = next(item for item in available if item["id"] == chosen)
+            target.options["plugin"] = chosen
+            target.options["settings"] = {}
+            if target.title in ("Community Widget",) or target.title in [item["name"] for item in available]:
+                target.title = manifest["name"]
+            target.refresh = float(max(manifest["refresh"], 60))
+            if self._commit():
+                GLib.idle_add(lambda: self._refresh_list(target.id) or False)
+
+        rows: list[Gtk.Widget] = [self._combo_row("Plugin", labels, ids.index(current), choose)]
+        manifest = next((item for item in available if item["id"] == current), None)
+        if manifest is None:
+            return rows
+        about = Adw.ActionRow()
+        about.set_use_markup(False)  # before the text: addresses contain "&"
+        about.set_title(f"{manifest['name']} {manifest['version']}")
+        about.set_subtitle("; ".join(plugins.review_lines(manifest)[1:]))
+        about.set_subtitle_lines(4)
+        rows.append(about)
+        values = plugins.effective_settings(manifest, widget.options["settings"])
+
+        def store(key: str, value: Any) -> bool:
+            target = self.selected_widget()
+            if target is None:
+                return False
+            settings = dict(target.options["settings"])
+            settings[key] = value
+            return self._set_checked_option("settings", settings)
+
+        for setting in manifest["settings"]:
+            key, kind, label = setting["key"], setting["kind"], setting["label"]
+            if kind == "switch":
+                rows.append(self._switch_row(label, values[key], lambda value, key=key: store(key, value)))
+            elif kind == "int":
+                rows.append(self._spin_row(label, setting["min"], setting["max"], 1, values[key],
+                                           lambda value, key=key: store(key, int(value))))
+            elif kind == "choice":
+                choices = setting["choices"]
+                rows.append(self._combo_row(
+                    label, [text for _value, text in choices],
+                    [value for value, _text in choices].index(values[key]),
+                    lambda index, key=key, choices=choices: store(key, choices[index][0])))
+            else:
+                entry = Adw.EntryRow(title=label)
+                entry.set_text(values[key])
+                entry.set_show_apply_button(True)
+
+                def apply(item, key=key, setting=setting):
+                    text = item.get_text().strip()
+                    if not plugins.text_setting_ok(setting, text):
+                        self.toast(f"{setting['label']}: not a valid value")
+                        return
+                    store(key, text)
+
+                entry.connect("apply", apply)
+                rows.append(entry)
+        return rows
 
     @staticmethod
     def _secret_bound(widget: Widget, row: dict) -> str:

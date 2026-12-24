@@ -3,6 +3,7 @@
 // carry `tone` ("good"/"bad") and `link` (opened when the row is clicked).
 
 import {moonPhase, sunTimes} from './astro.js';
+import {pluginModel} from './plugins.js';
 import {roundHalfEven, formatBytes, formatFixed} from './stats.js';
 import {
     LEAGUES, MILESTONES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, fileUri, formatCoordinate,
@@ -12,7 +13,7 @@ import {
 export const LIVE_TYPES = new Set([
     'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
     'transit', 'next_meeting', 'github', 'home_assistant', 'pihole', 'syncthing', 'email',
-    'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo',
+    'packages', 'tasks', 'backup', 'pomodoro', 'clipboard', 'photo', 'plugin',
 ]);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MINUS = '−';
@@ -151,6 +152,8 @@ function problem(data, service, secret = 'token') {
         'no-file': ['File not found', 'Check the file in Widgetry'],
         'no-folder': ['Folder not found', 'Check the folder in Widgetry'],
         'sandboxed': ['On the desktop', "The Flatpak preview can't read your files; the desktop card can"],
+        'no-plugin': ['Plugin not installed', 'Install it with widgetry plugin install'],
+        'not-approved': ['Plugin changed', 'Review it again with widgetry plugin update'],
     };
     const [value, primary] = messages[error] ?? ['Error', `${service} failed`];
     return {layout: 'big', value, primary};
@@ -811,6 +814,17 @@ const BUILDERS = {
         if (rows.length)
             model.buttons = [{id: 'clear', label: 'Clear history'}];
         return model;
+    },
+
+    plugin(options, now, data) {
+        if (!options.plugin)
+            return {layout: 'big', value: 'Choose a plugin', primary: 'Pick an installed plugin in Widgetry'};
+        if (data === null || data === undefined)
+            return loading('Loading…');
+        const failed = problem(data, "the plugin's service");
+        if (failed)
+            return failed;
+        return pluginModel(data.manifest, data.json ?? null, options.settings);
     },
 
     photo(options, now, data) {

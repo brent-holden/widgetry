@@ -34,7 +34,7 @@ mockup.
 
 ## What it can show
 
-Forty-six widgets:
+Forty-seven widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -90,6 +90,8 @@ Forty-six widgets:
 - Clipboard history: recently copied text; click an entry to copy it again
 - Photo frame: pictures from a folder, changing on a schedule; click for the
   next one
+- Community widget: a card from an installed plugin (see
+  [Community widgets](#community-widgets))
 
 **Online**
 
@@ -526,6 +528,38 @@ new file must be added there. If your installed extension directory
 (`~/.local/share/gnome-shell/extensions/widgetry@brent-holden.github.io`) is a
 symbolic link to the checkout's `gnome-extension/`, `./install.sh` leaves it as
 it is.
+
+## Community widgets
+
+Plugins add cards without adding code. A plugin is a single `manifest.json`
+that says where its data comes from (a JSON address, or a file) and how the
+card looks (a big value or a list of rows, filled from templates).
+
+```bash
+widgetry plugin available            # the index in this repository
+widgetry plugin install hacker-news  # or a path, or an https address
+widgetry plugin list
+widgetry plugin update               # re-reviews if the access it asks for changed
+widgetry plugin remove hacker-news
+```
+
+Then add **Community Widget** in the editor and pick the plugin; its settings
+appear under Options.
+
+Plugins are kept in `~/.local/share/widgetry/plugins/<id>/`. What they may do
+is limited:
+
+- They fetch only from the hosts they list, and settings can only fill parts
+  of the address after the host. They read only the files they list.
+- They cannot run commands, see passwords or tokens, or send anything but a
+  plain GET request.
+- Installing shows what a plugin fetches and reads. That review is bound to
+  the manifest's SHA-256 in `~/.local/state/widgetry/plugins.json`, so a
+  manifest changed afterwards does nothing until you review it again
+  (`widgetry plugin update`). Removing a plugin leaves its cards showing
+  "Plugin not installed".
+
+Examples, the index and how to write one are in [plugins/](plugins/README.md).
 
 ## Limitations and safety
 

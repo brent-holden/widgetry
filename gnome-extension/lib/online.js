@@ -11,6 +11,8 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 import {getSecret} from './credentials.js';
+import {decodeText} from './io.js';
+import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Throttle} from './providers.js';
 import * as sources from './sources.js';
 import {USER_AGENT} from './weather.js';
@@ -298,6 +300,7 @@ export class Online {
         this._imap = imap ?? ((...args) => imapStatus(...args, this._cancellable));
         this._throttle = new Throttle();
         this._keys = new Map(); // widget id -> its last cache key, for refresh()
+        this._pluginRefresh = new Map(); // plugin id -> the manifest's shortest refresh
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
@@ -625,6 +628,48 @@ export class Online {
         this._keys.set(widget.id, key);
         return this._throttle.get(key, Math.max(minimum, widget.refresh) * this._factor, producer,
             () => this._onUpdate?.(widget.type)) ?? null;
+    }
+
+    // Community widgets: the manifest is read (and its review checked) at
+    // every fetch, so removing or changing a plugin takes effect at once.
+    _plugin(widget, options) {
+        if (!options.plugin)
+            return null;
+        const id = options.plugin;
+        const key = `plugin:${widget.id}:${id}:${JSON.stringify(options.settings)}`;
+        return this._get(key, widget, async () => {
+            const {manifest, error} = await loadPlugin(id, this._cancellable);
+            if (!manifest)
+                return failure(error);
+            this._pluginRefresh.set(id, manifest.refresh);
+            const settings = effectiveSettings(manifest, options.settings);
+            let json;
+            if (manifest.source.type === 'file') {
+                const bytes = await readLocal(manifest.source.path, {cancellable: this._cancellable});
+                if (bytes === null)
+                    return failure('no-file');
+                const text = decodeText(bytes);
+                if (manifest.source.format === 'text')
+                    return {manifest, json: textData(text), updated_at: now()};
+                json = text;
+            } else {
+                let url;
+                try {
+                    url = sourceUrl(manifest, settings);
+                } catch (_error) {
+                    return failure('bad-reply');
+                }
+                const [status, body] = await this._fetch(url, {headers: {Accept: 'application/json'}});
+                if (!ok(status))
+                    return statusError(status);
+                json = body;
+            }
+            try {
+                return {manifest, json: JSON.parse(json), updated_at: now()};
+            } catch (_error) {
+                return failure('bad-reply');
+            }
+        }, Math.max(MIN_INTERVAL, this._pluginRefresh.get(id) ?? 60));
     }
 
     _tasks(widget, options) {

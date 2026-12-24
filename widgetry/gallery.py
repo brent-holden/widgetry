@@ -28,7 +28,7 @@ CATEGORIES: list[tuple[str, str, list[str]]] = [
     ("home", "Home & Servers",
      ["server_status", "home_assistant", "pihole", "syncthing"]),
     ("desk", "On Your Desk",
-     ["note", "fact", "now_playing", "photo", "clipboard", "template", "command"]),
+     ["note", "fact", "now_playing", "photo", "clipboard", "template", "command", "plugin"]),
 ]
 
 # Extra words people search for.
@@ -79,6 +79,7 @@ KEYWORDS: dict[str, str] = {
     "clipboard": "copy paste",
     "template": "conky text",
     "command": "script shell output",
+    "plugin": "community plugin custom json extension addon",
 }
 
 MAX_SUGGESTIONS = 4

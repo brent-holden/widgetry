@@ -115,6 +115,7 @@ export const WIDGET_DEFAULTS = {
     pomodoro: {title: 'Focus Timer', refresh: 1, options: {work: 25, short_break: 5, long_break: 15, rounds: 4, notify: true}},
     clipboard: {title: 'Clipboard History', refresh: 2, options: {count: 5}},
     photo: {title: 'Photo Frame', refresh: 10, options: {directory: '', interval: 300, shuffle: true, show_caption: false}},
+    plugin: {title: 'Community Widget', refresh: 600, options: {plugin: '', settings: {}}},
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -128,6 +129,7 @@ export const LIST_OPTIONS = {
     parcels: [/^(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}$/u, 'a tracking number, optionally label=NUMBER'],
 };
 export const TEXT_PATTERNS = {
+    plugin: [/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/, 'a plugin id'],
     stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
     url: [URL_PATTERN, 'an http(s) address'],
     username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
@@ -216,6 +218,13 @@ function normalizeWidget(raw) {
     if ('argv' in options) {
         options.argv = Array.isArray(options.argv)
             ? options.argv.filter(arg => typeof arg === 'string').slice(0, 16) : [];
+    }
+    if ('settings' in options) {
+        try {
+            options.settings = pluginSettings(options.settings);
+        } catch (_error) {
+            options.settings = {};
+        }
     }
     for (const [key, [pattern]] of Object.entries(LIST_OPTIONS)) {
         if (key in options) {
@@ -420,6 +429,34 @@ function number(value, name, low, high) {
     return value;
 }
 
+const SETTING_KEY = /^[a-z_][a-z0-9_]{0,31}$/;
+
+// A plugin widget's settings; lib/plugins.js checks them against the manifest.
+function pluginSettings(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 12)
+        throw new Invalid('plugin settings must be an object with at most 12 entries');
+    const result = {};
+    for (const [key, item] of Object.entries(value)) {
+        if (!SETTING_KEY.test(key))
+            throw new Invalid('plugin setting names must be lower-case letters, digits or _');
+        if (typeof item === 'boolean') {
+            result[key] = item;
+        } else if (Number.isInteger(item)) {
+            if (Math.abs(item) > 1000000)
+                throw new Invalid(`plugin setting ${key} is out of range`);
+            result[key] = item;
+        } else if (typeof item === 'string') {
+            // eslint-disable-next-line no-control-regex
+            if (item.length > 200 || /[\u0000-\u001f]/.test(item))
+                throw new Invalid(`plugin setting ${key} must be at most 200 printable characters`);
+            result[key] = item;
+        } else {
+            throw new Invalid(`plugin setting ${key} must be text, a whole number or true/false`);
+        }
+    }
+    return result;
+}
+
 function validZone(name, zoneExists) {
     return (name.includes('/') || name === 'UTC') && zoneExists(name);
 }
@@ -485,6 +522,8 @@ function validateOptions(type, raw, zoneExists) {
             if (item && !pattern.test(item))
                 throw new Invalid(`${key} must be ${what}`);
             result[key] = item;
+        } else if (key === 'settings') {
+            result[key] = pluginSettings(value);
         } else if (key === 'unit') {
             result[key] = text(value, 'unit', 16);
         } else if (key === 'location') {

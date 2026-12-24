@@ -1730,6 +1730,162 @@
   "title": "Pihole",
   "value": "Add an app password"
  },
+ "plugin-big": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "link": "https://www.coinbase.com/price/ETH",
+  "primary": "ETH in EUR",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "3,142"
+ },
+ "plugin-big-missing-field": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "link": "https://www.coinbase.com/price/BTC",
+  "primary": " in ",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "–"
+ },
+ "plugin-changed": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Review it again with widgetry plugin update",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Plugin changed"
+ },
+ "plugin-list": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "0 comments · user0",
+    "label": "Story 0",
+    "link": "https://news.ycombinator.com/item?id=4000",
+    "value": "100"
+   },
+   {
+    "detail": "3 comments · user1",
+    "label": "Story 1",
+    "link": "https://news.ycombinator.com/item?id=4001",
+    "value": "101"
+   },
+   {
+    "detail": "6 comments · user2",
+    "label": "Story 2",
+    "link": "https://news.ycombinator.com/item?id=4002",
+    "value": "102"
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-list-bad-setting": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "0 comments · user0",
+    "label": "Story 0",
+    "link": "https://news.ycombinator.com/item?id=4000",
+    "value": "100"
+   },
+   {
+    "detail": "3 comments · user1",
+    "label": "Story 1",
+    "link": "https://news.ycombinator.com/item?id=4001",
+    "value": "101"
+   },
+   {
+    "detail": "6 comments · user2",
+    "label": "Story 2",
+    "link": "https://news.ycombinator.com/item?id=4002",
+    "value": "102"
+   },
+   {
+    "detail": "9 comments · user3",
+    "label": "Story 3",
+    "link": "https://news.ycombinator.com/item?id=4003",
+    "value": "103"
+   },
+   {
+    "detail": "12 comments · user4",
+    "label": "Story 4",
+    "link": "https://news.ycombinator.com/item?id=4004",
+    "value": "104"
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-list-empty": {
+  "empty": "No stories right now",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [],
+  "title": "Plugin"
+ },
+ "plugin-loading": {
+  "empty": "Loading…",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Plugin"
+ },
+ "plugin-missing": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Install it with widgetry plugin install",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Plugin not installed"
+ },
+ "plugin-text-file": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "",
+    "label": "backup ok",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "build green",
+    "value": ""
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-unset": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Pick an installed plugin in Widgetry",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Choose a plugin"
+ },
  "pomodoro-bad-state": {
   "buttons": [
    {

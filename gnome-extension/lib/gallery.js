@@ -10,7 +10,7 @@ export const CATEGORIES = [
     ['outdoors', 'Weather & Sky', ['weather', 'wind', 'air_quality', 'sky', 'stargazing', 'iss']],
     ['online', 'News & Accounts', ['rss', 'stocks', 'sports', 'transit', 'github', 'email', 'packages']],
     ['home', 'Home & Servers', ['server_status', 'home_assistant', 'pihole', 'syncthing']],
-    ['desk', 'On Your Desk', ['note', 'fact', 'now_playing', 'photo', 'clipboard', 'template', 'command']],
+    ['desk', 'On Your Desk', ['note', 'fact', 'now_playing', 'photo', 'clipboard', 'template', 'command', 'plugin']],
 ];
 
 // Extra words people search for.
@@ -61,6 +61,7 @@ export const KEYWORDS = {
     clipboard: 'copy paste',
     template: 'conky text',
     command: 'script shell output',
+    plugin: 'community plugin custom json extension addon',
 };
 
 export const MAX_SUGGESTIONS = 4;

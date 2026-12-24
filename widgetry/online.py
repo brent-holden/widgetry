@@ -117,6 +117,7 @@ class Online:
         self._fetch = fetch
         self._imap = imap or imap_status
         self._pihole_sids: dict[str, str] = {}
+        self._plugin_refresh: dict[str, int] = {}
 
     def _get(self, key: str, widget: Any, function: Callable[[], Any], minimum: float = MIN_INTERVAL) -> Any:
         if offline():
@@ -390,6 +391,43 @@ class Online:
         if os.environ.get("WIDGETRY_NO_HOST_ACCESS"):
             return None
         return self._background.get(key, max(minimum, widget.refresh), function)
+
+    def _plugin(self, widget, options):
+        from . import plugins
+
+        plugin_id = options["plugin"]
+        if not plugin_id:
+            return None
+        key = f"plugin:{widget.id}:{plugin_id}:{json.dumps(options['settings'], sort_keys=True)}"
+
+        def fetch():
+            manifest, error = plugins.load(plugin_id)
+            if manifest is None:
+                return _error(error)
+            self._plugin_refresh[plugin_id] = manifest["refresh"]
+            settings = plugins.effective_settings(manifest, options["settings"])
+            if manifest["source"]["type"] == "file":
+                raw = read_local(manifest["source"]["path"])
+                if raw is None:
+                    return _error("sandboxed" if sandboxed() else "no-file")
+                text = raw.decode("utf-8", errors="replace")
+                if manifest["source"]["format"] == "text":
+                    return {"manifest": manifest, "json": plugins.text_data(text), "updated_at": time.time()}
+            else:
+                try:
+                    url = plugins.source_url(manifest, settings)
+                except plugins.PluginError:
+                    return _error("bad-reply")
+                status, body = self._fetch(url, headers={"Accept": "application/json"})
+                if not _ok(status):
+                    return _status_error(status)
+                text = body.decode("utf-8", errors="replace") if isinstance(body, bytes) else body
+            try:
+                return {"manifest": manifest, "json": json.loads(text), "updated_at": time.time()}
+            except ValueError:
+                return _error("bad-reply")
+
+        return self._get(key, widget, fetch, minimum=max(MIN_INTERVAL, self._plugin_refresh.get(plugin_id, 60)))
 
     def _tasks(self, widget, options):
         path = options["file"]

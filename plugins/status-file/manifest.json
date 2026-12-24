@@ -1,0 +1,23 @@
+{
+  "api": 1,
+  "id": "status-file",
+  "name": "Status File",
+  "description": "Lines from ~/.cache/widgetry-status.txt, which your own scripts can write.",
+  "version": "1.0.0",
+  "author": "Widgetry",
+  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/status-file",
+  "icon": "text-x-generic-symbolic",
+  "refresh": 60,
+  "permissions": {"files": ["~/.cache/widgetry-status.txt"]},
+  "settings": [
+    {"key": "count", "kind": "int", "label": "Lines to show", "default": 6, "min": 1, "max": 10}
+  ],
+  "source": {"type": "file", "path": "~/.cache/widgetry-status.txt", "format": "text"},
+  "view": {
+    "layout": "list",
+    "items": "data.lines",
+    "count": "{settings.count}",
+    "row": {"label": "{item}"},
+    "empty": "Write lines to ~/.cache/widgetry-status.txt"
+  }
+}

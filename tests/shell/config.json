@@ -123,19 +123,6 @@
    "options": {}
   },
   {
-   "id": "h-uptime",
-   "type": "uptime",
-   "title": "Uptime",
-   "monitor": 0,
-   "anchor": "top-left",
-   "x": 1136,
-   "y": 8,
-   "width": 140,
-   "refresh": 2,
-   "enabled": true,
-   "options": {}
-  },
-  {
    "id": "h-system",
    "type": "system",
    "title": "System",
@@ -622,6 +609,24 @@
     "interval": 300,
     "shuffle": true,
     "show_caption": false
+   }
+  },
+  {
+   "id": "h-plugin",
+   "type": "plugin",
+   "title": "Community Widget",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 300,
+   "y": 520,
+   "width": 250,
+   "refresh": 600.0,
+   "enabled": true,
+   "options": {
+    "plugin": "hacker-news",
+    "settings": {
+     "count": 3
+    }
    }
   }
  ]

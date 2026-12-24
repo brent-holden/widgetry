@@ -27,7 +27,7 @@ from .stats import format_bytes
 TYPES = {
     "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
     "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
-    "packages", "tasks", "backup", "pomodoro", "clipboard", "photo",
+    "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin",
 }
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MINUS = "−"
@@ -390,6 +390,8 @@ def _problem(data: Any, service: str, secret: str = "token") -> dict[str, Any] |
         "no-file": ("File not found", "Check the file in Widgetry"),
         "no-folder": ("Folder not found", "Check the folder in Widgetry"),
         "sandboxed": ("On the desktop", "The Flatpak preview can't read your files; the desktop card can"),
+        "no-plugin": ("Plugin not installed", "Install it with widgetry plugin install"),
+        "not-approved": ("Plugin changed", "Review it again with widgetry plugin update"),
     }
     value, primary = messages.get(error, ("Error", f"{service} failed"))
     return {"layout": "big", "value": value, "primary": primary}
@@ -788,3 +790,17 @@ def _model_photo(options, now, data, clock_format):
     stem = name.rsplit(".", 1)[0] if "." in name else name
     return {"layout": "photo", "art_path": path, "value": name,
             "caption": stem if options["show_caption"] else "", "next": True}
+
+
+# -- Community widgets -------------------------------------------------------
+def _model_plugin(options, now, data, clock_format):
+    if not options["plugin"]:
+        return {"layout": "big", "value": "Choose a plugin", "primary": "Pick an installed plugin in Widgetry"}
+    if data is None:
+        return _loading("Loading…")
+    problem = _problem(data, "the plugin's service")
+    if problem:
+        return problem
+    from .plugins import plugin_model
+
+    return plugin_model(data["manifest"], data.get("json"), options["settings"])

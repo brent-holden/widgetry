@@ -28,7 +28,7 @@ const LAYOUTS = {
     next_meeting: ['system'], github: ['big', 'list'], home_assistant: ['big', 'list'],
     pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
     packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
-    pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'],
+    pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'], plugin: ['big', 'list'],
 };
 
 const out = GLib.getenv('HELPER_OUT');

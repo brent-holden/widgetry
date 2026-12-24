@@ -190,7 +190,7 @@ EXTENDED = ["netperf", "now_playing", "calendar", "processes", "gpu", "world_clo
             "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command",
             "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
             "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
-            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo"]
+            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin"]
 for kind in EXTENDED:
     window.add_widget(kind)
     pump(0.05)
@@ -200,6 +200,24 @@ for kind in EXTENDED:
     pump(0.05)
     model = window.canvas._model(window.config.get(window.selected_id))
     assert model["layout"], kind
+
+# A community widget: pick an installed plugin, then change one of its settings.
+from widgetry import plugins as _plugins
+
+_plugins.install((PROJECT / "plugins" / "hacker-news" / "manifest.json").read_bytes(), "smoke")
+plugin_id = next(w.id for w in window.config.widgets if w.type == "plugin")
+window._refresh_list(plugin_id)
+pump(0.05)
+rows = window._plugin_rows(window.config.get(plugin_id))
+rows[0].set_selected(0)  # the only installed plugin (after "Choose a plugin")
+rows[0].set_selected(1)
+pump(0.1)
+saved = ConfigStore(config_path).load().config.get(plugin_id)
+assert (saved.options["plugin"], saved.title, saved.refresh) == ("hacker-news", "Hacker News", 900.0), saved
+rows = window._plugin_rows(window.config.get(plugin_id))
+assert len(rows) == 3, rows  # plugin, about, "Stories to show"
+rows[2].set_value(7)
+assert ConfigStore(config_path).load().config.get(plugin_id).options["settings"] == {"count": 7}
 
 # Settings forms change real options.
 clock_id = next(w.id for w in window.config.widgets if w.type == "world_clock")
@@ -268,10 +286,11 @@ assert not config_path.with_name("config.json.lock").exists()
 from widgetry.layouts import export_bundle, parse_bundle
 
 assert window.lookup_action("export-layout") and window.lookup_action("import-layout")
-count = len(window.config.widgets)
 shared = parse_bundle(export_bundle(window.config))
+window._import_layout(parse_bundle(export_bundle(Config(widgets=window.config.widgets[:5]))), "replace")
+assert len(ConfigStore(config_path).load().config.widgets) == 5, toasts[-1]
 window._import_layout(parse_bundle(export_bundle(Config(widgets=window.config.widgets[:1]))), "add")
-assert len(ConfigStore(config_path).load().config.widgets) == count + 1, toasts[-1]
+assert len(ConfigStore(config_path).load().config.widgets) == 6, toasts[-1]
 window._import_layout(shared, "replace")
 assert [w.id for w in ConfigStore(config_path).load().config.widgets] == [w["id"] for w in shared.widgets]
 window._import_layout(shared, "cancel")

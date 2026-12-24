@@ -11,6 +11,7 @@ import {approve, isApproved} from '../lib/approvals.js';
 import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
+import {effectiveSettings, listPluginsSync, textSettingOk} from '../lib/plugins.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
 import {resolveZone} from '../lib/zones.js';
@@ -436,9 +437,89 @@ export function optionsGroup(widget, ctx) {
         case 'secret':
             result.add(secretRow(row, ctx.current(id) ?? widget, ctx));
             break;
+        case 'plugin':
+            for (const pluginRow of pluginRows(widget, ctx))
+                result.add(pluginRow);
+            break;
         }
     }
     return result;
+}
+
+// A choice of reviewed plugins, then the chosen plugin's settings.
+function pluginRows(widget, ctx) {
+    const id = widget.id;
+    const available = ctx.plugins ? ctx.plugins() : listPluginsSync();
+    const current = widget.options.plugin;
+    if (!available.length) {
+        return [new Adw.ActionRow({
+            title: 'No plugins installed', subtitle: 'Install one with: widgetry plugin install hacker-news',
+            use_markup: false, subtitle_selectable: true,
+        })];
+    }
+    const ids = available.map(manifest => manifest.id);
+    const labels = available.map(manifest => manifest.name);
+    if (!ids.includes(current)) {
+        ids.unshift(current);
+        labels.unshift(current ? `${current} (not installed)` : 'Choose a plugin');
+    }
+    const rows = [comboRow('Plugin', labels, ids.indexOf(current), index => {
+        const chosen = ids[index];
+        const manifest = available.find(item => item.id === chosen);
+        if (!manifest || chosen === ctx.current(id)?.options.plugin)
+            return;
+        const names = available.map(item => item.name);
+        const applied = ctx.apply(config => {
+            const target = config.widgets.find(item => item.id === id);
+            if (!target)
+                return false;
+            target.options.plugin = chosen;
+            target.options.settings = {};
+            if (target.title === 'Community Widget' || names.includes(target.title))
+                target.title = manifest.name;
+            target.refresh = Math.max(manifest.refresh, 60);
+            return true;
+        });
+        if (applied !== false)
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                ctx.refresh();
+                return GLib.SOURCE_REMOVE;
+            });
+    })];
+    const manifest = available.find(item => item.id === current);
+    if (!manifest)
+        return rows;
+    const source = manifest.source.type === 'http-json' ? `Fetches ${manifest.source.url}` : `Reads ${manifest.source.path}`;
+    const about = new Adw.ActionRow({use_markup: false, subtitle_lines: 4});
+    // Set after use_markup: addresses contain "&".
+    about.set_title(`${manifest.name} ${manifest.version}`);
+    about.set_subtitle([manifest.description, source].filter(Boolean).join('; '));
+    rows.push(about);
+    const values = effectiveSettings(manifest, widget.options.settings);
+    const store = (key, value) => ctx.apply(ops.setOption(id, 'settings',
+        {...ctx.current(id)?.options.settings ?? {}, [key]: value}));
+    for (const setting of manifest.settings) {
+        const {key, kind, label} = setting;
+        if (kind === 'switch') {
+            rows.push(switchRow(label, values[key], value => store(key, value)));
+        } else if (kind === 'int') {
+            rows.push(spinRow(label, setting.min, setting.max, 1, values[key], value => store(key, Math.round(value))));
+        } else if (kind === 'choice') {
+            rows.push(comboRow(label, setting.choices.map(([, text]) => text),
+                setting.choices.findIndex(([value]) => value === values[key]),
+                index => store(key, setting.choices[index][0])));
+        } else {
+            rows.push(entryRow(label, values[key], text => {
+                const value = text.trim();
+                if (!textSettingOk(setting, value)) {
+                    ctx.toast(`${label}: not a valid value`);
+                    return;
+                }
+                store(key, value);
+            }));
+        }
+    }
+    return rows;
 }
 
 // A path entry with a file chooser button. onPath returns whether it saved.

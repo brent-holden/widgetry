@@ -20,6 +20,7 @@ lib/livecards.js
 lib/online.js
 lib/optionspec.js
 lib/photos.js
+lib/plugins.js
 lib/pomodoro.js
 lib/power.js
 lib/providers.js

@@ -311,6 +311,12 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "image-x-generic-symbolic",
         "refresh": 10.0,
     },
+    "plugin": {
+        "name": "Community Widget",
+        "description": "A widget from an installed plugin: news, prices, your own data",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -386,6 +392,7 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "pomodoro": {"work": 25, "short_break": 5, "long_break": 15, "rounds": 4, "notify": True},
     "clipboard": {"count": 5},
     "photo": {"directory": "", "interval": 300, "shuffle": True, "show_caption": False},
+    "plugin": {"plugin": "", "settings": {}},
 }
 
 _OPTION_CHOICES = {
@@ -425,6 +432,7 @@ _LIST_OPTIONS = {
     "parcels": (r"(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}", "a tracking number, optionally label=NUMBER"),
 }
 _TEXT_PATTERNS = {
+    "plugin": (r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?", "a plugin id"),
     "stop": (r"[A-Za-z0-9:_.\-]{1,100}", "a stop ID (letters, digits, ':', '_', '.', '-')"),
     "url": (_URL_PATTERN, "an http(s) address"),
     "username": (r"[^\x00-\x1f\x7f]{1,254}", "a user name without control characters"),
@@ -578,6 +586,32 @@ def default_options(widget_type: str) -> dict[str, Any]:
     return dict(OPTION_DEFAULTS[widget_type])
 
 
+_SETTING_KEY_RE = re.compile(r"[a-z_][a-z0-9_]{0,31}")
+
+
+def _plugin_settings(value: Any) -> dict[str, Any]:
+    """A plugin widget's settings; plugins.py checks them against the manifest."""
+    if not isinstance(value, dict) or len(value) > 12:
+        raise ValidationError("plugin settings must be an object with at most 12 entries")
+    result = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not _SETTING_KEY_RE.fullmatch(key):
+            raise ValidationError("plugin setting names must be lower-case letters, digits or _")
+        if isinstance(item, bool):
+            result[key] = item
+        elif isinstance(item, int):
+            if abs(item) > 1_000_000:
+                raise ValidationError(f"plugin setting {key} is out of range")
+            result[key] = item
+        elif isinstance(item, str):
+            if len(item) > 200 or any(ord(char) < 32 for char in item):
+                raise ValidationError(f"plugin setting {key} must be at most 200 printable characters")
+            result[key] = item
+        else:
+            raise ValidationError(f"plugin setting {key} must be text, a whole number or true/false")
+    return result
+
+
 def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ValidationError("options must be an object")
@@ -628,6 +662,8 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
             if item and not re.fullmatch(pattern, item):
                 raise ValidationError(f"{key} must be {what}")
             result[key] = item
+        elif key == "settings":
+            result[key] = _plugin_settings(value)
         elif key == "unit":
             result[key] = _text(value, "unit", maximum=16)
         elif key == "path":
