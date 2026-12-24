@@ -533,8 +533,9 @@ export class ConfigStore {
                     continue; // changed by something that ignores the lock: replay on top of it
                 }
                 const text = serialize(checked.config);
+                let written;
                 try {
-                    await call(Gio.File.new_for_path(this.path), 'replace_contents_bytes_async',
+                    [, written] = await call(Gio.File.new_for_path(this.path), 'replace_contents_bytes_async',
                         'replace_contents_finish', new GLib.Bytes(encode(text)), read.stamp.etag, false,
                         Gio.FileCreateFlags.PRIVATE, null);
                 } catch (error) {
@@ -547,7 +548,11 @@ export class ConfigStore {
                 this.stats.writes++;
                 this._queue.splice(0, ops.length);
                 this._text = text;
-                this._stamp = await stamp(this.path);
+                // The etag GIO returned is our file's. If the file already has
+                // another one, an outside write landed since: keep a stamp that
+                // differs, so the next reload picks that write up.
+                const after = await stamp(this.path);
+                this._stamp = after.etag === written ? after : {etag: written, key: `ours:${written}`, size: 0};
                 this.config = this._withPending(checked.config);
                 if (external)
                     this._onChange?.(this.config, {external: true});
