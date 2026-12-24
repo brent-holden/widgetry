@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Run unit tests and the GTK smoke test with a private Xvfb and D-Bus session.
+# Run unit tests and the GTK smoke test with a private Xvfb, private D-Bus
+# buses and temporary HOME/XDG directories (PARITY_PLAN.md N17).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=tests/private-env.sh
+source "$ROOT/tests/private-env.sh"
 WORK="$(mktemp -d -t widgetry-headless.XXXXXX)"
 XVFB_PID=""
 
@@ -11,12 +14,15 @@ cleanup() {
         kill "$XVFB_PID" 2>/dev/null || true
         wait "$XVFB_PID" 2>/dev/null || true
     fi
+    stop_private_buses
     rm -rf "$WORK"
 }
 trap cleanup EXIT INT TERM
 
-unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS
-unset AT_SPI_BUS_ADDRESS XAUTHORITY
+# Private environment first, buses second (they inherit it), then check.
+private_env "$WORK"
+start_private_buses "$WORK"
+"$ROOT/tests/isolation_check.sh" "$WORK"
 
 display_num=90
 while [[ -e "/tmp/.X11-unix/X$display_num" || -e "/tmp/.X$display_num-lock" ]]; do
@@ -40,27 +46,14 @@ if [[ "$ready" != 1 ]]; then
     exit 1
 fi
 
-mkdir -p "$WORK/home" "$WORK/cache" "$WORK/config" "$WORK/data" \
-    "$WORK/state" "$WORK/runtime"
-chmod 700 "$WORK/runtime"
-export HOME="$WORK/home"
-export XDG_CACHE_HOME="$WORK/cache"
-export XDG_CONFIG_HOME="$WORK/config"
-export XDG_DATA_HOME="$WORK/data"
-export XDG_STATE_HOME="$WORK/state"
-export XDG_RUNTIME_DIR="$WORK/runtime"
 export GSETTINGS_BACKEND=memory
 export GTK_A11Y=none
 export GDK_BACKEND=x11
 export NO_AT_BRIDGE=1
 export PYTHONDONTWRITEBYTECODE=1
-# Tests must never reach the network; weather uses fakes and seeded caches.
-export WIDGETRY_WEATHER_OFFLINE=1
-# ...and must not ping, run package tools, or query the host's system bus.
-export WIDGETRY_NO_HOST_ACCESS=1
+# private_env sets WIDGETRY_WEATHER_OFFLINE and WIDGETRY_NO_HOST_ACCESS: no
+# network, ping, package tools or host system bus.
 
 cd "$ROOT"
-dbus-run-session -- bash -euo pipefail -c '
-    python3 -m pytest
-    python3 tests/gtk_smoke.py
-'
+python3 -m pytest
+python3 tests/gtk_smoke.py

@@ -21,6 +21,25 @@ It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
 `WIDGETRY_HARNESS_UNSHARE=1` also cuts network access (`unshare -rn`), which
 does not work on every system.
 
+## Test isolation (for anyone running experiments)
+
+Every automated test and every experiment must run in a private
+environment, never in your real session (`docs/PARITY_PLAN.md` N17):
+
+1. a `mktemp -d` work directory;
+2. private `HOME`, every `XDG_*_HOME`, and a private `XDG_RUNTIME_DIR`
+   (mode 0700), all inside it;
+3. `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`,
+   `DBUS_SYSTEM_BUS_ADDRESS` and `AT_SPI_BUS_ADDRESS` unset;
+4. private session and system buses started **after** those exports (a bus
+   gives activated services its own environment), with no service activation
+   except an explicit allow-list;
+5. `WIDGETRY_NO_HOST_ACCESS=1` and `WIDGETRY_WEATHER_OFFLINE=1`.
+
+`tests/private-env.sh` sets this up, and `tests/isolation_check.sh WORK`
+fails unless it holds. `tests/headless.sh` and `tests/shell/run.sh` use both.
+Never run a bare `dbus-run-session` from your own session for this.
+
 ## Checklist
 
 

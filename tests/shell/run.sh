@@ -32,21 +32,19 @@ for tool in gnome-shell gnome-extensions dbus-daemon python3; do
     command -v "$tool" >/dev/null 2>&1 || skip "$tool is not installed"
 done
 
+# shellcheck source=tests/private-env.sh
+source "$ROOT/tests/private-env.sh"
 WORK="$(mktemp -d -t widgetry-shell.XXXXXX)"
 SHELL_PID=""
 cleanup() {
     [[ -n "$SHELL_PID" ]] && kill "$SHELL_PID" 2>/dev/null
-    [[ -n "${SESSION_BUS_PID:-}" ]] && kill "$SESSION_BUS_PID" 2>/dev/null
-    [[ -n "${SYSTEM_BUS_PID:-}" ]] && kill "$SYSTEM_BUS_PID" 2>/dev/null
+    stop_private_buses
     rm -rf "$WORK"
 }
 trap cleanup EXIT INT TERM
 
-mkdir -p "$WORK"/{home,cache,config,data,state,runtime,out,zip}
-chmod 700 "$WORK/runtime"
-export HOME="$WORK/home" XDG_CACHE_HOME="$WORK/cache" XDG_CONFIG_HOME="$WORK/config"
-export XDG_DATA_HOME="$WORK/data" XDG_STATE_HOME="$WORK/state" XDG_RUNTIME_DIR="$WORK/runtime"
-unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS DBUS_SYSTEM_BUS_ADDRESS AT_SPI_BUS_ADDRESS XAUTHORITY
+private_env "$WORK"
+mkdir -p "$WORK"/{out,zip}
 
 # 1. Install from the zip, so the zip itself is what gets tested.
 zip="$(WIDGETRY_ZIP_DIR="$WORK/zip" "$ROOT/scripts/make-zip.sh" | tail -n 1)" || exit 1
@@ -77,35 +75,13 @@ enable-hot-corners=false
 show-banners=false
 EOF
 
-# 3. Private buses without service activation: no host services start, and
-# the "system bus" is an empty private bus.
-cat > "$WORK/bus.conf" <<EOF
-<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
- "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig>
-  <type>session</type>
-  <listen>unix:dir=$WORK</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*" eavesdrop="true"/>
-    <allow eavesdrop="true"/>
-    <allow own="*"/>
-  </policy>
-</busconfig>
-EOF
-start_bus() {
-    local info
-    info="$(dbus-daemon --config-file="$WORK/bus.conf" --fork --print-address=1 --print-pid=1)" || return 1
-    BUS_ADDRESS="$(sed -n 1p <<<"$info")"
-    BUS_PID="$(sed -n 2p <<<"$info")"
-}
-start_bus || skip "could not start a private D-Bus daemon"
-export DBUS_SESSION_BUS_ADDRESS="$BUS_ADDRESS"; SESSION_BUS_PID="$BUS_PID"
-start_bus || skip "could not start a private D-Bus daemon"
-export DBUS_SYSTEM_BUS_ADDRESS="$BUS_ADDRESS"; SYSTEM_BUS_PID="$BUS_PID"
+# 3. Private buses (started after the private environment, so anything they
+# activate inherits it), then the N17 self-check.
+start_private_buses "$WORK" || skip "could not start a private D-Bus daemon"
+"$ROOT/tests/isolation_check.sh" "$WORK" || exit 1
 
 export GSETTINGS_BACKEND=keyfile NO_AT_BRIDGE=1 GTK_A11Y=none
-export WIDGETRY_NO_HOST_ACCESS=1 WIDGETRY_WEATHER_OFFLINE=1 WIDGETRY_DEBUG_TIMING=0
+export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
 
 # 4. Run the Shell; the helper ends it.
