@@ -46,10 +46,23 @@ GEOCODING = {"results": [
 ]}
 
 
+REAL_OFFLINE = weather._offline  # reads WIDGETRY_WEATHER_OFFLINE
+
+
+def _no_network(url):
+    raise AssertionError(f"a test reached the network: {url}")
+
+
 @pytest.fixture(autouse=True)
 def isolated_cache(tmp_path, monkeypatch):
+    """The offline switch stays set; tests inject fake fetchers, which may run
+    because _offline is patched (never the environment). A lookup without a
+    fake reaches the replaced http_get and fails the test."""
+
     monkeypatch.setenv("WIDGETRY_CACHE_DIR", str(tmp_path / "cache"))
-    monkeypatch.delenv("WIDGETRY_WEATHER_OFFLINE", raising=False)
+    monkeypatch.setenv("WIDGETRY_WEATHER_OFFLINE", "1")
+    monkeypatch.setattr(weather, "_offline", lambda: False)
+    monkeypatch.setattr(weather, "http_get", _no_network)
 
 
 class FakeService:
@@ -135,7 +148,7 @@ def test_current_falls_back_to_stale_cache_when_offline():
 
 
 def test_offline_mode_blocks_network(monkeypatch):
-    monkeypatch.setenv("WIDGETRY_WEATHER_OFFLINE", "1")
+    monkeypatch.setattr(weather, "_offline", REAL_OFFLINE)
     service = FakeService()
     with pytest.raises(WeatherError, match="offline"):
         search("Berlin", fetch=service)
@@ -199,7 +212,7 @@ def test_cli_show_uses_cache_and_set_accepts_none(tmp_path, monkeypatch, capsys)
     store.config.add(widget)
     store.save()
     current(59.91, 10.75, "celsius", fetch=FakeService(), now=time.time())
-    monkeypatch.setenv("WIDGETRY_WEATHER_OFFLINE", "1")  # must be served from cache
+    monkeypatch.setattr(weather, "_offline", lambda: True)  # must be served from cache
     assert main(["--config", str(config), "weather", "show", widget.id]) == 0
     assert "Oslo: -3°C, Light snow" in capsys.readouterr().out
     assert main(["--config", str(config), "set", widget.id, "option.latitude", "none"]) == 1

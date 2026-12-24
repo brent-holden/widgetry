@@ -720,7 +720,9 @@ def _break_lock(lock: Path, examined: str) -> None:
     if _read_text(aside) == examined:
         aside.unlink(missing_ok=True)
         return
-    # Another breaker already holds a new lock: put it back if nobody else does.
+    # Another breaker already holds a new lock: put it back if nobody else
+    # does. A third writer can slip in before the link; config_lock and save()
+    # therefore check that the lock is still theirs.
     try:
         os.link(aside, lock)
     except FileExistsError:
@@ -728,19 +730,45 @@ def _break_lock(lock: Path, examined: str) -> None:
     aside.unlink(missing_ok=True)
 
 
+# Lock texts this process holds, by lock path: save() checks that the lock is
+# still ours just before writing.
+_HELD: dict[Path, str] = {}
+
+
+def config_target(path: Path | str) -> Path:
+    """The file a (possibly symlinked) config path really is. Writes replace
+    it atomically and keep the link; every writer (also lib/store.js) locks
+    next to it, so they share one lock file."""
+
+    return Path(path).resolve()
+
+
+def _lock_path(path: Path) -> Path:
+    target = config_target(path)
+    return target.with_name(f"{target.name}.lock")
+
+
+def lock_held(path: Path | str) -> bool:
+    lock = _lock_path(Path(path))
+    text = _HELD.get(lock)
+    return text is not None and _read_text(lock) == text
+
+
 @contextlib.contextmanager
 def config_lock(path: Path | str, *, timeout: float = 2.0, tool: str = "python") -> Iterator[None]:
     """Hold <path>.lock; raise ConfigBusy after `timeout` seconds of a live lock."""
 
-    path = Path(path)
+    path = config_target(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    lock = path.with_name(f"{path.name}.lock")
+    lock = _lock_path(path)
     text = _lock_text(tool)
     deadline = time.monotonic() + timeout
     delay = 0.025
     while True:
         try:
             descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600)
+        except PermissionError:
+            raise ConfigUnavailable("the configuration folder is read-only") from None
         except FileExistsError:
             held = _read_text(lock)
             try:
@@ -757,10 +785,15 @@ def config_lock(path: Path | str, *, timeout: float = 2.0, tool: str = "python")
             continue
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
             handle.write(text)
-        break
+        # A racing breaker may have moved our new lock aside and lost it to a
+        # third writer while putting it back: only a lock still ours counts.
+        if _read_text(lock) == text:
+            break
+    _HELD[lock] = text
     try:
         yield
     finally:
+        _HELD.pop(lock, None)
         if _read_text(lock) == text:
             lock.unlink(missing_ok=True)
 
@@ -900,10 +933,12 @@ class ConfigStore:
             )
         guard = contextlib.nullcontext() if locked else config_lock(self.path, tool=tool)
         with guard:
+            if not lock_held(self.path):
+                raise ConfigBusy("lost the configuration lock to another writer")
             if path_signature(self.path) != self.signature:
                 raise ConfigConflict("the configuration changed on disk since it was loaded")
             try:
-                self.signature = save_config(self.config, self.path)
+                self.signature = save_config(self.config, config_target(self.path))
             except OSError as exc:
                 raise ConfigError(
                     f"cannot save {self.path}: {exc.strerror or exc}"

@@ -182,6 +182,26 @@ def _command_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_city(args: argparse.Namespace) -> None:
+    """Look up --city before the configuration is locked, so the network
+    request never holds up other Widgetry writers (prefs, the editor)."""
+
+    args.place = None
+    if not getattr(args, "city", None):
+        return
+    if args.type != "weather":
+        raise ValidationError("--city only applies to weather widgets")
+    from .weather import WeatherError, search
+
+    try:
+        places = search(args.city)
+    except WeatherError as exc:
+        raise ValidationError(f"could not look up {args.city!r}: {exc}") from exc
+    if not places:
+        raise ValidationError(f"no place called {args.city!r} was found")
+    args.place = places[0]
+
+
 def _command_add(args: argparse.Namespace) -> int:
     store = _load_for_write(args)
     changes = {
@@ -193,18 +213,8 @@ def _command_add(args: argparse.Namespace) -> int:
     }
     if args.title:
         changes["title"] = args.title
-    if args.city and args.type != "weather":
-        raise ValidationError("--city only applies to weather widgets")
-    if args.city:
-        from .weather import WeatherError, search
-
-        try:
-            places = search(args.city)
-        except WeatherError as exc:
-            raise ValidationError(f"could not look up {args.city!r}: {exc}") from exc
-        if not places:
-            raise ValidationError(f"no place called {args.city!r} was found")
-        place = places[0]
+    place = getattr(args, "place", None)
+    if place:
         options = default_options("weather")
         options.update(
             location=place["name"],
@@ -362,6 +372,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _command_list(args)
         writers = {"add": _command_add, "remove": _command_remove, "set": _command_set,
                    "move": _command_move, "preset": _command_preset}
+        if args.command == "add":
+            _resolve_city(args)  # network I/O, before the lock
         if args.command in writers:
             # Load, change and save under one lock, so no other Widgetry
             # writer (prefs, the editor, another CLI) can slip in between.

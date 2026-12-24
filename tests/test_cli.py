@@ -143,3 +143,20 @@ def test_cli_waits_for_the_lock_then_exits_75(config_file, capsys):
     assert status == 0
     assert ConfigStore(config_file).load().config.widgets[0].title == "X"
     assert not config_file.with_name("config.json.lock").exists()
+
+
+def test_city_lookup_happens_before_the_lock(config_file, capsys, monkeypatch):
+    from widgetry import weather
+
+    lock = config_file.with_name("config.json.lock")
+    seen = []
+
+    def search(name):
+        seen.append(lock.exists())
+        return [{"name": "Oslo", "label": "Oslo, Norway", "latitude": 59.91, "longitude": 10.75}]
+
+    monkeypatch.setattr(weather, "search", search)
+    status, out, _err = run(["--config", str(config_file), "add", "weather", "--city", "Oslo"], capsys)
+    assert status == 0 and "Using Oslo, Norway" in out
+    assert seen == [False]
+    assert ConfigStore(config_file).load().config.widgets[0].options["location"] == "Oslo"

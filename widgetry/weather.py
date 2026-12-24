@@ -210,16 +210,26 @@ def http_get(url: str) -> bytes:
     return data
 
 
-def _json(fetch: Fetcher, url: str) -> Any:
-    if os.environ.get("WIDGETRY_WEATHER_OFFLINE"):
+def _offline() -> bool:
+    """WIDGETRY_WEATHER_OFFLINE (tests): refuse every lookup. Tests that use
+    fake fetchers patch this function, never the environment variable."""
+
+    return bool(os.environ.get("WIDGETRY_WEATHER_OFFLINE"))
+
+
+def _json(fetch: Fetcher | None, url: str) -> Any:
+    if _offline():
         raise WeatherError("weather lookups are disabled (offline mode)")
+    # Resolved at call time, so a test that replaces http_get catches any
+    # lookup that would otherwise reach the network.
+    fetch = fetch or http_get
     try:
         return json.loads(fetch(url).decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise WeatherError("unexpected response from the weather service") from exc
 
 
-def search(name: str, fetch: Fetcher = http_get) -> list[dict[str, Any]]:
+def search(name: str, fetch: Fetcher | None = None) -> list[dict[str, Any]]:
     name = name.strip()
     if not name:
         raise WeatherError("enter a city name")
@@ -252,7 +262,7 @@ def write_cache(latitude: float, longitude: float, units: str, data: dict[str, A
 
 
 def current(latitude: float, longitude: float, units: str, *,
-            fetch: Fetcher = http_get, now: float | None = None,
+            fetch: Fetcher | None = None, now: float | None = None,
             force: bool = False) -> dict[str, Any]:
     """Fresh cached weather, or a new lookup. Raises WeatherError."""
 
@@ -293,7 +303,7 @@ class WeatherCache:
 
     def __init__(self, on_update: Callable[[], None],
                  dispatch: Callable[..., Any] | None = None,
-                 fetch: Fetcher = http_get):
+                 fetch: Fetcher | None = None):
         self._on_update = on_update
         self._dispatch = dispatch or (lambda function, *args: function(*args))
         self._fetch = fetch

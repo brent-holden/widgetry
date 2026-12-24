@@ -4,6 +4,17 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# No network for any test: rerun inside a new network namespace (as the same
+# user, so file permissions still apply) where the system allows it.
+if [[ -z "${WIDGETRY_NETNS:-}" ]] && command -v unshare >/dev/null 2>&1 &&
+        unshare --net --map-current-user true 2>/dev/null; then
+    WIDGETRY_NETNS=1 exec unshare --net --map-current-user "$0" "$@"
+fi
+if [[ -n "${WIDGETRY_NETNS:-}" ]]; then
+    echo "NETWORK_NAMESPACE_OK (no network access)"
+else
+    echo "note: no network namespace available; relying on WIDGETRY_WEATHER_OFFLINE and WIDGETRY_NO_HOST_ACCESS" >&2
+fi
 # shellcheck source=tests/private-env.sh
 source "$ROOT/tests/private-env.sh"
 WORK="$(mktemp -d -t widgetry-headless.XXXXXX)"

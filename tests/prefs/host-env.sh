@@ -33,8 +33,9 @@ done
 
 # Without network access: rerun inside a new user and network namespace when
 # the system allows it (a test can then never reach a real server).
-if [[ -z "${WIDGETRY_NETNS:-}" ]] && command -v unshare >/dev/null 2>&1 && unshare -rn true 2>/dev/null; then
-    WIDGETRY_NETNS=1 exec unshare -rn "$0" "$@"
+if [[ -z "${WIDGETRY_NETNS:-}" ]] && command -v unshare >/dev/null 2>&1 &&
+        unshare --net --map-current-user true 2>/dev/null; then
+    WIDGETRY_NETNS=1 exec unshare --net --map-current-user "$0" "$@"
 fi
 if [[ -z "${WIDGETRY_NETNS:-}" ]]; then
     echo "note: no network namespace available; relying on WIDGETRY_WEATHER_OFFLINE" >&2
