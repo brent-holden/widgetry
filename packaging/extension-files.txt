@@ -18,6 +18,13 @@ lib/store.js
 lib/weather.js
 lib/zones.js
 metadata.json
+prefs.js
+prefs/canvas.js
+prefs/dialogs.js
+prefs/editor.js
+prefs/forms.js
+prefs/registry.js
+prefs/testhooks.js
 shell/calendar.js
 shell/desktop.js
 stylesheet.css

@@ -1,0 +1,590 @@
+// The preferences window (PARITY_PLAN.md 5.4). buildPreferences adds its
+// pages synchronously (GNOME 46 does not await fillPreferencesWindow), loads
+// the configuration in the background, saves every change at once through
+// lib/store.js, and releases everything on close-request: the prefs host
+// exits 2 s after its last window closes.
+
+import Adw from 'gi://Adw';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Gtk from 'gi://Gtk?version=4.0';
+
+import {BackdropManager} from '../lib/backdrop.js';
+import {CalendarCopy} from '../lib/calendar-copy.js';
+import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
+import {WIDGET_TYPES} from '../lib/optionspec.js';
+import {Providers} from '../lib/providers.js';
+import {palette} from '../lib/render.js';
+import {Scene} from '../lib/scene.js';
+import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
+import {ConfigStore, ops} from '../lib/store.js';
+import {WeatherService} from '../lib/weather.js';
+import {loadZones} from '../lib/zones.js';
+import {DesktopCanvas, displayGeometries} from './canvas.js';
+import {addWidgetDialog, confirmEnableAll, confirmPreset, confirmRemove} from './dialogs.js';
+import {ANCHOR_LABELS, commonGroups, optionsGroup} from './forms.js';
+import {Registry} from './registry.js';
+import {startTestChild, testMode} from './testhooks.js';
+
+const THEMES = [['auto', 'Follow system'], ['light', 'Light'], ['dark', 'Dark'], ['transparent', 'Transparent']];
+const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
+const RELOAD_DELAY_MS = 150;
+const TICK_MS = 250;
+const ACTIVE = 1; // ExtensionState.ACTIVE
+
+function rowSubtitle(widget) {
+    const corner = ANCHOR_LABELS[widget.anchor];
+    const kind = WIDGET_TYPES[widget.type][0];
+    return widget.title !== kind ? `${kind} · ${corner}` : corner;
+}
+
+function settingsFor(schema) {
+    const source = Gio.SettingsSchemaSource.get_default();
+    return source?.lookup(schema, true) ? new Gio.Settings({schema_id: schema}) : null;
+}
+
+// ctx.uuid comes from the host (ExtensionPreferences.uuid).
+export function buildPreferences(window, {uuid}) {
+    return new Editor(window, uuid);
+}
+
+export class Editor {
+    constructor(window, uuid) {
+        this.window = window;
+        this.uuid = uuid;
+        this.registry = new Registry();
+        this.toasts = [];
+        this.rows = new Map();
+        this.editing = null; // {id, page}
+        this.zones = [];
+        this.loaded = false;
+        this.closed = false;
+        window.set_default_size(1100, 720);
+        window.set_search_enabled(false);
+
+        const registry = this.registry;
+        this._interface = settingsFor('org.gnome.desktop.interface');
+        this._shell = settingsFor('org.gnome.shell');
+        this.store = new ConfigStore({
+            tool: 'prefs',
+            onChange: () => this._externalChange(),
+            onStatus: status => this._status(status),
+        });
+        this.stats = registry.own(new StatsProvider());
+        this.providers = registry.own(new Providers(type => this.scene?.refreshType(type)));
+        this.weather = registry.own(new WeatherService(() => this.scene?.refreshType('weather')));
+        this.calendar = registry.own(new CalendarCopy(() => this.scene?.refreshType('calendar')));
+        this.disks = registry.own(new DiskReader());
+        this.gpu = registry.own(new GpuReader());
+        this.backdrops = this._interface
+            ? registry.own(new BackdropManager(this._interface, () => this._redraw()))
+            : null;
+        this.scene = registry.own(new Scene({
+            stats: this.stats, disks: this.disks, gpu: this.gpu, providers: this.providers,
+            weather: this.weather, calendar: this.calendar,
+            clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
+            onUpdate: () => this._redraw(),
+        }));
+        this.testChild = startTestChild(this.providers);
+
+        this._buildWidgetsPage();
+        this._buildAppearancePage();
+        window.add(this.widgetsPage);
+        window.add(this.appearancePage);
+        this.canvas = this._canvas(400);
+        this.canvasPage = this._canvasPage();
+
+        registry.connect(window, 'close-request', () => {
+            this.close();
+            return false; // never keep the window: the host has already released it
+        });
+        registry.every(TICK_MS, () => this.scene.tick());
+        if (this._shell) {
+            registry.connect(this._shell, 'changed::enabled-extensions', () => this.checkExtension());
+            registry.connect(this._shell, 'changed::disable-user-extensions', () => this.checkExtension());
+        }
+        if (this._interface)
+            registry.connect(this._interface, 'changed::color-scheme', () => this._redraw());
+        this._watchConfig();
+        this.checkExtension();
+        loadZones().then(zones => {
+            this.zones = zones;
+        });
+        this.ready = this.store.load().then(() => {
+            if (this.registry.disposed)
+                return;
+            this.loaded = true;
+            this._configChanged({structure: true});
+        });
+    }
+
+    // -- Pages ----------------------------------------------------------------
+    _buildWidgetsPage() {
+        this.widgetsPage = new Adw.PreferencesPage({title: 'Widgets', icon_name: 'view-grid-symbolic'});
+        const banners = new Adw.PreferencesGroup();
+        this.offBanner = new Adw.Banner({title: 'Desktop widgets are off', button_label: 'Enable'});
+        this.offBanner.connect('button-clicked', () => this._enableClicked());
+        this.readOnlyBanner = new Adw.Banner({title: '', use_markup: false});
+        banners.add(this.offBanner);
+        banners.add(this.readOnlyBanner);
+        this.widgetsPage.add(banners);
+
+        const preview = new Adw.PreferencesGroup();
+        this.previewRow = new Adw.ActionRow({
+            title: 'Desktop preview',
+            subtitle: 'Drag widgets to place them. Your desktop updates as you move them.',
+            activatable: true,
+        });
+        this.previewRow.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
+        this.previewRow.connect('activated', () => this.window.push_subpage(this.canvasPage));
+        preview.add(this.previewRow);
+        this.widgetsPage.add(preview);
+
+        this.listGroup = new Adw.PreferencesGroup({title: 'Widgets'});
+        this.addButton = new Gtk.Button({
+            child: new Adw.ButtonContent({icon_name: 'list-add-symbolic', label: 'Add Widget'}),
+            css_classes: ['flat'],
+        });
+        this.addButton.connect('clicked', () => this.showAddDialog());
+        this.listGroup.set_header_suffix(this.addButton);
+        this.placeholder = new Adw.ActionRow({title: 'Loading…'});
+        this.listGroup.add(this.placeholder);
+        this.widgetsPage.add(this.listGroup);
+
+        const presets = new Adw.PreferencesGroup({
+            title: 'Presets',
+            description: 'A preset replaces the widget layout and keeps the appearance.',
+        });
+        this.presetRows = {};
+        for (const name of PRESETS) {
+            const label = name[0].toUpperCase() + name.slice(1);
+            const row = new Adw.ActionRow({title: `${label} layout`, activatable: true});
+            row.connect('activated', () => this.showPresetDialog(name));
+            this.presetRows[name] = row;
+            presets.add(row);
+        }
+        const folder = new Adw.ActionRow({title: 'Open configuration folder', activatable: true});
+        folder.add_suffix(new Gtk.Image({icon_name: 'folder-open-symbolic'}));
+        folder.connect('activated', () => this._openFolder());
+        presets.add(folder);
+        this.widgetsPage.add(presets);
+    }
+
+    _buildAppearancePage() {
+        this.appearancePage = new Adw.PreferencesPage({title: 'Appearance', icon_name: 'applications-graphics-symbolic'});
+        this.appearanceGroup = new Adw.PreferencesGroup({
+            title: 'Appearance', description: 'These settings apply to every widget on the desktop.',
+        });
+        this.appearanceGroup.add(new Adw.ActionRow({title: 'Loading…'}));
+        this.appearancePage.add(this.appearanceGroup);
+    }
+
+    _fillAppearance() {
+        const page = this.appearancePage;
+        page.remove(this.appearanceGroup);
+        const appearance = this.store.config.appearance;
+        const set = (key, value) => this.apply(ops.setAppearance(key, value));
+        const group = new Adw.PreferencesGroup({
+            title: 'Appearance', description: 'These settings apply to every widget on the desktop.',
+        });
+        const theme = new Adw.ComboRow({title: 'Theme', model: Gtk.StringList.new(THEMES.map(([, label]) => label))});
+        theme.set_selected(THEMES.findIndex(([value]) => value === appearance.theme));
+        theme.connect('notify::selected', () => set('theme', THEMES[theme.get_selected()][0]));
+        const accent = new Adw.ComboRow({
+            title: 'Accent', model: Gtk.StringList.new(ACCENTS.map(name => name[0].toUpperCase() + name.slice(1))),
+        });
+        accent.set_selected(ACCENTS.indexOf(appearance.accent));
+        accent.connect('notify::selected', () => set('accent', ACCENTS[accent.get_selected()]));
+        const spin = (title, min, max, value, key) => {
+            const row = Adw.SpinRow.new_with_range(min, max, 0.05);
+            row.set_title(title);
+            row.set_digits(2);
+            row.set_value(value);
+            row.connect('notify::value', () => set(key, Math.round(row.get_value() * 100) / 100));
+            return row;
+        };
+        const blur = new Adw.SwitchRow({title: 'Frosted glass', active: appearance.blur});
+        blur.connect('notify::active', () => set('blur', blur.get_active()));
+        this.appearanceRows = {theme, accent, scale: spin('Scale', 0.75, 2, appearance.scale, 'scale'),
+            opacity: spin('Opacity', 0.25, 1, appearance.opacity, 'opacity'), blur};
+        for (const row of Object.values(this.appearanceRows))
+            group.add(row);
+        this.appearanceGroup = group;
+        page.add(group);
+    }
+
+    _canvas(minHeight) {
+        return new DesktopCanvas({
+            scene: this.scene, store: this.store, backdrops: this.backdrops,
+            colors: () => this._colors(), scale: () => this.store.config.appearance.scale,
+            monitors: displayGeometries,
+            onSelect: id => this._selected(id),
+            onMoved: id => this._moved(id),
+        }, {minHeight, registry: this.registry});
+    }
+
+    _canvasPage() {
+        const view = new Adw.ToolbarView();
+        view.add_top_bar(new Adw.HeaderBar());
+        const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
+        box.append(this.canvas.widget);
+        box.append(new Gtk.Label({
+            label: 'Drag widgets to place them. Your desktop updates as you move them.',
+            css_classes: ['dim-label'], margin_bottom: 12,
+        }));
+        view.set_content(box);
+        return new Adw.NavigationPage({title: 'Desktop preview', tag: 'canvas', child: view});
+    }
+
+    // The editor subpage for one widget: a reduced canvas above clamped groups.
+    openEditor(id) {
+        const widget = this._widget(id);
+        if (!widget)
+            return null;
+        const canvas = this._canvas(220);
+        canvas.select(id);
+        const content = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 12});
+        content.append(canvas.widget);
+        const clamp = new Adw.Clamp({maximum_size: 720, margin_start: 12, margin_end: 12, margin_bottom: 24});
+        const groups = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 24});
+        clamp.set_child(groups);
+        content.append(clamp);
+        const scroller = new Gtk.ScrolledWindow({child: content, hscrollbar_policy: Gtk.PolicyType.NEVER, vexpand: true});
+        const view = new Adw.ToolbarView();
+        view.add_top_bar(new Adw.HeaderBar());
+        view.set_content(scroller);
+        const page = new Adw.NavigationPage({title: widget.title, tag: `widget-${id}`, child: view});
+        this.editing = {id, page, canvas, groups, clamp};
+        this._fillEditor();
+        page.connect('hidden', () => {
+            if (this.editing?.page === page)
+                this.editing = null;
+        });
+        this.window.push_subpage(page);
+        this.canvas.select(id);
+        return page;
+    }
+
+    _fillEditor() {
+        const editing = this.editing;
+        const widget = this._widget(editing.id);
+        let child;
+        while ((child = editing.groups.get_first_child()))
+            editing.groups.remove(child);
+        const ctx = {
+            apply: op => this.apply(op),
+            toast: message => this.toast(message),
+            zones: this.zones,
+            monitors: displayGeometries().length,
+            current: id => this._widget(id),
+        };
+        for (const group of commonGroups(widget, ctx))
+            editing.groups.append(group);
+        const options = optionsGroup(widget, ctx);
+        if (options)
+            editing.groups.append(options);
+        const actions = new Gtk.Box({spacing: 8});
+        const up = new Gtk.Button({label: 'Move Up'});
+        up.connect('clicked', () => this.move(editing.id, -1));
+        const down = new Gtk.Button({label: 'Move Down'});
+        down.connect('clicked', () => this.move(editing.id, 1));
+        const remove = new Gtk.Button({label: 'Remove Widget', css_classes: ['destructive-action'], hexpand: true,
+            halign: Gtk.Align.END});
+        remove.connect('clicked', () => this.showRemoveDialog(editing.id));
+        actions.append(up);
+        actions.append(down);
+        actions.append(remove);
+        editing.groups.append(actions);
+        editing.page.set_title(widget.title);
+    }
+
+    // -- List ----------------------------------------------------------------
+    _refreshList() {
+        for (const row of this.rows.values())
+            this.listGroup.remove(row);
+        this.rows.clear();
+        if (this.placeholder) {
+            this.listGroup.remove(this.placeholder);
+            this.placeholder = null;
+        }
+        for (const widget of this.store.config.widgets) {
+            const row = new Adw.ActionRow({title: widget.title, subtitle: rowSubtitle(widget), activatable: true,
+                use_markup: false});
+            row.add_prefix(new Gtk.Image({icon_name: WIDGET_TYPES[widget.type][2]}));
+            const toggle = new Gtk.Switch({active: widget.enabled, valign: Gtk.Align.CENTER});
+            toggle.connect('notify::active', () => this.apply(ops.setField(widget.id, 'enabled', toggle.get_active())));
+            const up = new Gtk.Button({icon_name: 'go-up-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
+                tooltip_text: 'Move up'});
+            up.connect('clicked', () => this.move(widget.id, -1));
+            const down = new Gtk.Button({icon_name: 'go-down-symbolic', valign: Gtk.Align.CENTER, css_classes: ['flat'],
+                tooltip_text: 'Move down'});
+            down.connect('clicked', () => this.move(widget.id, 1));
+            row.add_suffix(up);
+            row.add_suffix(down);
+            row.add_suffix(toggle);
+            row.connect('activated', () => this.openEditor(widget.id));
+            Object.assign(row, {toggle, upButton: up, downButton: down});
+            this.rows.set(widget.id, row);
+            this.listGroup.add(row);
+        }
+    }
+
+    _updateRows() {
+        for (const widget of this.store.config.widgets) {
+            const row = this.rows.get(widget.id);
+            if (!row)
+                continue;
+            row.set_title(widget.title);
+            row.set_subtitle(rowSubtitle(widget));
+        }
+    }
+
+    // -- Changes -------------------------------------------------------------
+    // Applies and saves an operation; refreshes the preview and the list.
+    apply(op, {structure = false} = {}) {
+        if (!this.loaded)
+            return false;
+        const before = JSON.parse(JSON.stringify(this.store.config));
+        if (!this.store.apply(op))
+            return false;
+        this._configChanged({structure, before});
+        return true;
+    }
+
+    _configChanged({structure = false, before = null, external = false} = {}) {
+        const config = this.store.config;
+        if (before && onlyPositionsChanged(before, config)) {
+            this.scene.moveWidgets(config);
+        } else {
+            this.scene.setConfig(config);
+            this.scene.updateDue(GLib.get_monotonic_time() / 1000, true);
+        }
+        if (structure || external)
+            this._refreshList();
+        else
+            this._updateRows();
+        if (!this.appearanceRows || external)
+            this._fillAppearance();
+        if (this.editing) {
+            if (!this._widget(this.editing.id))
+                this.window.pop_subpage();
+            else if (external || structure)
+                this._fillEditor();
+            else
+                this.editing.page.set_title(this._widget(this.editing.id).title);
+        }
+        this._applyReadOnly();
+        this._redraw();
+    }
+
+    _externalChange() {
+        if (!this.loaded || this.registry.disposed)
+            return;
+        this._configChanged({external: true});
+        if (!this.store.readOnly)
+            this.toast('Configuration reloaded after an external change');
+    }
+
+    _moved(id) {
+        const row = this.rows.get(id);
+        const widget = this._widget(id);
+        if (row && widget)
+            row.set_subtitle(rowSubtitle(widget));
+        for (const canvas of [this.canvas, this.editing?.canvas])
+            canvas?.queueDraw();
+    }
+
+    _selected(id) {
+        this.canvas.select(id);
+        this.editing?.canvas.select(id);
+    }
+
+    move(id, offset) {
+        return this.apply(ops.move(id, offset), {structure: true});
+    }
+
+    addWidget(type) {
+        const count = this.store.config.widgets.length;
+        const offset = (count % 6) * 24;
+        const widget = newWidget(type, {x: 32 + offset, y: 32 + offset});
+        if (!this.apply(ops.addWidget(widget), {structure: true}))
+            return null;
+        this.toast(`Added ${widget.title}`);
+        return widget.id;
+    }
+
+    removeWidget(id) {
+        return this.apply(ops.removeWidget(id), {structure: true});
+    }
+
+    applyPreset(name) {
+        if (this.apply(ops.applyPreset(presetWidgets(name)), {structure: true}))
+            this.toast(`Applied the ${name} preset`);
+    }
+
+    // -- Dialogs ---------------------------------------------------------------
+    showAddDialog() {
+        this.dialog = addWidgetDialog(type => this.addWidget(type));
+        this.dialog.present(this.window);
+        return this.dialog;
+    }
+
+    showRemoveDialog(id) {
+        const widget = this._widget(id);
+        if (!widget)
+            return null;
+        this.dialog = confirmRemove(widget.title, () => this.removeWidget(id));
+        this.dialog.present(this.window);
+        return this.dialog;
+    }
+
+    showPresetDialog(name) {
+        this.dialog = confirmPreset(name, () => this.applyPreset(name));
+        this.dialog.present(this.window);
+        return this.dialog;
+    }
+
+    _openFolder() {
+        if (testMode())
+            return;
+        const folder = Gio.File.new_for_path(GLib.path_get_dirname(this.store.path));
+        Gio.AppInfo.launch_default_for_uri_async(folder.get_uri(), null, null, null);
+    }
+
+    // -- Banners -------------------------------------------------------------------
+    _applyReadOnly() {
+        const readOnly = this.store.readOnly;
+        this.readOnlyBanner.set_title(readOnly
+            ? `The configuration can't be edited here: ${this.store.readOnlyReason}. Fix or remove the file to continue.`
+            : '');
+        this.readOnlyBanner.set_revealed(readOnly);
+        for (const widget of [this.listGroup, this.appearanceGroup, this.canvas.widget, this.editing?.clamp]) {
+            widget?.set_sensitive(!readOnly);
+        }
+    }
+
+    // "Desktop widgets are off": asks GNOME Shell whether Widgetry is enabled.
+    checkExtension() {
+        if (this.registry.disposed)
+            return Promise.resolve();
+        if (this._shell?.get_boolean('disable-user-extensions')) {
+            this._showOff('All extensions are turned off', 'Turn On', 'all');
+            return Promise.resolve();
+        }
+        return new Promise(resolve => {
+            Gio.DBus.session.call('org.gnome.Shell', '/org/gnome/Shell', 'org.gnome.Shell.Extensions',
+                'GetExtensionInfo', new GLib.Variant('(s)', [this.uuid]), new GLib.VariantType('(a{sv})'),
+                Gio.DBusCallFlags.NO_AUTO_START, 2000, null, (connection, result) => {
+                    if (this.registry.disposed) {
+                        resolve();
+                        return;
+                    }
+                    try {
+                        const [info] = connection.call_finish(result).recursiveUnpack();
+                        if (Object.keys(info).length && (info.enabled === false || info.state !== ACTIVE))
+                            this._showOff('Desktop widgets are off', 'Enable', 'one');
+                        else
+                            this.offBanner.set_revealed(false);
+                    } catch (_error) {
+                        this.offBanner.set_revealed(false); // no GNOME Shell to ask
+                    }
+                    resolve();
+                });
+        });
+    }
+
+    _showOff(title, button, action) {
+        this.offBanner.set_title(title);
+        this.offBanner.set_button_label(button);
+        this.offBanner.action = action;
+        this.offBanner.set_revealed(true);
+    }
+
+    _enableClicked() {
+        if (this.offBanner.action === 'all') {
+            this.dialog = confirmEnableAll(() => {
+                this._shell.set_boolean('disable-user-extensions', false);
+                this.checkExtension();
+            });
+            this.dialog.present(this.window);
+            return;
+        }
+        Gio.DBus.session.call('org.gnome.Shell', '/org/gnome/Shell', 'org.gnome.Shell.Extensions',
+            'EnableExtension', new GLib.Variant('(s)', [this.uuid]), new GLib.VariantType('(b)'),
+            Gio.DBusCallFlags.NO_AUTO_START, 2000, null, (connection, result) => {
+                try {
+                    connection.call_finish(result);
+                } catch (error) {
+                    if (!this.registry.disposed)
+                        this.toast(`Could not turn on Widgetry: ${error.message}`);
+                }
+                this.checkExtension();
+            });
+    }
+
+    // -- Helpers -------------------------------------------------------------
+    _widget(id) {
+        return this.store.config.widgets.find(widget => widget.id === id) ?? null;
+    }
+
+    _colors() {
+        const appearance = this.store.config.appearance;
+        const dark = this._interface?.get_string('color-scheme') === 'prefer-dark';
+        return palette(appearance.theme, appearance.accent, appearance.opacity, dark);
+    }
+
+    _redraw() {
+        if (this.registry.disposed)
+            return;
+        this.canvas?.queueDraw();
+        this.editing?.canvas.queueDraw();
+    }
+
+    _watchConfig() {
+        const file = Gio.File.new_for_path(this.store.path);
+        let monitor;
+        try {
+            monitor = file.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+        } catch (_error) {
+            return;
+        }
+        this.registry.monitor(monitor);
+        let pending = null;
+        this.registry.connect(monitor, 'changed', () => {
+            pending?.();
+            pending = this.registry.once(RELOAD_DELAY_MS, () => {
+                pending = null;
+                this.store.reload();
+            });
+        });
+    }
+
+    _status({kind, message}) {
+        if (this.registry.disposed)
+            return;
+        if (kind === 'readonly') {
+            this._applyReadOnly();
+            return;
+        }
+        if (kind !== 'saved')
+            this.toast(message);
+    }
+
+    toast(message) {
+        this.toasts.push(message);
+        if (!this.registry.disposed)
+            this.window.add_toast(new Adw.Toast({title: GLib.markup_escape_text(message, -1), timeout: 4}));
+    }
+
+    // Called on close-request: starts writing anything still pending, kills
+    // child processes and releases every source, monitor and signal. Returns
+    // the pending write.
+    close() {
+        if (this.closed)
+            return this.saving;
+        this.closed = true;
+        this.saving = this.store.close();
+        this.registry.dispose();
+        return this.saving;
+    }
+}

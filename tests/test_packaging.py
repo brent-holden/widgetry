@@ -57,11 +57,11 @@ def test_extension_zip_allow_list(tmp_path):
     path = Path(result.stdout.strip().splitlines()[-1])
     assert path == tmp_path / f"{EXTENSION_UUID}.shell-extension.zip"
     names = zipfile.ZipFile(path).namelist()
-    assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/"}
+    assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/", "prefs/"}
     files = {name for name in names if not name.endswith("/")}
     assert files == manifest()
     assert not [name for name in names
-                if "__pycache__" in name or "test" in name or name.split("/")[-1].startswith(".")]
+                if "__pycache__" in name or name.startswith("tests/") or name.split("/")[-1].startswith(".")]
     metadata = json.loads(zipfile.ZipFile(path).read("metadata.json"))
     assert metadata["uuid"] == EXTENSION_UUID
 

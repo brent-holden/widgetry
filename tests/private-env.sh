@@ -62,4 +62,36 @@ stop_private_buses() {
     [[ -n "${PRIVATE_SESSION_BUS_PID:-}" ]] && kill "$PRIVATE_SESSION_BUS_PID" 2>/dev/null
     [[ -n "${PRIVATE_SYSTEM_BUS_PID:-}" ]] && kill "$PRIVATE_SYSTEM_BUS_PID" 2>/dev/null
     PRIVATE_SESSION_BUS_PID="" PRIVATE_SYSTEM_BUS_PID=""
+    return 0
+}
+
+# start_private_xvfb WORK: a private X server for GTK (sets DISPLAY and
+# PRIVATE_XVFB_PID). Call it after tests/isolation_check.sh, which requires
+# DISPLAY to be unset.
+start_private_xvfb() {
+    local work="$1" display_num=90
+    while [[ -e "/tmp/.X11-unix/X$display_num" || -e "/tmp/.X$display_num-lock" ]]; do
+        display_num=$((display_num + 1))
+    done
+    Xvfb ":$display_num" -screen 0 1600x1000x24 -nolisten tcp -noreset >"$work/xvfb.log" 2>&1 &
+    PRIVATE_XVFB_PID=$!
+    for _ in $(seq 1 200); do
+        if [[ -S "/tmp/.X11-unix/X$display_num" ]]; then
+            export DISPLAY=":$display_num" GDK_BACKEND=x11
+            return 0
+        fi
+        sleep 0.05
+    done
+    echo "private Xvfb did not start" >&2
+    cat "$work/xvfb.log" >&2
+    return 1
+}
+
+stop_private_xvfb() {
+    if [[ -n "${PRIVATE_XVFB_PID:-}" ]]; then
+        kill "$PRIVATE_XVFB_PID" 2>/dev/null
+        wait "$PRIVATE_XVFB_PID" 2>/dev/null
+    fi
+    PRIVATE_XVFB_PID=""
+    return 0
 }

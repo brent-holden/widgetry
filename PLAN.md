@@ -90,6 +90,25 @@ the editor can be closed after configuration.
 - [x] CI builds all three packages and install-tests each on a clean system;
       a release workflow attaches them to GitHub Releases.
 
+## In progress: 0b-1 (on `main`, unreleased)
+
+The extension gains its own Settings window (`prefs.js`, `prefs/`), built on
+a shared scene (`lib/scene.js`) and a conflict-safe writer (`lib/store.js`).
+The Python editor and command line stay, made safe to use next to it. No
+release, tag or version change; see [docs/PARITY_PLAN.md](docs/PARITY_PLAN.md)
+section 5 for 0b-1b (city search, album art in the preview) and 0b-2 (GJS
+command line, packaging, retiring Python).
+
+- [x] Install manifest (`packaging/extension-files.txt`) used by every install path.
+- [x] `lib/store.js`: lock file, fresh read, replay, stamp-checked write.
+- [x] Python editor and CLI: the same lock, `fstat` signatures, conflict toasts.
+- [x] `lib/scene.js`, `lib/calendar-copy.js`, `lib/zones.js`, `lib/optionspec.js`.
+- [x] Settings window: canvas, list, forms for all 23 types, presets,
+      appearance, outside-change reload, read-only and "widgets are off"
+      banners, teardown under the prefs host's 2 s exit.
+- [x] Tests: the real prefs host smoke test.
+- [ ] A GNOME 46 (Ubuntu 24.04) job and a Settings step in the headless Shell harness.
+
 ## Delivered in the extension core (Phase 0a)
 
 See [docs/PARITY_PLAN.md](docs/PARITY_PLAN.md) (and the review it answers,

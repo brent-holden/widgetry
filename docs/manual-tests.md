@@ -40,6 +40,29 @@ environment, never in your real session (`docs/PARITY_PLAN.md` N17):
 fails unless it holds. `tests/headless.sh` and `tests/shell/run.sh` use both.
 Never run a bare `dbus-run-session` from your own session for this.
 
+## Settings window sign-off (before the Python editor is removed)
+
+Run these on a real GNOME session (46–51). Install with `./install.sh` from
+a checkout of `main` (it installs `prefs/` from the manifest), log out and
+back in once so the Extensions app offers Settings, and close any other
+extension's settings window first (one prefs window per host).
+
+- [ ] Settings opens from the Extensions app (and from `gnome-extensions prefs
+      widgetry@brent-holden.github.io`).
+- [ ] Desktop preview: dragging a card moves the real desktop card, which
+      lands where the preview shows it and re-anchors to the nearest corner.
+- [ ] The form of every widget type changes the desktop card.
+- [ ] City search (once 0b-1b lands); until then weather and Sun & Moon show
+      the city read-only.
+- [ ] Presets and the Appearance page.
+- [ ] Concurrent edits: with the Widgetry app open, change a widget in
+      Settings, then change something in the app: the app reloads and says
+      its last change was not saved; nothing from Settings is lost.
+- [ ] Close and reopen Settings within 2 s, and again after 10 s.
+- [ ] On a 1366×768 (or smaller) display the window fits with the top bar.
+- [ ] Turn the extension off in the Extensions app, open Settings: "Desktop
+      widgets are off" with Enable works.
+
 ## Checklist
 
 

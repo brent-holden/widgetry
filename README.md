@@ -167,6 +167,19 @@ Packages are written to `dist/`. All three use `packaging/stage.sh`, so they
 install identical files. CI builds each one and checks that it installs and
 runs on a clean Fedora, Ubuntu, or Arch system.
 
+### Running from `main`
+
+If you install Widgetry from a checkout of `main`, you'll find two editors:
+the **Widgetry** app in your app grid, and **Settings** for Widgetry in the
+Extensions app (after logging out and back in once).
+
+- Use the **Widgetry app** for now; the new Settings window is a preview.
+- Both edit the same file safely: if you change something in one while the
+  other is open, the Widgetry app reloads and tells you that its last change
+  was not saved.
+- The Widgetry app will be removed when the new Settings window is finished.
+- Released packages contain only the Widgetry app.
+
 ## Visual editor
 
 - **Add Widget** opens a catalog with descriptions.
@@ -299,6 +312,15 @@ The extension has its own tests:
   models must match the Python editor's (the reference implementation) for
   every case. `tests/test_config_oracle.py` likewise checks the extension's
   strict config validator against the editor's on 77 configs.
+- **Settings window** (`tests/prefs/host-env.sh`, run by `tests/headless.sh`):
+  loads GNOME Shell's own preferences host code and opens the extension's
+  Settings in it under a private X server, then drives the real controls:
+  the canvas drag, every form, presets, an outside edit, a read-only file,
+  the "widgets are off" banner and closing the window.
+- **Writers** (`tests/js/store.test.js`, `tests/test_store_interop.py`): the
+  lock-and-replay writer against real files on disk and tmpfs, and the new
+  writer, the Python editor and the Python command line writing one file at
+  the same time.
 - **Headless GNOME Shell** (`tests/shell/run.sh`): installs the extension zip
   into a temporary home, starts `gnome-shell --headless` on private D-Bus
   buses, and checks every widget type, moving a widget without rebuilding it,
