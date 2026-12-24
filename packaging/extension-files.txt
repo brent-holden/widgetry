@@ -3,19 +3,30 @@
 # tests/test_packaging.py requires every install path and the zip to match it.
 extension.js
 lib/approvals.js
+lib/a11y.js
 lib/art.js
 lib/astro.js
 lib/backdrop.js
 lib/calendar-copy.js
 lib/cards.js
+lib/clipboard.js
 lib/config.js
+lib/credentials.js
 lib/editorlink.js
 lib/facts.js
+lib/gallery.js
 lib/io.js
+lib/livecards.js
+lib/online.js
 lib/optionspec.js
+lib/photos.js
+lib/plugins.js
+lib/pomodoro.js
+lib/power.js
 lib/providers.js
 lib/render.js
 lib/scene.js
+lib/sources.js
 lib/stats.js
 lib/store.js
 lib/template.js
@@ -32,4 +43,5 @@ prefs/registry.js
 prefs/testhooks.js
 shell/calendar.js
 shell/desktop.js
+shell/power.js
 stylesheet.css

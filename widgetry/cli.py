@@ -23,6 +23,7 @@ from .model import (
     ConfigUnavailable,
     ValidationError,
     Widget,
+    atomic_write,
     config_path,
 )
 from .stats import StatsCollector, snapshot_text
@@ -117,6 +118,43 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("validate", help="validate the configuration")
     subparsers.add_parser("path", help="print the configuration path")
+
+    export_parser = subparsers.add_parser(
+        "export", help="write the layout to a shareable file (no secrets or local paths)"
+    )
+    export_parser.add_argument("file", nargs="?", default="-", help="output file, or - for standard output")
+    layout_parser = subparsers.add_parser("import", help="add the widgets from a layout file")
+    layout_parser.add_argument("file", help="a file written by 'widgetry export'")
+    layout_parser.add_argument(
+        "--replace", action="store_true",
+        help="replace the whole layout and appearance instead of adding widgets",
+    )
+    sync_parser = subparsers.add_parser(
+        "sync", help="sync the layout through a shared folder (Syncthing, Nextcloud, ...)"
+    )
+    sync_parser.add_argument("folder", help="a folder every computer can read and write")
+    sync_parser.add_argument(
+        "--prefer", choices=("local", "remote"), default="local",
+        help="which side wins when a setting changed on both (default: local)",
+    )
+    sync_parser.add_argument("--dry-run", action="store_true", help="show what would change")
+
+    plugin_parser = subparsers.add_parser("plugin", help="install and manage community widgets")
+    plugin_commands = plugin_parser.add_subparsers(dest="plugin_command", required=True)
+    plugin_commands.add_parser("list", help="list installed plugins")
+    available_parser = plugin_commands.add_parser("available", help="list plugins in the community index")
+    available_parser.add_argument("--index", default=None, help="another index file or address")
+    install_parser = plugin_commands.add_parser(
+        "install", help="install a plugin from the index, a manifest file or folder, or an address")
+    install_parser.add_argument("source", help="a plugin name from the index, a path, or an http(s) address")
+    install_parser.add_argument("--yes", action="store_true", help="accept the permissions without asking")
+    install_parser.add_argument("--index", default=None, help="another index file or address")
+    update_parser = plugin_commands.add_parser("update", help="update installed plugins from where they came from")
+    update_parser.add_argument("ids", nargs="*", help="plugins to update (default: all)")
+    update_parser.add_argument("--yes", action="store_true", help="accept changed permissions without asking")
+    update_parser.add_argument("--index", default=None, help="another index file or address")
+    plugin_remove = plugin_commands.add_parser("remove", help="remove a plugin")
+    plugin_remove.add_argument("id")
 
     import_parser = subparsers.add_parser(
         "import-conky", help="import a Conky configuration as a Template widget"
@@ -430,6 +468,158 @@ def _command_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forget_removed(before: set[str], config) -> None:
+    """Removed widgets take their stored passwords and tokens with them."""
+    from . import credentials
+
+    for widget_id in before - {widget.id for widget in config.widgets}:
+        try:
+            credentials.forget(widget_id)
+        except OSError:
+            pass
+
+
+def _confirm(question: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        raise ValidationError("rerun with --yes to accept these permissions")
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _review(manifest: dict[str, Any], heading: str) -> None:
+    from .plugins import review_lines
+
+    print(heading)
+    for line in review_lines(manifest):
+        print(f"  {line}")
+
+
+def _command_plugin(args: argparse.Namespace) -> int:
+    from . import plugins
+
+    index = args.index if getattr(args, "index", None) else plugins.INDEX_URL
+    try:
+        if args.plugin_command == "list":
+            items = plugins.installed()
+            if not items:
+                print("No plugins installed. See: widgetry plugin available")
+            for item in items:
+                manifest = item["manifest"]
+                if manifest:
+                    print(f"{item['id']}\t{manifest['version']}\t{manifest['name']}")
+                else:
+                    state = {"not-approved": "changed since it was reviewed; run widgetry plugin update",
+                             "bad-reply": "invalid manifest"}.get(item["error"], item["error"])
+                    print(f"{item['id']}\t-\t({state})")
+            return 0
+        if args.plugin_command == "available":
+            for entry in plugins.read_index(index):
+                print(f"{entry['id']}\t{entry['name']}\t{entry['description']}")
+            return 0
+        if args.plugin_command == "install":
+            payload, origin = plugins.fetch(args.source, index)
+            manifest = plugins.parse_manifest(payload)
+            _review(manifest, f"Install {manifest['id']}?")
+            if not _confirm("Install this plugin?", args.yes):
+                print("Not installed")
+                return 1
+            plugins.install(payload, origin)
+            print(f"Installed {manifest['name']}. Add it in Widgetry: Add Widget → Community Widget")
+            return 0
+        if args.plugin_command == "update":
+            items = plugins.installed()
+            wanted = set(args.ids) if args.ids else {item["id"] for item in items}
+            unknown = wanted - {item["id"] for item in items}
+            if unknown:
+                raise plugins.PluginError(f"not installed: {', '.join(sorted(unknown))}")
+            status = 0
+            for item in items:
+                if item["id"] not in wanted:
+                    continue
+                if not item["source"]:
+                    print(f"{item['id']}: no source recorded; reinstall it")
+                    status = 1
+                    continue
+                payload, origin = plugins.fetch(plugins.update_source(item["source"]), index)
+                manifest = plugins.parse_manifest(payload)
+                if manifest["id"] != item["id"]:
+                    raise plugins.PluginError(f"{item['source']} is now a different plugin ({manifest['id']})")
+                old = item["manifest"]
+                current = plugins.manifest_path(item["id"]).read_bytes()
+                if plugins.digest(payload) == plugins.digest(current) and old is not None:
+                    print(f"{item['id']}: up to date ({manifest['version']})")
+                    continue
+                if old is None or plugins.permissions_changed(old, manifest):
+                    _review(manifest, f"{item['id']} asks for different access:")
+                    if not _confirm("Accept?", args.yes):
+                        print(f"{item['id']}: not updated")
+                        status = 1
+                        continue
+                plugins.install(payload, origin)
+                print(f"{item['id']}: updated to {manifest['version']}")
+            return status
+        if args.plugin_command == "remove":
+            plugins.remove(args.id)
+            print(f"Removed {args.id}. Widgets that used it show 'Plugin not installed'.")
+            return 0
+    except plugins.PluginError as exc:
+        print(f"widgetry: {exc}", file=sys.stderr)
+        return 1
+    return 2
+
+
+def _command_export(args: argparse.Namespace) -> int:
+    from .layouts import dumps, export_bundle
+
+    store = _store(args)
+    if store.load_error is not None:
+        raise store.load_error
+    text = dumps(export_bundle(store.config))
+    if args.file == "-":
+        sys.stdout.write(text)
+    else:
+        atomic_write(Path(args.file), text.encode("utf-8"), mode=0o644)
+        print(f"Exported {len(store.config.widgets)} widget(s) to {args.file}")
+    return 0
+
+
+def _command_import_layout(args: argparse.Namespace) -> int:
+    from .layouts import import_bundle, read_bundle
+
+    bundle = read_bundle(args.file)
+    store = _load_for_write(args)
+    before = {widget.id for widget in store.config.widgets}
+    notes = import_bundle(store.config, bundle, replace=args.replace)
+    store.save(locked=True)
+    _forget_removed(before, store.config)
+    verb = "Replaced the layout with" if args.replace else "Imported"
+    print(f"{verb} {len(bundle.widgets)} widget(s)")
+    for note in notes:
+        print(note)
+    return 0
+
+
+def _command_sync(args: argparse.Namespace) -> int:
+    from .layouts import sync
+
+    store = _load_for_write(args)
+    merged, report = sync(store.config, args.folder, prefer=args.prefer, dry_run=args.dry_run,
+                          config_file=args.config or config_path())
+    if not args.dry_run and merged.to_dict() != store.config.to_dict():
+        before = {widget.id for widget in store.config.widgets}
+        store.config = merged
+        store.save(locked=True)
+        _forget_removed(before, merged)
+    for line in report.lines():
+        print(line)
+    if not report.lines():
+        print("Already in sync")
+    elif args.dry_run:
+        print("(dry run: nothing was changed)")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -443,7 +633,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _command_list(args)
         writers = {"add": _command_add, "remove": _command_remove, "set": _command_set,
                    "move": _command_move, "preset": _command_preset,
-                   "import-conky": _command_import_conky, "approve": _command_approve}
+                   "import-conky": _command_import_conky, "approve": _command_approve,
+                   "import": _command_import_layout, "sync": _command_sync}
         if args.command == "add":
             _resolve_city(args)  # network I/O, before the lock
         if args.command in writers:
@@ -451,6 +642,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             # writer (prefs, the editor, another CLI) can slip in between.
             with config_lock(args.config or config_path(), tool="python-cli"):
                 return writers[args.command](args)
+        if args.command == "export":
+            return _command_export(args)
+        if args.command == "plugin":
+            return _command_plugin(args)
         if args.command == "snapshot":
             return _command_snapshot(args)
         if args.command == "weather":

@@ -6,6 +6,8 @@ import GLib from 'gi://GLib';
 
 import {dailyFact} from './facts.js';
 import {History, SHADOW, measure, viewModel} from './render.js';
+import {LIVE_TYPES, photoPath} from './livecards.js';
+import {effectiveRefresh} from './power.js';
 import {needsFor, roundHalfEven} from './stats.js';
 
 export const TICK_BUDGET_US = 4000;
@@ -102,7 +104,7 @@ export function nextOpenPosition(widget, height, entries, area, scale, gap = 12)
 // Vertical flow groups. Members share the first member's corner, x and
 // width, and stack away from that corner with `gap` pixels between cards.
 // Returns Map(widget id -> {x, y, width, height, leaderId}) in monitor pixels.
-export function stackPlacements(entries, areaFor, scale, gap = 12) {
+export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = null) {
     const groups = new Map();
     for (const entry of entries) {
         if (!entry.model || entry.height <= 0 || !entry.widget.stack)
@@ -113,7 +115,7 @@ export function stackPlacements(entries, areaFor, scale, gap = 12) {
     }
     const placements = new Map();
     for (const members of groups.values()) {
-        const leader = members[0];
+        const leader = leaders?.get(members[0].widget.stack) ?? members[0];
         const area = areaFor(leader.widget.monitor);
         const anchor = leader.widget.anchor;
         const width = leader.widget.width * scale;
@@ -144,17 +146,22 @@ export function stackPlacements(entries, areaFor, scale, gap = 12) {
 // onUpdate(entry) runs after an entry's model and height changed.
 // timer(name, body) wraps work for WIDGETRY_DEBUG_TIMING.
 export class Scene {
-    constructor({stats, disks = null, gpu = null, providers = null, weather = null, calendar = null,
-        art = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
+    constructor({stats, disks = null, gpu = null, providers = null, online = null, weather = null, calendar = null,
+        art = null, timers = null, clipboard = null, photos = null, photoArt = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
         budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
         onError = message => console.error(message)}) {
         this._stats = stats;
         this._disks = disks;
         this._gpu = gpu;
         this._providers = providers;
+        this._online = online;
         this._weather = weather;
         this._calendar = calendar;
         this._art = art;
+        this._timers = timers;
+        this._clipboard = clipboard;
+        this._photos = photos;
+        this._photoArt = photoArt;
         this._clockFormat = clockFormat;
         this._onUpdate = onUpdate;
         this._timer = timer;
@@ -168,6 +175,13 @@ export class Scene {
         this._sampling = false;
         this._lastSample = -Infinity;
         this._destroyed = false;
+        this._factor = 1;
+    }
+
+    // Slows refreshes and sampling by `factor` (lib/power.js); time-critical
+    // cards keep their pace.
+    setPace(factor) {
+        this._factor = Math.max(1, factor);
     }
 
     get needs() {
@@ -209,7 +223,8 @@ export class Scene {
     updateDue(nowMs = this._monotonicMs(), force = false) {
         const deadline = GLib.get_monotonic_time() + this._budgetUs;
         const due = this.entries()
-            .filter(entry => force || nowMs - entry.lastUpdate >= entry.widget.refresh * 1000)
+            .filter(entry => force ||
+                nowMs - entry.lastUpdate >= effectiveRefresh(entry.widget, this._factor) * 1000)
             .sort((a, b) => a.lastUpdate - b.lastUpdate);
         for (const entry of due) {
             this.update(entry);
@@ -222,7 +237,7 @@ export class Scene {
     // Samples statistics once a second (only what enabled widgets need) and
     // updates due cards within the budget.
     tick(nowMs = this._monotonicMs()) {
-        if (this._needs.size && !this._sampling && nowMs - this._lastSample >= SAMPLE_MS) {
+        if (this._needs.size && !this._sampling && nowMs - this._lastSample >= SAMPLE_MS * this._factor) {
             this._sampling = true;
             this._lastSample = nowMs;
             const needs = this._needs;
@@ -255,6 +270,16 @@ export class Scene {
 
     _dataFor(widget) {
         const refresh = () => this.refreshType(widget.type);
+        if (widget.type === 'next_meeting')
+            return this._calendar?.data(widget) ?? null;
+        if (widget.type === 'pomodoro')
+            return this._timers?.state(widget.id) ?? null;
+        if (widget.type === 'clipboard')
+            return this._clipboard?.data() ?? null;
+        if (widget.type === 'photo')
+            return this._photos?.data(widget) ?? null;
+        if (LIVE_TYPES.has(widget.type))
+            return this._online?.data(widget) ?? null;
         switch (widget.type) {
         case 'netperf':
             return this._providers?.netperf(widget);
@@ -303,6 +328,10 @@ export class Scene {
         extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
         if (widget.type === 'now_playing' && this._art)
             extras.artSurface = this._art(extras.data?.artPath);
+        if (widget.type === 'photo' && this._photoArt) {
+            const path = photoPath(options, extras.data, GLib.get_real_time() / 1e6);
+            extras.artSurface = path ? this._photoArt(path) : null;
+        }
         try {
             const model = viewModel(widget, this._stats.snapshot, this.history, extras);
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)

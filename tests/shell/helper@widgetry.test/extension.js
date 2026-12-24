@@ -23,6 +23,12 @@ const LAYOUTS = {
     processes: ['list'], gpu: ['gauge', 'big'], world_clock: ['list'], cores: ['cores'],
     disk_io: ['network'], sky: ['sky'], devices: ['list'], updates: ['list'],
     wind: ['list'], template: ['text'], command: ['list'],
+    stocks: ['list'], rss: ['list'], server_status: ['list'], air_quality: ['big', 'list'],
+    sports: ['list'], iss: ['big', 'list'], stargazing: ['big', 'list'], transit: ['big', 'list'],
+    next_meeting: ['system'], github: ['big', 'list'], home_assistant: ['big', 'list'],
+    pihole: ['big', 'list'], syncthing: ['big', 'list'], email: ['big', 'list'],
+    packages: ['big', 'list'], tasks: ['big', 'list'], backup: ['big', 'list'],
+    pomodoro: ['timer'], clipboard: ['list'], photo: ['photo', 'big'], plugin: ['big', 'list'],
 };
 
 const out = GLib.getenv('HELPER_OUT');
@@ -349,9 +355,23 @@ async function desktopDrag() {
     }
     check(await until(() => desktop()?._editMode === false, 3000),
         'closing the configurator did not leave edit mode');
-    check(entries().every(entry => entry.actor.reactive === false ||
-        entry.widget.type === 'now_playing'),
-    'desktop widgets stayed reactive after the configurator closed');
+    // Outside edit mode only cards with links or buttons take clicks.
+    check(entries().every(entry => entry.actor.reactive === desktop()._interactive(entry)),
+        'desktop widgets stayed reactive after the configurator closed');
+    check(entries().some(entry => entry.actor.reactive === false),
+        'cards without links or buttons took clicks');
+    // Screen readers get a name for every card; the keyboard reaches clickable ones.
+    check(entries().every(entry => !entry.model || entry.actor.accessible_name),
+        'a card had no accessible name');
+    const before = new Map(entries().map(entry => [entry, entry.actor.accessible_name]));
+    check(desktop()._moveFocus(1, true), 'no card took keyboard focus');
+    const focused = entries().find(entry => entry.actor.has_key_focus());
+    check(focused && desktop()._focusedTarget(focused), 'the focused card had no focused target');
+    const name = focused?.actor.accessible_name ?? '';
+    check(name.length > before.get(focused).length && name.endsWith(before.get(focused)),
+        'the focused card named no control');
+    global.stage.set_key_focus(null);
+    check(desktop()._focus === null, 'focus stayed on a card after leaving it');
 }
 
 let started = false;

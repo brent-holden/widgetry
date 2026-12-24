@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widgetry: widgets for your GNOME desktop</title>
+  <meta name="description" content="Clocks, system stats, weather, wind, calendars and notes on your GNOME desktop, placed with a live drag-to-place editor.">
+  <style>
+    /* The page colours are Widgetry's own: the two <branding> values from its
+       AppStream metainfo. The recreated desktop keeps Adwaita's greys so the
+       widget cards read as they do on a real GNOME session. */
+    :root {
+      color-scheme: light dark;
+      --bg: #99c1f1;
+      --ink: #0f2a4a;
+      --dim: #24456b;
+      --line: #7aa9e0;
+      --accent: #1a5fb4;
+      --accent-ink: #ffffff;
+
+      --panel: #000000;
+      --panel-ink: #ffffff;
+      --widget: rgba(30, 30, 34, .72);
+      --widget-ink: #ffffff;
+      --widget-dim: rgba(255, 255, 255, .66);
+      --widget-line: rgba(255, 255, 255, .10);
+      --widget-accent: #78aeed;
+      --track: rgba(255, 255, 255, .14);
+
+      --term: #0d2340;
+      --term-ink: #e6f0fc;
+
+      --radius: 12px;
+      --win-shadow: 0 1px 3px rgba(15, 42, 74, .18), 0 18px 44px rgba(15, 42, 74, .26);
+      --t: 7s;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a5fb4;
+        --ink: #f2f7fd;
+        --dim: #cfe0f6;
+        --line: #3d7bcc;
+        --accent: #99c1f1;
+        --accent-ink: #0f2a4a;
+
+        --term: #0b1a2e;
+        --term-ink: #e6f0fc;
+
+        --win-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 18px 44px rgba(0, 0, 0, .45);
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 3.5rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Cantarell, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { max-width: 46rem; margin: 0 auto; }
+
+    .masthead { display: flex; align-items: center; justify-content: center; gap: .85rem; }
+    .masthead > svg { width: 64px; height: 64px; flex: none; }
+    .wordmark { font-size: 1.85rem; font-weight: 700; letter-spacing: -.01em; }
+    h1 {
+      margin: 1.9rem 0 .7rem;
+      font-size: clamp(2rem, 7vw, 2.9rem);
+      line-height: 1.12; letter-spacing: -.022em; font-weight: 700;
+      text-align: center; text-wrap: balance;
+    }
+    .lede {
+      margin: 0 auto 2rem; max-width: 35rem;
+      font-size: 1.15rem; color: var(--dim);
+      text-align: center; text-wrap: pretty;
+    }
+
+    /* ---- the recreated desktop ---------------------------------------- */
+    .desk {
+      position: relative;
+      border-radius: var(--radius);
+      box-shadow: var(--win-shadow);
+      overflow: hidden;
+      aspect-ratio: 16 / 10;
+      font-size: 13px; line-height: 1.35;
+      background:
+        radial-gradient(120% 90% at 85% 110%, #e66100 0%, rgba(230, 97, 0, 0) 55%),
+        radial-gradient(90% 80% at 10% 0%, #613583 0%, rgba(97, 53, 131, 0) 60%),
+        linear-gradient(160deg, #1c2b4a 0%, #26305c 45%, #6b3b5e 100%);
+    }
+    .topbar {
+      position: absolute; inset: 0 0 auto 0; height: 24px;
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+      padding: 0 .7rem; background: var(--panel); color: var(--panel-ink);
+      font-size: 12px; font-weight: 700;
+    }
+    .topbar .dots { display: flex; gap: 4px; }
+    .topbar .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .5); }
+    .topbar .dots i:first-child { width: 18px; border-radius: 3px; background: #fff; }
+    .topbar .tray { justify-self: end; display: flex; gap: .5rem; opacity: .85; }
+    .topbar .tray i { width: 10px; height: 10px; border-radius: 2px; background: currentColor; opacity: .8; }
+
+    /* Cards are absolutely placed so the demo can drag one across the grid. */
+    .w {
+      position: absolute; width: 31%;
+      padding: .65rem .8rem .7rem;
+      background: var(--widget); color: var(--widget-ink);
+      border: 1px solid var(--widget-line); border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, .28);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    }
+    .w .title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--widget-dim); }
+    .w .big { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; }
+    .w .sub { color: var(--widget-dim); }
+    .row { display: flex; justify-content: space-between; gap: .5rem; }
+    .bar { height: 5px; border-radius: 3px; background: var(--track); margin: .3rem 0 .45rem; overflow: hidden; }
+    .bar i { display: block; height: 100%; border-radius: 3px; background: var(--widget-accent); }
+    .spark { display: block; width: 100%; height: 30px; margin-top: .3rem; }
+
+    .clock { left: 3%; top: 13%; }
+    .weather { left: 3%; top: 45%; }
+    .stats { right: 3%; top: 13%; }
+    .wind { right: 3%; top: 54%; }
+    .wind .arrow { width: 34px; height: 34px; flex: none; }
+    .wind .hours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin-top: .45rem; text-align: center; font-size: 11px; color: var(--widget-dim); }
+    .wind .hours b { display: block; color: var(--widget-ink); font-size: 12px; }
+
+    /* The note gets dragged to its spot; the dashed grid only shows while
+       it moves, as in Widgetry's editor. */
+    .grid {
+      position: absolute; inset: 24px 0 0 0; opacity: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, .10) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .10) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .note { left: 36%; top: 64%; width: 26%; }
+    .note .lines { margin-top: .2rem; }
+    .note .lines div::before { content: "• "; color: var(--widget-accent); }
+
+    /* ---- terminal, install, footer ------------------------------------ */
+    .term {
+      margin-top: 1.35rem; background: var(--term); color: var(--term-ink);
+      border-radius: var(--radius); box-shadow: var(--win-shadow); overflow: hidden;
+    }
+    .term-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: .5rem .8rem; background: rgba(255, 255, 255, .06);
+      font-size: .82rem; font-weight: 600; color: rgba(230, 240, 252, .72);
+    }
+    .term-body {
+      display: flex; gap: .55rem; padding: .95rem .9rem 1.05rem;
+      font: .9rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .prompt { color: #99c1f1; font-weight: 700; flex: none; }
+    .cmd { user-select: all; flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 4px; }
+
+    /* Copy button in the terminal bar. Shown only once the script runs, so
+       it is never a dead control. */
+    .copy {
+      display: none; align-items: center; gap: .35rem;
+      padding: .22rem .65rem; border: 0; border-radius: 6px;
+      background: rgba(255, 255, 255, .12); color: inherit;
+      font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer;
+    }
+    .js .copy { display: inline-flex; }
+    .copy:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+    .copy:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    .copy svg { width: 14px; height: 14px; display: block; }
+    .copy .i-done, .copy.done .i-copy { display: none; }
+    .copy.done .i-done { display: block; }
+    .copy.done { background: rgba(87, 227, 137, .22); color: #8ff0a4; }
+
+    .cta { margin-top: 1.6rem; text-align: center; }
+    .cta-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem; }
+    .install {
+      display: inline-block; padding: .7rem 1.7rem; border-radius: 999px;
+      background: var(--accent); color: var(--accent-ink);
+      font-size: 1.05rem; font-weight: 700; text-decoration: none;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+    }
+    .install:hover { filter: brightness(1.08); }
+    .install:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .source-btn {
+      display: inline-flex; align-items: center; gap: .5rem;
+      padding: calc(.7rem - 2px) 1.4rem; border: 2px solid currentColor; border-radius: 999px;
+      color: var(--ink); font-size: 1.05rem; font-weight: 700; text-decoration: none;
+    }
+    .source-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+    .source-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+    .source-btn svg { width: 20px; height: 20px; flex: none; }
+    .note-p { margin: 1rem 0 0; font-size: .92rem; color: var(--dim); }
+    .note-p a { color: inherit; text-underline-offset: 3px; }
+    .note-p a:hover { color: var(--ink); }
+    .note-p code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
+    .req { margin: .45rem 0 0; font-size: .86rem; color: var(--dim); }
+
+    .features {
+      margin: 2.6rem 0 0; padding: 0; list-style: none;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem 1.5rem;
+    }
+    .features h2 { margin: 0 0 .15rem; font-size: 1.02rem; }
+    .features p { margin: 0; font-size: .95rem; color: var(--dim); }
+
+    footer {
+      margin: 3rem 0 0; padding-top: 1.5rem; border-top: 1px solid var(--line);
+      font-size: .9rem; color: var(--dim);
+      display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1.25rem;
+    }
+    footer a { color: inherit; text-underline-offset: 3px; }
+    footer a:hover { color: var(--ink); }
+
+    /* ---- the demo: one pass, ending at rest ---------------------------- */
+    /* Every animation keeps its last frame, which is the state the plain CSS
+       above already draws, so nothing jumps when it ends. */
+    .note { animation: drag var(--t) cubic-bezier(.4, 0, .2, 1) forwards; }
+    @keyframes drag {
+      0%, 12% { left: 66%; top: 30%; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
+      18% { left: 66%; top: 30%; box-shadow: 0 0 0 2px var(--widget-accent), 0 14px 30px rgba(0, 0, 0, .4); }
+      58% { left: 36.4%; top: 63.2%; box-shadow: 0 0 0 2px var(--widget-accent), 0 14px 30px rgba(0, 0, 0, .4); }
+      64%, 100% { left: 36%; top: 64%; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); }
+    }
+    .grid { animation: grid var(--t) linear forwards; }
+    @keyframes grid { 0%, 16% { opacity: 0 } 20%, 58% { opacity: 1 } 64%, 100% { opacity: 0 } }
+    .live { animation: tick var(--t) steps(1, end) forwards; }
+    @keyframes tick { 0%, 50% { width: 38% } 51%, 100% { width: 46% } }
+
+    @media (max-width: 40rem) {
+      .desk { aspect-ratio: 4 / 5; font-size: 12px; }
+      .w { width: 45%; }
+      .weather { top: 41%; }
+      .stats { top: 13%; }
+      .wind { top: 46%; }
+      .note { width: 60%; }
+      @keyframes drag {
+        0%, 12% { left: 52%; top: 72%; }
+        18% { left: 52%; top: 72%; box-shadow: 0 0 0 2px var(--widget-accent), 0 14px 30px rgba(0, 0, 0, .4); }
+        58% { left: 20.4%; top: 75.2%; box-shadow: 0 0 0 2px var(--widget-accent), 0 14px 30px rgba(0, 0, 0, .4); }
+        64%, 100% { left: 20%; top: 76%; }
+      }
+      .note { left: 20%; top: 76%; }
+      .features { grid-template-columns: 1fr; }
+      .w .big { font-size: 22px; }
+    }
+    @media (max-width: 26rem) {
+      body { padding-top: 2.5rem; }
+      .masthead > svg { width: 52px; height: 52px; }
+      .wordmark { font-size: 1.55rem; }
+      .wind .hours { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="masthead">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Widgetry">
+      <defs>
+        <linearGradient id="wgBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3584e4"/><stop offset="1" stop-color="#1a5fb4"/></linearGradient>
+      </defs>
+      <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#wgBg)"/>
+      <rect x="24" y="24" width="48" height="34" rx="8" fill="#ffffff" opacity="0.96"/>
+      <rect x="80" y="24" width="24" height="34" rx="8" fill="#ffffff" opacity="0.72"/>
+      <rect x="24" y="68" width="24" height="36" rx="8" fill="#ffffff" opacity="0.72"/>
+      <rect x="56" y="68" width="48" height="36" rx="8" fill="#ffffff" opacity="0.96"/>
+      <path d="M62 94 L69 83 L77 90 L86 76 L94 84" fill="none" stroke="#1a5fb4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="36" cy="41" r="7" fill="none" stroke="#1a5fb4" stroke-width="3"/>
+      <path d="M36 35 L36 41 L40 44" fill="none" stroke="#1a5fb4" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <span class="wordmark">Widgetry</span>
+  </div>
+
+  <h1>Your desktop, at a glance.</h1>
+  <p class="lede">
+    Clocks, system stats, weather, wind, calendars and notes, drawn right on
+    your GNOME wallpaper. Drag them where you want them and they stay put.
+  </p>
+
+  <!-- Placeholder readings: Widgetry shows your own clock, sensors and forecast. -->
+  <div class="desk" aria-hidden="true">
+    <div class="topbar">
+      <span class="dots"><i></i><i></i><i></i></span>
+      <span>Thu 24 Dec  9:41</span>
+      <span class="tray"><i></i><i></i><i></i></span>
+    </div>
+    <div class="grid"></div>
+
+    <div class="w clock">
+      <div class="title">Clock</div>
+      <div class="big">9:41</div>
+      <div class="sub">Thursday, December 24</div>
+    </div>
+
+    <div class="w weather">
+      <div class="title">Weather · Boston</div>
+      <div class="row">
+        <div class="big">34°</div>
+        <svg width="40" height="34" viewBox="0 0 40 34"><circle cx="15" cy="13" r="8" fill="#f6d32d"/><path d="M12 30h20a7 7 0 0 0 0-14 9 9 0 0 0-17 3 6 6 0 0 0-3 11z" fill="#deddda"/></svg>
+      </div>
+      <div class="sub">Partly cloudy · H 38° L 27°</div>
+    </div>
+
+    <div class="w stats">
+      <div class="title">System</div>
+      <div class="row"><span>CPU</span><span class="sub">46%</span></div>
+      <div class="bar"><i class="live" style="width:46%"></i></div>
+      <div class="row"><span>Memory</span><span class="sub">7.9 / 32 GB</span></div>
+      <div class="bar"><i style="width:25%"></i></div>
+      <svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 24 L10 20 L20 22 L30 14 L40 17 L50 9 L60 13 L70 6 L80 11 L90 8 L100 12" fill="none" stroke="#78aeed" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+    </div>
+
+    <div class="w wind">
+      <div class="title">Wind</div>
+      <div class="row">
+        <div><div class="big">12 mph</div><div class="sub">NW, gusts 21</div></div>
+        <svg class="arrow" viewBox="0 0 34 34"><circle cx="17" cy="17" r="15" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.5"/><path d="M17 5 L22 20 L17 17 L12 20 Z" fill="#78aeed" transform="rotate(135 17 17)"/></svg>
+      </div>
+      <div class="hours"><span>10<b>13</b></span><span>11<b>15</b></span><span>12<b>17</b></span><span>1<b>16</b></span><span>2<b>14</b></span></div>
+    </div>
+
+    <div class="w note">
+      <div class="title">Note</div>
+      <div class="lines"><div>Wrap presents</div><div>Call Grandma</div></div>
+    </div>
+  </div>
+
+  <div class="term">
+    <div class="term-head">
+      <span aria-hidden="true">Terminal</span>
+      <button class="copy" type="button" aria-label="Copy the install command">
+        <svg class="i-copy" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5.2" y="5.2" width="8.6" height="8.6" rx="1.6"/><path d="M10.8 5.2V3.8a1.6 1.6 0 0 0-1.6-1.6H3.8a1.6 1.6 0 0 0-1.6 1.6v5.4a1.6 1.6 0 0 0 1.6 1.6h1.4"/></g></svg>
+        <svg class="i-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8.4 6.2 11.6 13.2 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="copy-label" aria-live="polite">Copy</span>
+      </button>
+    </div>
+    <div class="term-body">
+      <span class="prompt">$</span><code class="cmd">flatpak install --user https://brent-holden.github.io/widgetry/widgetry.flatpakref</code>
+    </div>
+  </div>
+
+  <div class="cta">
+    <div class="cta-actions">
+      <a class="install" href="flatpak+https://brent-holden.github.io/widgetry/widgetry.flatpakref">Install for GNOME</a>
+      <a class="source-btn" href="https://github.com/brent-holden/widgetry"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>View source on GitHub</a>
+    </div>
+    <p class="note-p">Or run the command above. Both install from <a href="https://brent-holden.github.io/widgetry/widgetry.flatpakrepo">Widgetry's signed Flatpak repository</a>, and updates arrive with <code>flatpak update</code> and through GNOME Software.</p>
+    <p class="note-p">Prefer a native package? <a href="https://github.com/brent-holden/widgetry/releases/latest">RPM, DEB and Arch packages</a> install the app and the Shell extension system-wide.</p>
+    <p class="req">Needs GNOME Shell 46 or newer. On first launch, choose <strong>Install</strong> in the app’s banner to add the Shell extension, log out and back in once, then choose <strong>Enable</strong>.</p>
+  </div>
+
+  <ul class="features">
+    <li><h2>26 kinds of widget</h2><p>Clocks and world time, CPU, memory, disks, GPU, network, battery, weather and wind, calendar, now playing, notes, top processes, pending updates and more.</p></li>
+    <li><h2>Drag to place</h2><p>Move widgets in the editor's live preview or right on the desktop. They snap to a grid and stay anchored to their corner.</p></li>
+    <li><h2>Your colours</h2><p>Light, dark or frosted glass, any accent and opacity, globally or per widget.</p></li>
+    <li><h2>Light on the shell</h2><p>Widgets are drawn by a small Shell extension that reads one JSON file. Nothing runs that you didn't approve.</p></li>
+  </ul>
+
+  <footer>
+    <a href="https://github.com/brent-holden/widgetry">Source and documentation</a>
+    <span>MIT</span>
+    <a href="https://brent-holden.github.io/">More apps by Brent Holden →</a>
+  </footer>
+</main>
+
+<script>
+  (function () {
+    var btn = document.querySelector('.copy');
+    var cmd = document.querySelector('.cmd');
+    if (!btn || !cmd) return;
+    document.documentElement.classList.add('js');
+    var label = btn.querySelector('.copy-label');
+    var timer;
+    function show(ok) {
+      btn.classList.toggle('done', ok);
+      label.textContent = ok ? 'Copied' : 'Press Ctrl+C';
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        btn.classList.remove('done');
+        label.textContent = 'Copy';
+      }, 2000);
+    }
+    /* Older browsers and non-secure pages: select the text and copy it. */
+    function fallback() {
+      var range = document.createRange();
+      range.selectNodeContents(cmd);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      show(ok);
+    }
+    btn.addEventListener('click', function () {
+      var text = cmd.textContent.trim();
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { show(true); }, fallback);
+      } else {
+        fallback();
+      }
+    });
+  })();
+</script>
+</body>
+</html>

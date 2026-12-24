@@ -385,6 +385,10 @@ async function listOps(dialog, editor) {
     const addDialog = editor.showAddDialog();
     check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
     await sleep(600); // a user picks after the dialog has opened
+    check(JSON.stringify(addDialog.search('music')) === '["now_playing"]', 'gallery search failed');
+    check(!addDialog.rows.disk.visible && addDialog.rows.now_playing.visible, 'search did not filter rows');
+    addDialog.search('');
+    check(addDialog.rows.disk.visible, 'clearing the search did not show every row');
     addDialog.rows.disk.activate();
     check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
@@ -470,6 +474,7 @@ async function zonesAndHosts(dialog, editor) {
 async function everyType(dialog, editor) {
     const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
     const registrySize = editor.registry.size;
+    // One type at a time: every type at once would pass the 40-widget limit.
     for (const type of Object.keys(WIDGET_TYPES)) {
         const id = editor.addWidget(type);
         check(id, `could not add ${type}`);
@@ -480,12 +485,15 @@ async function everyType(dialog, editor) {
         check(editor.editing.groups.get_first_child() !== null, `${type}: empty form`);
         dialog.pop_subpage();
         await until(() => !page.get_mapped());
+        // eslint-disable-next-line no-await-in-loop
+        await landed(`${type} saved`, config => config.widgets.some(widget => widget.id === id), 1000);
+        editor.removeWidget(id);
+        // eslint-disable-next-line no-await-in-loop
+        await landed(`${type} removed`, config => !config.widgets.some(widget => widget.id === id), 1000);
     }
     await sleep(500); // the last page's 'hidden' runs after its transition
     check(editor.registry.size <= registrySize,
-        `opening and closing 23 editor pages grew the registry ${registrySize} -> ${editor.registry.size}`);
-    await landed('all types saved', config => Object.keys(WIDGET_TYPES).every(type =>
-        config.widgets.some(widget => widget.type === type)), 1000);
+        `opening and closing every editor page grew the registry ${registrySize} -> ${editor.registry.size}`);
     steps.push('all-types');
 }
 

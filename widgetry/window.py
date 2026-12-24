@@ -7,6 +7,8 @@ appear on the desktop immediately; there is no separate daemon to manage.
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -24,6 +26,8 @@ from .model import (
     ANCHORS,
     APP_NAME,
     EXTENSION_UUID,
+    SIZES,
+    SIZE_WIDTHS,
     THEMES,
     WIDGET_TYPES,
     ConfigBusy,
@@ -47,6 +51,20 @@ PREVIEW_CSS = b"""
 .widgetry-canvas-hint { font-size: 0.9em; }
 """
 
+
+def _host_path(path: str) -> str:
+    """The real path of a file chosen through the Flatpak document portal.
+
+    Inside the sandbox the chooser returns /run/user/…/doc/… paths that the
+    desktop extension can't use; newer portals record the original path.
+    """
+
+    if "/doc/" not in path:
+        return path
+    try:
+        return os.getxattr(path, "user.document-portal.host-path").decode("utf-8").rstrip("\x00") or path
+    except (OSError, AttributeError, UnicodeDecodeError):
+        return path
 
 class WidgetryWindow(Adw.ApplicationWindow):
     def __init__(self, *, application: Adw.Application, store: ConfigStore):
@@ -104,6 +122,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
 
         add("add-widget", lambda _value: self.show_add_dialog())
         add("import-conky", lambda _value: self.show_import_conky())
+        add("export-layout", lambda _value: self.show_export_layout())
+        add("import-layout", lambda _value: self.show_import_layout())
         add("remove-widget", lambda _value: self.remove_selected())
         add("move-up", lambda _value: self.move_selected(-1))
         add("move-down", lambda _value: self.move_selected(1))
@@ -208,6 +228,11 @@ class WidgetryWindow(Adw.ApplicationWindow):
         section.append("Add Widget…", "win.add-widget")
         section.append("Import Conky Config…", "win.import-conky")
         section.append("Appearance…", "win.appearance")
+        menu.append_section(None, section)
+
+        section = Gio.Menu()
+        section.append("Export Layout…", "win.export-layout")
+        section.append("Import Layout…", "win.import-layout")
         menu.append_section(None, section)
 
         presets = Gio.Menu()
@@ -436,6 +461,20 @@ class WidgetryWindow(Adw.ApplicationWindow):
             lambda row: self._set_field("stack", row.get_text().strip() or None),
         )
         placement.add(stack_row)
+        placement.add(
+            self._spin_row(
+                "Rotate stack (seconds, 0 = off)", 0, 3600, 5, widget.stack_rotate,
+                lambda value: self._set_field("stack_rotate", int(value)),
+            )
+        )
+        placement.add(
+            self._combo_row(
+                "Size",
+                ["Custom", "Small", "Medium", "Large"],
+                0 if widget.size is None else SIZES.index(widget.size) + 1,
+                self._set_size,
+            )
+        )
         placement.add(
             self._spin_row(
                 "Horizontal margin", 0, 4096, 4, widget.x,
@@ -812,8 +851,249 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self._refresh_approval_row()
             group.add(approval)
         else:
-            return None
+            from .optionspec import OPTION_SPEC
+
+            spec = OPTION_SPEC.get(kind)
+            if spec is None:
+                return None
+            if spec.get("description"):
+                group.set_description(spec["description"])
+            for row in spec["rows"]:
+                made = self._spec_row(widget, row)
+                for item in made if isinstance(made, list) else [made]:
+                    group.add(item)
         return group
+
+    # -- Data-driven option rows (optionspec.py) ---------------------------
+    def _spec_row(self, widget: Widget, row: dict) -> Gtk.Widget:
+        key, kind, label = row["key"], row["kind"], row["label"]
+        options = widget.options
+        if kind == "switch":
+            return self._switch_row(label, options[key], lambda value: self._set_option(key, value))
+        if kind == "choice":
+            values = [value for value, _label in row["choices"]]
+            return self._combo_row(
+                label, [text for _value, text in row["choices"]],
+                values.index(options[key]) if options[key] in values else 0,
+                lambda index: self._set_option(key, values[index]))
+        if kind == "int":
+            return self._spin_row(label, row["min"], row["max"], 1, options[key],
+                                  lambda value: self._set_option(key, int(value)))
+        if kind == "place":
+            return self._city_row_for(options)
+        if kind == "text":
+            entry = Adw.EntryRow(title=label)
+            entry.set_text(options[key])
+            entry.set_show_apply_button(True)
+            entry.connect("apply", lambda item: self._set_checked_option(
+                key, item.get_text().strip(), row.get("invalid")))
+            return entry
+        if kind == "list":
+            return self._list_editor(key, label, options[key])
+        if kind == "server":
+            entry = Adw.EntryRow(title=label)
+            entry.set_text(options[key])
+            entry.set_show_apply_button(True)
+            entry.connect("apply", lambda item: self._set_checked_option(
+                key, item.get_text().strip(), row.get("invalid")))
+            return entry
+        if kind == "file":
+            return self._file_row(key, label, options[key], row.get("invalid"), folder=row.get("folder", False))
+        if kind == "secret":
+            return self._secret_row(widget, row)
+        if kind == "plugin":
+            return self._plugin_rows(widget)
+        raise ValueError(f"unknown option row kind: {kind}")
+
+    def _plugin_rows(self, widget: Widget) -> list[Gtk.Widget]:
+        """A choice of reviewed plugins, then the chosen plugin's settings."""
+        from . import plugins
+
+        available = [item["manifest"] for item in plugins.installed() if item["manifest"]]
+        current = widget.options["plugin"]
+        if not available:
+            row = Adw.ActionRow(title="No plugins installed",
+                                subtitle="Install one with: widgetry plugin install hacker-news")
+            row.set_subtitle_selectable(True)
+            return [row]
+        ids = [manifest["id"] for manifest in available]
+        labels = [manifest["name"] for manifest in available]
+        if current not in ids:
+            ids.insert(0, current)
+            labels.insert(0, f"{current} (not installed)" if current else "Choose a plugin")
+
+        def choose(index: int) -> None:
+            chosen = ids[index]
+            target = self.selected_widget()
+            if target is None or chosen == target.options["plugin"] or not chosen:
+                return
+            manifest = next(item for item in available if item["id"] == chosen)
+            target.options["plugin"] = chosen
+            target.options["settings"] = {}
+            if target.title in ("Community Widget",) or target.title in [item["name"] for item in available]:
+                target.title = manifest["name"]
+            target.refresh = float(max(manifest["refresh"], 60))
+            if self._commit():
+                GLib.idle_add(lambda: self._refresh_list(target.id) or False)
+
+        rows: list[Gtk.Widget] = [self._combo_row("Plugin", labels, ids.index(current), choose)]
+        manifest = next((item for item in available if item["id"] == current), None)
+        if manifest is None:
+            return rows
+        about = Adw.ActionRow()
+        about.set_use_markup(False)  # before the text: addresses contain "&"
+        about.set_title(f"{manifest['name']} {manifest['version']}")
+        about.set_subtitle("; ".join(plugins.review_lines(manifest)[1:]))
+        about.set_subtitle_lines(4)
+        rows.append(about)
+        values = plugins.effective_settings(manifest, widget.options["settings"])
+
+        def store(key: str, value: Any) -> bool:
+            target = self.selected_widget()
+            if target is None:
+                return False
+            settings = dict(target.options["settings"])
+            settings[key] = value
+            return self._set_checked_option("settings", settings)
+
+        for setting in manifest["settings"]:
+            key, kind, label = setting["key"], setting["kind"], setting["label"]
+            if kind == "switch":
+                rows.append(self._switch_row(label, values[key], lambda value, key=key: store(key, value)))
+            elif kind == "int":
+                rows.append(self._spin_row(label, setting["min"], setting["max"], 1, values[key],
+                                           lambda value, key=key: store(key, int(value))))
+            elif kind == "choice":
+                choices = setting["choices"]
+                rows.append(self._combo_row(
+                    label, [text for _value, text in choices],
+                    [value for value, _text in choices].index(values[key]),
+                    lambda index, key=key, choices=choices: store(key, choices[index][0])))
+            else:
+                entry = Adw.EntryRow(title=label)
+                entry.set_text(values[key])
+                entry.set_show_apply_button(True)
+
+                def apply(item, key=key, setting=setting):
+                    text = item.get_text().strip()
+                    if not plugins.text_setting_ok(setting, text):
+                        self.toast(f"{setting['label']}: not a valid value")
+                        return
+                    store(key, text)
+
+                entry.connect("apply", apply)
+                rows.append(entry)
+        return rows
+
+    @staticmethod
+    def _secret_bound(widget: Widget, row: dict) -> str:
+        if "bound" in row:
+            return row["bound"]
+        return "|".join(str(widget.options[name]) for name in row["bind"])
+
+    def _secret_row(self, widget: Widget, row: dict) -> Gtk.Widget:
+        """A password row; the value goes to credentials.py, never config.json."""
+
+        from . import credentials
+
+        entry = Adw.PasswordEntryRow()
+        entry.set_show_apply_button(True)
+
+        def title() -> None:
+            current = self.selected_widget() or widget
+            saved = credentials.has(current.id, row["key"], self._secret_bound(current, row))
+            entry.set_title(f"{row['label']} (saved)" if saved else row["label"])
+
+        def apply(item: Adw.PasswordEntryRow) -> None:
+            current = self.selected_widget()
+            if current is None:
+                return
+            value = item.get_text()
+            try:
+                credentials.put(current.id, row["key"], value, self._secret_bound(current, row))
+            except OSError as exc:
+                self.toast(f"Could not save the {row['label'].lower()}: {exc.strerror or exc}")
+                return
+            item.set_text("")
+            title()
+            self.toast(f"{row['label']} saved" if value else f"{row['label']} removed")
+            self.canvas.queue_draw()
+
+        entry.connect("apply", apply)
+        title()
+        return entry
+
+    def _file_row(self, key: str, label: str, value: str, invalid: str | None, *, folder: bool = False) -> Gtk.Widget:
+        entry = Adw.EntryRow(title=label)
+        entry.set_text(value)
+        entry.set_show_apply_button(True)
+        entry.connect("apply", lambda item: self._set_checked_option(
+            key, os.path.expanduser(item.get_text().strip()), invalid))
+        button = Gtk.Button(icon_name="folder-open-symbolic" if folder else "document-open-symbolic",
+                            tooltip_text="Choose a folder" if folder else "Choose a file")
+        button.set_valign(Gtk.Align.CENTER)
+        button.add_css_class("flat")
+
+        def chosen(dialog: Gtk.FileDialog, result: Gio.AsyncResult) -> None:
+            try:
+                file = dialog.select_folder_finish(result) if folder else dialog.open_finish(result)
+            except GLib.Error:
+                return  # cancelled
+            path = _host_path(file.get_path() or "")
+            if path and self._set_checked_option(key, path, invalid):
+                entry.set_text(path)
+
+        def choose(_button: Gtk.Button) -> None:
+            dialog = Gtk.FileDialog(title=label, modal=True)
+            (dialog.select_folder if folder else dialog.open)(self, None, chosen)
+
+        button.connect("clicked", choose)
+        entry.add_suffix(button)
+        return entry
+
+    def _set_checked_option(self, key: str, value: Any, invalid: str | None = None) -> bool:
+        widget = self.selected_widget()
+        if widget is None:
+            return False
+        previous = widget.options.get(key)
+        widget.options[key] = value
+        try:
+            widget.validate()
+        except ConfigError as exc:
+            widget.options[key] = previous
+            self.toast(invalid or str(exc))
+            return False
+        self._commit()
+        return True
+
+    def _list_editor(self, key: str, label: str, items: list[str]) -> Gtk.Widget:
+        from .model import _LIST_OPTIONS, MAX_LIST_ITEMS
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        caption = Gtk.Label(label=label, xalign=0)
+        caption.add_css_class("caption-heading")
+        box.append(caption)
+        view = Gtk.TextView()
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.set_monospace(True)
+        for side in ("left", "right", "top", "bottom"):
+            getattr(view, f"set_{side}_margin")(8)
+        view.get_buffer().set_text("\n".join(items))
+        view.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        pattern = _LIST_OPTIONS[key][0]
+
+        def changed(buffer: Gtk.TextBuffer) -> None:
+            lines = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).splitlines()
+            values = [line.strip() for line in lines if line.strip()]
+            valid = [value for value in values if re.fullmatch(pattern, value)][:MAX_LIST_ITEMS]
+            if valid != self.selected_widget().options.get(key):
+                self._set_option(key, valid)
+
+        view.get_buffer().connect("changed", changed)
+        frame = Gtk.Frame()
+        frame.set_child(view)
+        box.append(frame)
+        return box
 
     # -- Extended widget settings ----------------------------------------
     def _on_netperf_target(self, index: int) -> None:
@@ -1000,12 +1280,25 @@ class WidgetryWindow(Adw.ApplicationWindow):
             widget, height_of(widget), self.config.widgets, area, scale, height_of
         )
 
+    def _set_size(self, index: int) -> None:
+        widget = self.selected_widget()
+        if widget is None:
+            return
+        if index == 0:
+            widget.size = None
+        else:
+            widget.size = SIZES[index - 1]
+            widget.width = SIZE_WIDTHS[widget.size]
+        self._commit()
+
     def _set_field(self, field: str, value: Any) -> None:
         widget = self.selected_widget()
         if widget is None:
             return
         previous = getattr(widget, field)
         setattr(widget, field, value)
+        if field == "width" and widget.size is not None:
+            widget.size = None
         if field == "anchor" and value != previous:
             widget.x, widget.y = self._next_open_position(widget)
         self._commit()
@@ -1313,43 +1606,242 @@ class WidgetryWindow(Adw.ApplicationWindow):
             message += f" ({len(parsed['warnings'])} warning(s))"
         self.toast(message)
 
-    def show_add_dialog(self) -> None:
-        dialog = Adw.MessageDialog(
+    def show_export_layout(self) -> None:
+        dialog = Gtk.FileDialog(title="Export Layout", initial_name="widgetry-layout.json")
+        dialog.save(self, None, self._on_export_file)
+
+    def _on_export_file(self, dialog: Gtk.FileDialog, result) -> None:
+        from .layouts import dumps, export_bundle
+
+        try:
+            file = dialog.save_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if file is None:
+            return
+        payload = dumps(export_bundle(self.config)).encode("utf-8")
+        try:
+            file.replace_contents(payload, None, False, Gio.FileCreateFlags.REPLACE_DESTINATION, None)
+        except GLib.Error as exc:
+            self.toast(f"Could not export the layout: {exc.message}")
+            return
+        self.toast(f"Exported {len(self.config.widgets)} widget(s), without passwords or local files")
+
+    def show_import_layout(self) -> None:
+        dialog = Gtk.FileDialog(title="Import Layout")
+        dialog.open(self, None, self._on_import_layout_file)
+
+    def _on_import_layout_file(self, dialog: Gtk.FileDialog, result) -> None:
+        from .layouts import MAX_BUNDLE_BYTES, parse_bundle
+
+        try:
+            file = dialog.open_finish(result)
+        except GLib.Error:
+            return  # cancelled
+        if file is None:
+            return
+        try:
+            _ok, payload, _etag = file.load_contents(None)
+            if len(payload) > MAX_BUNDLE_BYTES:
+                raise ValidationError("the file is too large")
+            bundle = parse_bundle(json.loads(bytes(payload).decode("utf-8")))
+        except (GLib.Error, UnicodeDecodeError, json.JSONDecodeError, ConfigError) as exc:
+            self.toast(f"Could not read the layout: {getattr(exc, 'message', exc)}")
+            return
+        ask = Adw.MessageDialog(
             transient_for=self,
-            heading="Add a Widget",
-            body="Pick something useful, interesting, or both.",
+            heading="Import Layout",
+            body=f"The file has {len(bundle.widgets)} widget(s). Add them to this layout, "
+                 "or replace this layout and its appearance?",
         )
-        dialog.add_response("cancel", "Cancel")
-        dialog.add_response("add", "Add Widget")
-        dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
-        dialog.set_default_response("add")
-        dialog.set_close_response("cancel")
+        ask.add_response("cancel", "Cancel")
+        ask.add_response("replace", "Replace")
+        ask.add_response("add", "Add Widgets")
+        ask.set_response_appearance("replace", Adw.ResponseAppearance.DESTRUCTIVE)
+        ask.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED)
+        ask.set_default_response("add")
+        ask.set_close_response("cancel")
+        ask.connect("response", lambda _dialog, response: self._import_layout(bundle, response))
+        ask.present()
 
-        listbox = Gtk.ListBox()
-        listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        listbox.add_css_class("boxed-list")
-        for kind, info in WIDGET_TYPES.items():
-            row = Adw.ActionRow(title=info["name"], subtitle=info["description"])
-            row.set_activatable(True)
+    def _import_layout(self, bundle, response: str) -> None:
+        from .layouts import import_bundle
+
+        if response not in ("add", "replace"):
+            return
+        widgets, appearance = list(self.config.widgets), self.config.appearance
+        try:
+            notes = import_bundle(self.config, bundle, replace=response == "replace")
+        except ConfigError as exc:
+            self.config.widgets, self.config.appearance = widgets, appearance
+            self.toast(f"Could not import the layout: {exc}")
+            return
+        if not self._commit():
+            return
+        kept = {widget.id for widget in self.config.widgets}
+        for widget in widgets:
+            if widget.id not in kept:
+                self._forget_secrets(widget.id)
+        if self.selected_id not in kept:
+            self.selected_id = self.config.widgets[0].id if self.config.widgets else None
+        self._refresh_list(self.selected_id)
+        message = f"Imported {len(bundle.widgets)} widget(s)"
+        if notes:
+            message += f"; {len(notes)} need a local file or command"
+        self.toast(message)
+
+    def show_add_dialog(self) -> None:
+        from .gallery import CATEGORIES, gather_signals, search, suggest
+
+        dialog = Adw.Window(transient_for=self, modal=True, title="Add a Widget",
+                            default_width=820, default_height=620)
+        self._gallery = dialog
+        toolbar = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        entry = Gtk.SearchEntry(placeholder_text="Search widgets", hexpand=True)
+        entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search widgets"])
+        header.set_title_widget(entry)
+        toolbar.add_top_bar(header)
+
+        page = Adw.PreferencesPage(hexpand=True)
+        rows: dict[str, list[Adw.ActionRow]] = {}
+        groups: list[tuple[Adw.PreferencesGroup, list[str]]] = []
+        state = {"kind": None}
+
+        preview = Gtk.DrawingArea(content_width=300, content_height=240, valign=Gtk.Align.START)
+        name = Gtk.Label(xalign=0, wrap=True, css_classes=["title-3"])
+        about = Gtk.Label(xalign=0, wrap=True, css_classes=["dim-label"])
+        add_button = Gtk.Button(label="Add Widget", css_classes=["suggested-action", "pill"],
+                                halign=Gtk.Align.START, sensitive=False)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, width_request=332,
+                       margin_top=18, margin_bottom=18, margin_start=6, margin_end=18)
+        for item in (preview, name, about, add_button):
+            side.append(item)
+
+        def add(kind: str) -> None:
+            dialog.close()
+            self.add_widget(kind)
+
+        def show(kind: str) -> None:
+            state["kind"] = kind
+            info = WIDGET_TYPES[kind]
+            name.set_label(info["name"])
+            about.set_label(info["description"])
+            add_button.set_sensitive(True)
+            preview.queue_draw()
+
+        def draw(_area, cr, width: int, _height: int) -> None:
+            kind = state["kind"]
+            if kind is None:
+                return
+            height = self._draw_preview(cr, kind, width)
+            if height and preview.get_content_height() != height:
+                GLib.idle_add(lambda: preview.set_content_height(height) or False)
+
+        preview.set_draw_func(draw)
+        add_button.connect("clicked", lambda _button: state["kind"] and add(state["kind"]))
+
+        def make_row(kind: str, subtitle: str | None = None) -> Adw.ActionRow:
+            info = WIDGET_TYPES[kind]
+            row = Adw.ActionRow(title=info["name"], subtitle=subtitle or info["description"],
+                                activatable=True, use_markup=False)
             row.add_prefix(Gtk.Image.new_from_icon_name(info["icon"]))
-            row.widget_type = kind
-            listbox.append(row)
-        listbox.select_row(listbox.get_row_at_index(0))
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_min_content_height(330)
-        scroll.set_child(listbox)
-        dialog.set_extra_child(scroll)
+            plus = Gtk.Button(icon_name="list-add-symbolic", valign=Gtk.Align.CENTER,
+                              css_classes=["flat"], tooltip_text=f"Add {info['name']}")
+            plus.update_property([Gtk.AccessibleProperty.LABEL], [f"Add {info['name']}"])
+            plus.connect("clicked", lambda _button: add(kind))
+            row.add_suffix(plus)
+            row.connect("activated", lambda _row: show(kind))
+            rows.setdefault(kind, []).append(row)
+            return row
 
-        def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
-            if response == "add":
-                row = listbox.get_selected_row()
-                if row is not None:
-                    self.add_widget(row.widget_type)
-            dialog.destroy()
+        existing = [widget.type for widget in self.config.widgets]
+        try:
+            apps = [app.get_id() for app in Gio.AppInfo.get_all() if app.get_id()]
+        except GLib.Error:
+            apps = []
+        picks = suggest(gather_signals(apps), existing)
+        suggested = Adw.PreferencesGroup(title="Suggested for You")
+        for kind, reason in picks:
+            suggested.add(make_row(kind, reason))
+        if picks:
+            page.add(suggested)
+        for _category, label, types in CATEGORIES:
+            group = Adw.PreferencesGroup(title=GLib.markup_escape_text(label))
+            for kind in types:
+                group.add(make_row(kind))
+            page.add(group)
+            groups.append((group, types))
 
-        dialog.connect("response", on_response)
+        empty = Adw.StatusPage(icon_name="edit-find-symbolic", title="No Widgets Found",
+                               description="Try another word, such as weather, music or disk.",
+                               visible=False, vexpand=True)
+
+        def on_search(_entry) -> None:
+            query = entry.get_text()
+            found = set(search(query))
+            for kind, items in rows.items():
+                for row in items:
+                    row.set_visible(kind in found)
+            suggested.set_visible(not query.strip() and bool(picks))
+            for group, types in groups:
+                group.set_visible(any(kind in found for kind in types))
+            page.set_visible(bool(found))
+            empty.set_visible(not found)
+
+        entry.connect("search-changed", on_search)
+
+        def on_activate(_entry) -> None:
+            found = search(entry.get_text())
+            if found and entry.get_text().strip():
+                add(found[0])
+
+        entry.connect("activate", on_activate)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        lists = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        lists.append(page)
+        lists.append(empty)
+        body.append(lists)
+        body.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        body.append(side)
+        toolbar.set_content(body)
+        dialog.set_content(toolbar)
+        first = picks[0][0] if picks else CATEGORIES[0][2][0]
+        show(first)
+        dialog.connect("close-request", lambda _window: setattr(self, "_gallery", None) or False)
         dialog.present()
+        entry.grab_focus()
+
+    # Data a gallery preview may show: local readings only. Types that would
+    # go online or run something show their empty state instead.
+    _PREVIEW_OFFLINE = {"weather", "wind", "netperf", "command", "updates", "devices"}
+
+    def _draw_preview(self, cr, kind: str, width: int) -> int:
+        """Draws `kind` as it would look with this layout's appearance;
+        returns the height it needs."""
+        from datetime import datetime as _datetime
+
+        from . import livecards
+        from .render import draw_card, high_contrast, palette_for, view_model
+
+        widget = Widget.create(kind)
+        widget.width = min(widget.width, width - 2 * 16)
+        canvas = self.canvas
+        offline = kind in self._PREVIEW_OFFLINE or kind in livecards.TYPES
+        try:
+            model = view_model(
+                widget, canvas.snapshot, canvas.history, _datetime.now(),
+                clock_format=canvas._clock_format(), weather=None,
+                data=None if offline else canvas._data(widget),
+            )
+        except Exception:  # noqa: BLE001 - a preview must never break the dialog
+            return 0
+        colors = palette_for(widget, self.config.appearance, canvas._dark())
+        if canvas._high_contrast():
+            colors = high_contrast(colors)
+        cr.translate(16, 12)
+        return int(draw_card(cr, model, widget.width, colors)) + 24
 
     def add_widget(self, kind: str) -> None:
         if self.store.read_only:
@@ -1366,6 +1858,15 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self.selected_id = widget.id
         self._refresh_list(widget.id)
         self.toast(f"Added {widget.title}")
+
+    @staticmethod
+    def _forget_secrets(widget_id: str) -> None:
+        from . import credentials
+
+        try:
+            credentials.forget(widget_id)
+        except OSError:
+            pass  # nothing stored, or the file is unreadable: nothing to leak either way
 
     def remove_selected(self) -> None:
         widget = self.selected_widget()
@@ -1387,6 +1888,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
         def on_response(_dialog: Adw.MessageDialog, response: str) -> None:
             if response == "remove":
                 self.config.remove(widget.id)
+                self._forget_secrets(widget.id)
                 self.selected_id = None
                 try:
                     self._save_store()
@@ -1488,6 +1990,12 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 lambda value: self._set_appearance("blur", value),
             )
         )
+        power = self._switch_row(
+            "Save power", appearance.power_saving,
+            lambda value: self._set_appearance("power_saving", value),
+        )
+        power.set_subtitle("Update less often on battery; pause while idle or under a fullscreen app")
+        group.add(power)
         box.append(group)
         dialog.set_extra_child(box)
         dialog.connect("response", lambda d, _r: d.destroy())
@@ -1589,7 +2097,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
             comments="Friendly, configurable desktop widgets for Fedora and GNOME.",
             website="https://github.com/brent-holden/widgetry",
             issue_url="https://github.com/brent-holden/widgetry/issues",
-            license_type=Gtk.License.MIT,
+            license_type=Gtk.License.MIT_X11,
         )
         about.present()
 

@@ -1,0 +1,8 @@
+<configuration version="37">
+    <folder id="abcd-1234" label="Documents" path="/home/user/Documents" type="sendreceive"></folder>
+    <gui enabled="true" tls="false" debugging="false">
+        <address>127.0.0.1:8384</address>
+        <apikey>kAzE4qNnFx9Pr2sBdGvtJyLwH7uZmXcD</apikey>
+        <theme>default</theme>
+    </gui>
+</configuration>

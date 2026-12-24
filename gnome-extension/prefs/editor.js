@@ -12,9 +12,13 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
+import {forgetSecrets} from '../lib/credentials.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
+import {Online} from '../lib/online.js';
+import {PhotoFolders} from '../lib/photos.js';
+import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
 import {palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
@@ -125,18 +129,30 @@ export class Editor {
         });
         this.stats = registry.own(new StatsProvider());
         this.providers = registry.own(new Providers(type => this.scene?.refreshType(type)));
+        this.online = registry.own(new Online(type => this.scene?.refreshType(type)));
         this.weather = registry.own(new WeatherService(() => this.scene?.refreshType('weather')));
-        this.calendar = registry.own(new CalendarCopy(() => this.scene?.refreshType('calendar')));
+        this.calendar = registry.own(new CalendarCopy(() => {
+            this.scene?.refreshType('calendar');
+            this.scene?.refreshType('next_meeting');
+        }));
         this.disks = registry.own(new DiskReader());
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
         this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
+        this.photoArt = registry.own(new ArtLoader(() => this.scene?.refreshType('photo'), {size: 720, maxCached: 8}));
+        this.photos = registry.own(new PhotoFolders(() => this.scene?.refreshType('photo')));
+        // The desktop's timers, read from $XDG_RUNTIME_DIR; the card's buttons work on the desktop.
+        this.timers = registry.own(new PomodoroTimers({
+            readOnly: true, onChange: () => this.scene?.refreshType('pomodoro'),
+        }));
         this.backdrops = this._interface
             ? registry.own(new BackdropManager(this._interface, () => this._redraw()))
             : null;
         this.scene = registry.own(new Scene({
             stats: this.stats, disks: this.disks, gpu: this.gpu, providers: this.providers,
-            weather: this.weather, calendar: this.calendar, art: path => this.art.surface(path),
+            online: this.online, weather: this.weather, calendar: this.calendar,
+            art: path => this.art.surface(path),
+            timers: this.timers, photos: this.photos, photoArt: path => this.photoArt.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
         }));
@@ -263,8 +279,13 @@ export class Editor {
         };
         const blur = new Adw.SwitchRow({title: 'Frosted glass', active: appearance.blur});
         blur.connect('notify::active', () => set('blur', blur.get_active()));
+        const power = new Adw.SwitchRow({
+            title: 'Save power', active: appearance.power_saving !== false,
+            subtitle: 'Update less often on battery; pause while idle or under a fullscreen app',
+        });
+        power.connect('notify::active', () => set('power_saving', power.get_active()));
         this.appearanceRows = {theme, accent, scale: spin('Scale', 0.75, 2, appearance.scale, 'scale'),
-            opacity: spin('Opacity', 0.25, 1, appearance.opacity, 'opacity'), blur};
+            opacity: spin('Opacity', 0.25, 1, appearance.opacity, 'opacity'), blur, power};
         for (const row of Object.values(this.appearanceRows))
             group.add(row);
         this.appearanceGroup = group;
@@ -569,7 +590,10 @@ export class Editor {
     }
 
     removeWidget(id) {
-        return this.apply(ops.removeWidget(id), {structure: true});
+        const removed = this.apply(ops.removeWidget(id), {structure: true});
+        if (removed)
+            forgetSecrets(id);
+        return removed;
     }
 
     applyPreset(name) {
@@ -579,7 +603,8 @@ export class Editor {
 
     // -- Dialogs ---------------------------------------------------------------
     showAddDialog() {
-        this.dialog = addWidgetDialog(type => this.addWidget(type));
+        this.dialog = addWidgetDialog(type => this.addWidget(type),
+            (this.store.config?.widgets ?? []).map(widget => widget.type));
         this.dialog.present(this.window);
         return this.dialog;
     }

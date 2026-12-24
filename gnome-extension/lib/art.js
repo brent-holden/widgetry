@@ -1,6 +1,7 @@
-// Album art for the Now Playing card: local files only (file:// URLs from
-// MPRIS), decoded off the main thread at 128 px and cached per path. Used by
-// the desktop and the preferences preview through Scene's art source.
+// Local images decoded off the main thread and cached per path: album art for
+// the Now Playing card (file:// URLs from MPRIS, 128 px) and Photo Frame
+// pictures (a larger size). Used by the desktop and the preferences preview
+// through Scene's art sources.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -13,8 +14,10 @@ const MAX_CACHED = 16;
 export class ArtLoader {
     // onReady() runs when a new image has been decoded. `directory` is where
     // pixbufToSurface may put its temporary PNG ($XDG_RUNTIME_DIR by default).
-    constructor(onReady, {directory = null} = {}) {
+    constructor(onReady, {directory = null, size = 128, maxCached = MAX_CACHED} = {}) {
         this._onReady = onReady;
+        this._size = size;
+        this._maxCached = maxCached;
         this._directory = directory;
         this._art = new Map();
         this._cancellable = new Gio.Cancellable();
@@ -26,7 +29,7 @@ export class ArtLoader {
             return null;
         if (this._art.has(path))
             return this._art.get(path);
-        if (this._art.size > MAX_CACHED)
+        if (this._art.size > this._maxCached)
             this._art.clear();
         this._art.set(path, null);
         const cancellable = this._cancellable;
@@ -37,7 +40,7 @@ export class ArtLoader {
             } catch (_error) {
                 return;
             }
-            GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, 128, 128, true, cancellable,
+            GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, this._size, this._size, true, cancellable,
                 (_source, loaded) => {
                     closeStream(stream);
                     try {

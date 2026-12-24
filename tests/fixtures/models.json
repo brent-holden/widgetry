@@ -1,4 +1,261 @@
 {
+ "aq-europe-pollen": {
+  "empty": "",
+  "fraction": 0.18,
+  "headline": "18",
+  "headline_detail": "Good · European AQI",
+  "headline_good": true,
+  "kind": "air_quality",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "5.3 µg/m³"
+   },
+   {
+    "label": "Coarse particles (PM10)",
+    "value": "9.1 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "82 µg/m³"
+   },
+   {
+    "detail": "35 grains/m³",
+    "label": "Grass pollen",
+    "value": "Moderate"
+   },
+   {
+    "detail": "212 grains/m³",
+    "label": "Birch pollen",
+    "value": "Very high"
+   },
+   {
+    "detail": "3 grains/m³",
+    "label": "Mugwort pollen",
+    "value": "Low"
+   }
+  ],
+  "title": "Air Quality"
+ },
+ "aq-loading": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "loading…",
+  "kind": "air_quality",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Air Quality"
+ },
+ "aq-no-city": {
+  "fraction": null,
+  "kind": "air_quality",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
+  "title": "Air Quality",
+  "value": "Pick a city"
+ },
+ "aq-no-pollen-row": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "No data · US AQI",
+  "headline_good": false,
+  "kind": "air_quality",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "14.2 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "48 µg/m³"
+   }
+  ],
+  "title": "Air Quality"
+ },
+ "aq-us": {
+  "empty": "",
+  "fraction": 0.19,
+  "headline": "57",
+  "headline_detail": "Moderate · US AQI",
+  "headline_good": false,
+  "kind": "air_quality",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "14.2 µg/m³"
+   },
+   {
+    "label": "Coarse particles (PM10)",
+    "value": "19.8 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "48 µg/m³"
+   }
+  ],
+  "title": "Air Quality"
+ },
+ "backup-dejadup-late-failed": {
+  "empty": "",
+  "fraction": 1.0,
+  "headline": "12 d",
+  "headline_detail": "since the last backup · warn after 3 d",
+  "headline_good": false,
+  "kind": "backup",
+  "layout": "list",
+  "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Dec 10 9:00 PM"
+   },
+   {
+    "detail": "did not finish",
+    "label": "Last attempt",
+    "tone": "bad",
+    "value": "5 h ago"
+   },
+   {
+    "detail": "automatic backups are off",
+    "label": "Schedule",
+    "value": "Manual"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-dejadup-ok": {
+  "empty": "",
+  "fraction": 0.0714,
+  "headline": "11 h",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Today 02:37"
+   },
+   {
+    "label": "Schedule",
+    "value": "every 7 days"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-loading": {
+  "empty": "Looking for backups…",
+  "fraction": null,
+  "kind": "backup",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Backup"
+ },
+ "backup-missing-stamp": {
+  "fraction": null,
+  "kind": "backup",
+  "layout": "big",
+  "primary": "Check the file in Widgetry",
+  "refreshable": true,
+  "title": "Backup",
+  "value": "File not found"
+ },
+ "backup-never": {
+  "empty": "",
+  "fraction": null,
+  "headline": "Never",
+  "headline_detail": "no backup yet",
+  "headline_good": false,
+  "kind": "backup",
+  "layout": "list",
+  "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "tone": "bad",
+    "value": "Never"
+   },
+   {
+    "detail": "did not finish",
+    "label": "Last attempt",
+    "tone": "bad",
+    "value": "37 min ago"
+   },
+   {
+    "label": "Schedule",
+    "value": "every 7 days"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-none": {
+  "fraction": null,
+  "kind": "backup",
+  "layout": "big",
+  "primary": "Set up Déjà Dup, or choose a stamp file in Widgetry",
+  "refreshable": true,
+  "title": "Backup",
+  "value": "No backups"
+ },
+ "backup-stamp": {
+  "empty": "",
+  "fraction": 0.0001,
+  "headline": "Now",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "done",
+    "label": "Last backup",
+    "value": "Today 14:36"
+   }
+  ],
+  "title": "Backup"
+ },
+ "backup-yesterday-daily": {
+  "empty": "",
+  "fraction": 0.088,
+  "headline": "14 h",
+  "headline_detail": "since the last backup · warn after 7 d",
+  "headline_good": true,
+  "kind": "backup",
+  "layout": "list",
+  "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Déjà Dup",
+    "label": "Last backup",
+    "value": "Yesterday 23:50"
+   },
+   {
+    "label": "Schedule",
+    "value": "daily"
+   }
+  ],
+  "title": "Backup"
+ },
  "battery-absent": {
   "fraction": null,
   "kind": "battery",
@@ -43,6 +300,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -63,6 +321,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 00:00",
@@ -100,6 +359,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 12:00 AM",
@@ -130,6 +390,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -143,6 +404,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -156,6 +418,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [],
   "show_month": true,
   "sunday_first": false,
@@ -176,6 +439,7 @@
   "fraction": null,
   "kind": "calendar",
   "layout": "calendar",
+  "link": "app:org.gnome.Calendar",
   "rows": [
    {
     "detail": "Today · 00:00",
@@ -191,6 +455,72 @@
   "title": "Calendar",
   "today": "2026-12-23",
   "weeks": 5
+ },
+ "clipboard-blank": {
+  "buttons": [
+   {
+    "id": "clear",
+    "label": "Clear history"
+   }
+  ],
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [
+   {
+    "action": "copy:0",
+    "detail": "just now",
+    "label": "(blank)"
+   }
+  ],
+  "title": "Clipboard"
+ },
+ "clipboard-empty": {
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [],
+  "title": "Clipboard"
+ },
+ "clipboard-items": {
+  "buttons": [
+   {
+    "id": "clear",
+    "label": "Clear history"
+   }
+  ],
+  "empty": "Nothing copied yet",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [
+   {
+    "action": "copy:0",
+    "detail": "just now",
+    "label": "ssh me@example.org"
+   },
+   {
+    "action": "copy:1",
+    "detail": "3 lines · 17 min ago",
+    "label": "first line"
+   },
+   {
+    "action": "copy:2",
+    "detail": "2 h ago",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+   }
+  ],
+  "title": "Clipboard"
+ },
+ "clipboard-preview": {
+  "empty": "Copied text appears here on the desktop",
+  "fraction": null,
+  "kind": "clipboard",
+  "layout": "list",
+  "rows": [],
+  "title": "Clipboard"
  },
  "clock-12h-after-midnight": {
   "fraction": null,
@@ -507,6 +837,78 @@
   "title": "Disk",
   "value": "Unavailable"
  },
+ "email-auth": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "imap.example.com did not accept the password",
+  "refreshable": true,
+  "title": "Email",
+  "value": "Sign-in failed"
+ },
+ "email-loading": {
+  "empty": "Checking mail…",
+  "fraction": null,
+  "kind": "email",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Email"
+ },
+ "email-no-password": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "Enter your imap.example.com password in Widgetry",
+  "refreshable": true,
+  "title": "Email",
+  "value": "Add a password"
+ },
+ "email-unread": {
+  "empty": "",
+  "fraction": null,
+  "headline": "1,234",
+  "headline_detail": "unread in INBOX · 56,789 messages",
+  "headline_good": false,
+  "kind": "email",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "imap.example.com · checked 7 min ago",
+    "label": "me@example.com",
+    "value": ""
+   }
+  ],
+  "title": "Email"
+ },
+ "email-unset": {
+  "fraction": null,
+  "kind": "email",
+  "layout": "big",
+  "primary": "Enter your IMAP server in Widgetry",
+  "refreshable": true,
+  "title": "Email",
+  "value": "Set up email"
+ },
+ "email-zero": {
+  "empty": "",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "unread in Work · 3 messages",
+  "headline_good": true,
+  "kind": "email",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "imap.example.com · checked just now",
+    "label": "me@example.com",
+    "value": ""
+   }
+  ],
+  "title": "Email"
+ },
  "fact-fedora": {
   "align": "left",
   "fraction": null,
@@ -533,6 +935,69 @@
   "secondary": "A new discovery tomorrow",
   "title": "Daily Discovery",
   "value": "Linux memory marked as cache or buffers can usually be reclaimed for applications."
+ },
+ "github-auth": {
+  "fraction": null,
+  "kind": "github",
+  "layout": "big",
+  "primary": "GitHub did not accept the token",
+  "refreshable": true,
+  "title": "Github",
+  "value": "Sign-in failed"
+ },
+ "github-caught-up": {
+  "empty": "",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "All caught up · checked just now",
+  "headline_good": true,
+  "kind": "github",
+  "layout": "list",
+  "link": "https://github.com/notifications",
+  "refreshable": true,
+  "rows": [],
+  "title": "Github"
+ },
+ "github-list": {
+  "empty": "",
+  "fraction": null,
+  "headline": "3",
+  "headline_detail": "unread · checked 7 min ago",
+  "headline_good": false,
+  "kind": "github",
+  "layout": "list",
+  "link": "https://github.com/notifications",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "brent-holden/widgetry · review requested · 17 min ago",
+    "label": "Add rotating stacks",
+    "link": "https://github.com/brent-holden/widgetry/pull/42"
+   },
+   {
+    "detail": "gnome/gtk · mention · 2 d ago",
+    "label": "Crash when offline"
+   }
+  ],
+  "title": "Github"
+ },
+ "github-loading": {
+  "empty": "Loading notifications…",
+  "fraction": null,
+  "kind": "github",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Github"
+ },
+ "github-no-token": {
+  "fraction": null,
+  "kind": "github",
+  "layout": "big",
+  "primary": "Enter your GitHub token in Widgetry",
+  "refreshable": true,
+  "title": "Github",
+  "value": "Add a token"
  },
  "gpu-amd-asleep": {
   "fraction": null,
@@ -597,6 +1062,187 @@
   "secondary": "0 B of 16.0 GB · 45°C",
   "title": "Gpu",
   "value": "4%"
+ },
+ "ha-loading": {
+  "empty": "Connecting to Home Assistant…",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Home Assistant"
+ },
+ "ha-no-entities": {
+  "empty": "Add entities in Widgetry",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Home Assistant"
+ },
+ "ha-states": {
+  "empty": "No entities",
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "list",
+  "link": "http://homeassistant.local:8123",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Living room",
+    "value": "21.4 °C"
+   },
+   {
+    "label": "Porch light",
+    "tone": "good",
+    "value": "On"
+   },
+   {
+    "label": "binary_sensor.door",
+    "tone": "bad",
+    "value": "Unavailable"
+   },
+   {
+    "label": "Humidity",
+    "value": "-3%"
+   },
+   {
+    "label": "Front door",
+    "value": "Not home"
+   },
+   {
+    "detail": "Not found",
+    "label": "sensor.missing",
+    "value": "–"
+   }
+  ],
+  "title": "Home Assistant"
+ },
+ "ha-unreachable": {
+  "fraction": null,
+  "kind": "home_assistant",
+  "layout": "big",
+  "primary": "Can't reach Home Assistant",
+  "refreshable": true,
+  "title": "Home Assistant",
+  "value": "Offline"
+ },
+ "iss-data": {
+  "empty": "",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "over 44.0°N 63.5°W · 27,570 km/h",
+    "label": "ISS",
+    "value": "637 km away"
+   },
+   {
+    "detail": "Unlikely at your latitude",
+    "fraction": 0.5189,
+    "label": "Aurora",
+    "level": "cpu",
+    "value": "Kp 4.7"
+   }
+  ],
+  "title": "Iss"
+ },
+ "iss-loading": {
+  "empty": "Looking up the ISS…",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Iss"
+ },
+ "iss-missing": {
+  "empty": "",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Position unavailable",
+    "label": "ISS",
+    "value": "–"
+   },
+   {
+    "detail": "No space weather data",
+    "fraction": null,
+    "label": "Aurora",
+    "level": "cpu",
+    "value": "–"
+   }
+  ],
+  "title": "Iss"
+ },
+ "iss-no-city": {
+  "fraction": null,
+  "kind": "iss",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
+  "title": "Iss",
+  "value": "Pick a city"
+ },
+ "meeting-free": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "No meetings in the next 2 h",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "Free"
+ },
+ "meeting-next-12h": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Standup",
+  "secondary": "Today 3:00 PM–3:15 PM",
+  "title": "Next Meeting",
+  "value": "in 22 min"
+ },
+ "meeting-no-calendars": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Add a calendar in Settings → Online Accounts",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "No calendars"
+ },
+ "meeting-no-extension": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Events appear once the desktop extension is running",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "–"
+ },
+ "meeting-now": {
+  "fraction": 0.2361,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Untitled event",
+  "secondary": "ends in 22 min · 14:30–15:00",
+  "title": "Next Meeting",
+  "value": "Now"
+ },
+ "meeting-tomorrow": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Planning",
+  "secondary": "Tomorrow 09:30–11:00",
+  "title": "Next Meeting",
+  "value": "in 17 h 30 min"
  },
  "memory-data": {
   "fraction": 0.626,
@@ -863,6 +1509,558 @@
   "title": "Now Playing",
   "value": "Live radio"
  },
+ "packages-empty": {
+  "empty": "Add tracking numbers in Widgetry",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Packages"
+ },
+ "packages-list": {
+  "empty": "No parcels",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "arrives today · Boston, MA · 2 h ago",
+    "label": "Boots",
+    "link": "https://www.ship24.com/tracking?p=1Z999AA10123456784",
+    "value": "Out for delivery"
+   },
+   {
+    "detail": "1 d ago",
+    "label": "9400111899223397623910",
+    "link": "https://www.ship24.com/tracking?p=9400111899223397623910",
+    "tone": "good",
+    "value": "Delivered"
+   },
+   {
+    "detail": "No updates for LX123456789DE",
+    "label": "Gift",
+    "value": "–"
+   },
+   {
+    "detail": "arrives Jan 4",
+    "label": "Late",
+    "link": "https://www.ship24.com/tracking?p=AB1234567",
+    "value": "In transit"
+   }
+  ],
+  "title": "Packages"
+ },
+ "packages-loading": {
+  "empty": "Tracking parcels…",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Packages"
+ },
+ "packages-no-key": {
+  "fraction": null,
+  "kind": "packages",
+  "layout": "big",
+  "primary": "Enter your Ship24 API key in Widgetry",
+  "refreshable": true,
+  "title": "Packages",
+  "value": "Add a API key"
+ },
+ "packages-problem": {
+  "empty": "No parcels",
+  "fraction": null,
+  "kind": "packages",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "arrives Sat",
+    "label": "AB1234567",
+    "link": "https://www.ship24.com/tracking?p=AB1234567",
+    "tone": "bad",
+    "value": "Problem"
+   }
+  ],
+  "title": "Packages"
+ },
+ "photo-empty": {
+  "fraction": null,
+  "kind": "photo",
+  "layout": "big",
+  "primary": "Add JPEG, PNG or WebP files to /home/me/Pictures",
+  "title": "Photo",
+  "value": "No pictures"
+ },
+ "photo-loading": {
+  "art_path": null,
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "title": "Photo",
+  "value": "Loading pictures…"
+ },
+ "photo-missing": {
+  "fraction": null,
+  "kind": "photo",
+  "layout": "big",
+  "primary": "Check the folder in Widgetry",
+  "title": "Photo",
+  "value": "Folder not found"
+ },
+ "photo-narrow": {
+  "art_path": "/home/me/Pictures/c.JPEG",
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "c.JPEG"
+ },
+ "photo-ordered-caption": {
+  "art_path": "/home/me/Pictures/a.png",
+  "caption": "a",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "a.png"
+ },
+ "photo-shuffle": {
+  "art_path": "/home/me/Pictures/a.png",
+  "caption": "",
+  "fraction": null,
+  "kind": "photo",
+  "layout": "photo",
+  "next": true,
+  "title": "Photo",
+  "value": "a.png"
+ },
+ "pihole-disabled-partial": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "of queries blocked · checked just now",
+  "headline_good": false,
+  "kind": "pihole",
+  "layout": "list",
+  "link": "http://pi.hole/admin/",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Blocking",
+    "tone": "bad",
+    "value": "Disabled"
+   },
+   {
+    "label": "Queries today",
+    "value": "12"
+   },
+   {
+    "label": "Blocked today",
+    "value": "–"
+   },
+   {
+    "label": "Domains on blocklists",
+    "value": "–"
+   },
+   {
+    "label": "Active clients",
+    "value": "1"
+   }
+  ],
+  "title": "Pihole"
+ },
+ "pihole-enabled": {
+  "empty": "",
+  "fraction": 0.1888,
+  "headline": "18.9%",
+  "headline_detail": "of queries blocked · checked 2 min ago",
+  "headline_good": true,
+  "kind": "pihole",
+  "layout": "list",
+  "link": "http://pi.hole/admin/",
+  "refreshable": true,
+  "rows": [
+   {
+    "label": "Blocking",
+    "tone": "good",
+    "value": "Enabled"
+   },
+   {
+    "label": "Queries today",
+    "value": "48,213"
+   },
+   {
+    "label": "Blocked today",
+    "value": "9,102"
+   },
+   {
+    "label": "Domains on blocklists",
+    "value": "152,340"
+   },
+   {
+    "label": "Active clients",
+    "value": "14"
+   }
+  ],
+  "title": "Pihole"
+ },
+ "pihole-loading": {
+  "empty": "Connecting to Pi-hole…",
+  "fraction": null,
+  "kind": "pihole",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Pihole"
+ },
+ "pihole-no-password": {
+  "fraction": null,
+  "kind": "pihole",
+  "layout": "big",
+  "primary": "Enter your Pi-hole app password in Widgetry",
+  "refreshable": true,
+  "title": "Pihole",
+  "value": "Add an app password"
+ },
+ "plugin-big": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "link": "https://www.coinbase.com/price/ETH",
+  "primary": "ETH in EUR",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "3,142"
+ },
+ "plugin-big-missing-field": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "link": "https://www.coinbase.com/price/BTC",
+  "primary": " in ",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "–"
+ },
+ "plugin-changed": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Review it again with widgetry plugin update",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Plugin changed"
+ },
+ "plugin-list": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "0 comments · user0",
+    "label": "Story 0",
+    "link": "https://news.ycombinator.com/item?id=4000",
+    "value": "100"
+   },
+   {
+    "detail": "3 comments · user1",
+    "label": "Story 1",
+    "link": "https://news.ycombinator.com/item?id=4001",
+    "value": "101"
+   },
+   {
+    "detail": "6 comments · user2",
+    "label": "Story 2",
+    "link": "https://news.ycombinator.com/item?id=4002",
+    "value": "102"
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-list-bad-setting": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "0 comments · user0",
+    "label": "Story 0",
+    "link": "https://news.ycombinator.com/item?id=4000",
+    "value": "100"
+   },
+   {
+    "detail": "3 comments · user1",
+    "label": "Story 1",
+    "link": "https://news.ycombinator.com/item?id=4001",
+    "value": "101"
+   },
+   {
+    "detail": "6 comments · user2",
+    "label": "Story 2",
+    "link": "https://news.ycombinator.com/item?id=4002",
+    "value": "102"
+   },
+   {
+    "detail": "9 comments · user3",
+    "label": "Story 3",
+    "link": "https://news.ycombinator.com/item?id=4003",
+    "value": "103"
+   },
+   {
+    "detail": "12 comments · user4",
+    "label": "Story 4",
+    "link": "https://news.ycombinator.com/item?id=4004",
+    "value": "104"
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-list-empty": {
+  "empty": "No stories right now",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "link": "https://news.ycombinator.com/",
+  "refreshable": true,
+  "rows": [],
+  "title": "Plugin"
+ },
+ "plugin-loading": {
+  "empty": "Loading…",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Plugin"
+ },
+ "plugin-missing": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Install it with widgetry plugin install",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Plugin not installed"
+ },
+ "plugin-text-file": {
+  "empty": "",
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "",
+    "label": "backup ok",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "build green",
+    "value": ""
+   }
+  ],
+  "title": "Plugin"
+ },
+ "plugin-unset": {
+  "fraction": null,
+  "kind": "plugin",
+  "layout": "big",
+  "primary": "Pick an installed plugin in Widgetry",
+  "refreshable": true,
+  "title": "Plugin",
+  "value": "Choose a plugin"
+ },
+ "pomodoro-bad-state": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "25:00"
+ },
+ "pomodoro-fresh": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "25:00"
+ },
+ "pomodoro-paused": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.4971,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 1 of 4 · paused",
+  "title": "Pomodoro",
+  "value": "12:35"
+ },
+ "pomodoro-ready-break": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Start",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "short",
+  "primary": "Short break",
+  "secondary": "Round 4 of 4 · ready",
+  "title": "Pomodoro",
+  "value": "10:00"
+ },
+ "pomodoro-running": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.4,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "work",
+  "primary": "Focus",
+  "secondary": "Round 2 of 4 · ends 14:52",
+  "title": "Pomodoro",
+  "value": "15:00"
+ },
+ "pomodoro-running-12h": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 0.6167,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "short",
+  "primary": "Short break",
+  "secondary": "Round 3 of 3 · ends 2:39 PM",
+  "title": "Pomodoro",
+  "value": "1:55"
+ },
+ "pomodoro-times-up": {
+  "buttons": [
+   {
+    "id": "toggle",
+    "label": "Pause",
+    "primary": true
+   },
+   {
+    "id": "skip",
+    "label": "Skip"
+   },
+   {
+    "id": "reset",
+    "label": "Reset"
+   }
+  ],
+  "fraction": 1.0,
+  "kind": "pomodoro",
+  "layout": "timer",
+  "phase": "long",
+  "primary": "Long break",
+  "secondary": "Round 4 of 4 · time's up",
+  "title": "Pomodoro",
+  "value": "0:00"
+ },
  "processes-cpu": {
   "empty": "Measuring…",
   "fraction": null,
@@ -939,6 +2137,140 @@
   ],
   "title": "Processes"
  },
+ "rss-failed": {
+  "empty": "Could not read the feeds",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Rss"
+ },
+ "rss-items": {
+  "empty": "No items",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "GNOME Blogs · 7 min ago",
+    "label": "GTK 4.22 released",
+    "link": "https://blogs.gnome.org/gtk/4-22/"
+   },
+   {
+    "detail": "Fedora Magazine · 1 d ago",
+    "label": "Fedora 46 Test Week",
+    "link": "https://fedoramagazine.org/x/"
+   },
+   {
+    "detail": "",
+    "label": "Undated tips"
+   },
+   {
+    "detail": "Clock skew · just now",
+    "label": "From the future"
+   }
+  ],
+  "title": "Rss"
+ },
+ "rss-loading": {
+  "empty": "Loading feeds…",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Rss"
+ },
+ "rss-none": {
+  "empty": "Add a feed in Widgetry",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Rss"
+ },
+ "server-all-up": {
+  "empty": "",
+  "fraction": null,
+  "headline": "All up",
+  "headline_detail": "1 of 1 responding · checked just now",
+  "headline_good": true,
+  "kind": "server_status",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "HTTP 301",
+    "label": "fedoraproject.org",
+    "link": "https://fedoraproject.org",
+    "tone": "good",
+    "value": "120 ms"
+   }
+  ],
+  "title": "Server Status"
+ },
+ "server-checking": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "checking…",
+  "kind": "server_status",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Server Status"
+ },
+ "server-mixed": {
+  "empty": "",
+  "fraction": null,
+  "headline": "2 down",
+  "headline_detail": "1 of 4 responding · checked 7 min ago",
+  "headline_good": false,
+  "kind": "server_status",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "HTTP 200",
+    "label": "fedoraproject.org",
+    "link": "https://fedoraproject.org",
+    "tone": "good",
+    "value": "85 ms"
+   },
+   {
+    "detail": "HTTP 503",
+    "label": "example.com",
+    "link": "https://example.com/health",
+    "tone": "bad",
+    "value": "Down"
+   },
+   {
+    "detail": "No response",
+    "label": "down.example",
+    "link": "https://down.example",
+    "tone": "bad",
+    "value": "Down"
+   },
+   {
+    "detail": "checking",
+    "label": "slow.example",
+    "value": "…"
+   }
+  ],
+  "title": "Server Status"
+ },
+ "server-none": {
+  "empty": "Add an address in Widgetry",
+  "fraction": null,
+  "kind": "server_status",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Server Status"
+ },
  "sky-new-york-12h-night": {
   "fraction": null,
   "kind": "sky",
@@ -1003,6 +2335,346 @@
   "title": "Sky",
   "value": "Sun & Moon"
  },
+ "sports-all": {
+  "empty": "No NFL games today",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Q3 4:12",
+    "label": "KC @ DEN",
+    "value": "14–10"
+   },
+   {
+    "detail": "",
+    "label": "MIA @ NYJ",
+    "value": "TBD"
+   },
+   {
+    "detail": "",
+    "label": "DAL @ SF",
+    "value": "Tomorrow 8:20 PM"
+   },
+   {
+    "detail": "Final/OT",
+    "label": "SEA @ LAR",
+    "value": "3–31"
+   },
+   {
+    "detail": "Final",
+    "label": "NE @ BUF",
+    "value": "27–24"
+   }
+  ],
+  "title": "Sports"
+ },
+ "sports-loading": {
+  "empty": "Loading NFL scores…",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Sports"
+ },
+ "sports-none": {
+  "empty": "No NHL games for your teams",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Sports"
+ },
+ "sports-teams": {
+  "empty": "No NFL games for your teams",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "",
+    "label": "DAL @ SF",
+    "value": "Tomorrow 20:20"
+   },
+   {
+    "detail": "Final",
+    "label": "NE @ BUF",
+    "value": "27–24"
+   }
+  ],
+  "title": "Sports"
+ },
+ "stars-early-morning-12h": {
+  "empty": "",
+  "fraction": null,
+  "headline": "35",
+  "headline_detail": "Fair tonight",
+  "headline_good": false,
+  "kind": "stargazing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "30%"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "5:45 PM–5:41 AM"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-loading": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "tonight",
+  "kind": "stargazing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "loading forecast…",
+    "label": "Clouds",
+    "value": "–"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "17:45–05:41"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-no-city": {
+  "fraction": null,
+  "kind": "stargazing",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
+  "title": "Stargazing",
+  "value": "Pick a city"
+ },
+ "stars-polar-day": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "No darkness tonight (midnight sun)",
+  "kind": "stargazing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Stargazing"
+ },
+ "stars-polar-night": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "tonight",
+  "kind": "stargazing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "–"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "12 h",
+    "label": "Darkness",
+    "value": "14:37–02:37"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-tonight": {
+  "empty": "",
+  "fraction": null,
+  "headline": "35",
+  "headline_detail": "Fair tonight",
+  "headline_good": false,
+  "kind": "stargazing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "30%"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "17:45–05:41"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stocks-loading": {
+  "empty": "Loading quotes…",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Stocks"
+ },
+ "stocks-mixed": {
+  "empty": "No quotes",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "+3.31 (+1.32%) · Apple Inc.",
+    "label": "AAPL",
+    "link": "https://finance.yahoo.com/quote/AAPL",
+    "tone": "good",
+    "value": "$254.49"
+   },
+   {
+    "detail": "Not found",
+    "label": "NOPE",
+    "value": "–"
+   },
+   {
+    "detail": "−31.70 (−0.52%) · S&P 500",
+    "label": "^GSPC",
+    "link": "https://finance.yahoo.com/quote/%5EGSPC",
+    "tone": "bad",
+    "value": "6,012.40"
+   },
+   {
+    "detail": "0.0000 (0.00%)",
+    "label": "EURUSD=X",
+    "link": "https://finance.yahoo.com/quote/EURUSD%3DX",
+    "value": "1.0421"
+   }
+  ],
+  "title": "Stocks"
+ },
+ "stocks-none": {
+  "empty": "Add ticker symbols in Widgetry",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Stocks"
+ },
+ "syncthing-idle": {
+  "empty": "No folders",
+  "fraction": null,
+  "headline": "Up to date",
+  "headline_detail": "1 of 1 devices connected",
+  "headline_good": true,
+  "kind": "syncthing",
+  "layout": "list",
+  "link": "http://127.0.0.1:8384",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "999 B",
+    "label": "Documents",
+    "tone": "good",
+    "value": "Up to date"
+   }
+  ],
+  "title": "Syncthing"
+ },
+ "syncthing-loading": {
+  "empty": "Connecting to Syncthing…",
+  "fraction": null,
+  "kind": "syncthing",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Syncthing"
+ },
+ "syncthing-mixed": {
+  "empty": "No folders",
+  "fraction": null,
+  "headline": "1 with errors",
+  "headline_detail": "2 of 3 devices connected",
+  "headline_good": false,
+  "kind": "syncthing",
+  "layout": "list",
+  "link": "http://127.0.0.1:8384",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "syncing · 1.1 GB to go",
+    "label": "Documents",
+    "value": "80%"
+   },
+   {
+    "detail": "",
+    "label": "Photos",
+    "value": "Paused"
+   },
+   {
+    "detail": "2.5 GB",
+    "label": "Music",
+    "tone": "good",
+    "value": "Up to date"
+   },
+   {
+    "detail": "idle",
+    "label": "Code",
+    "tone": "bad",
+    "value": "2 errors"
+   },
+   {
+    "detail": "No status",
+    "label": "Gone",
+    "value": "–"
+   },
+   {
+    "detail": "0 B",
+    "label": "Scanning",
+    "value": "Scan waiting"
+   }
+  ],
+  "title": "Syncthing"
+ },
+ "syncthing-no-key": {
+  "fraction": null,
+  "kind": "syncthing",
+  "layout": "big",
+  "primary": "Enter your Syncthing API key in Widgetry",
+  "refreshable": true,
+  "title": "Syncthing",
+  "value": "Add a API key"
+ },
  "system-first-frame": {
   "fraction": null,
   "kind": "system",
@@ -1029,6 +2701,145 @@
   "secondary": "Kernel 7.3.9-300.fc45.x86_64",
   "title": "System",
   "value": "Linux"
+ },
+ "tasks-list": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "8",
+  "headline_detail": "open · 1 overdue",
+  "headline_good": false,
+  "kind": "tasks",
+  "layout": "list",
+  "link": "file:///home/me/todo.txt",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "Priority A",
+    "label": "Call the plumber +house",
+    "tone": "bad",
+    "value": "Overdue"
+   },
+   {
+    "detail": "",
+    "label": "Renew passport @errands",
+    "value": "Today"
+   },
+   {
+    "detail": "",
+    "label": "Pack",
+    "value": "Tomorrow"
+   },
+   {
+    "detail": "",
+    "label": "Plan the trip",
+    "value": "Sun"
+   },
+   {
+    "detail": "Priority B",
+    "label": "Write the year-end notes",
+    "value": "Dec 30"
+   },
+   {
+    "detail": "Priority C",
+    "label": "Send cards",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "No due date",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "Unprioritised",
+    "value": ""
+   },
+   {
+    "detail": "",
+    "label": "Buy wrapping paper",
+    "tone": "good",
+    "value": "Done"
+   }
+  ],
+  "title": "Tasks"
+ },
+ "tasks-loading": {
+  "empty": "Reading tasks…",
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Tasks"
+ },
+ "tasks-missing": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "Check the file in Widgetry",
+  "refreshable": true,
+  "title": "Tasks",
+  "value": "File not found"
+ },
+ "tasks-no-file": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "Pick a todo.txt file in Widgetry",
+  "refreshable": true,
+  "title": "Tasks",
+  "value": "Choose a file"
+ },
+ "tasks-nothing": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "0",
+  "headline_detail": "open · nothing due today",
+  "headline_good": true,
+  "kind": "tasks",
+  "layout": "list",
+  "link": "file:///t",
+  "refreshable": true,
+  "rows": [],
+  "title": "Tasks"
+ },
+ "tasks-sandboxed": {
+  "fraction": null,
+  "kind": "tasks",
+  "layout": "big",
+  "primary": "The Flatpak preview can't read your files; the desktop card can",
+  "refreshable": true,
+  "title": "Tasks",
+  "value": "On the desktop"
+ },
+ "tasks-today": {
+  "empty": "Nothing to do",
+  "fraction": null,
+  "headline": "7",
+  "headline_detail": "open · 1 due today",
+  "headline_good": true,
+  "kind": "tasks",
+  "layout": "list",
+  "link": "file:///t",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "",
+    "label": "Renew passport @errands",
+    "value": "Today"
+   },
+   {
+    "detail": "",
+    "label": "Pack",
+    "value": "Tomorrow"
+   },
+   {
+    "detail": "",
+    "label": "Plan the trip",
+    "value": "Sun"
+   }
+  ],
+  "title": "Tasks"
  },
  "temperature-absent": {
   "fraction": null,
@@ -1086,6 +2897,74 @@
   "title": "Template",
   "value": "14:37\n2d 7h"
  },
+ "transit-12h-empty": {
+  "empty": "No departures soon",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Transit"
+ },
+ "transit-list": {
+  "empty": "No departures soon",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [
+   {
+    "detail": "14:36",
+    "label": "Red Line → Braintree",
+    "value": "now"
+   },
+   {
+    "detail": "14:41",
+    "label": "Red Line → Ashmont",
+    "value": "3 min"
+   },
+   {
+    "detail": "14:47 · +2 min late",
+    "label": "S 1 → Wannsee",
+    "value": "9 min"
+   },
+   {
+    "detail": "14:52 · on time",
+    "label": "S 1 → Oranienburg",
+    "value": "14 min"
+   },
+   {
+    "detail": "14:55 · cancelled",
+    "label": "77",
+    "tone": "bad",
+    "value": "17 min"
+   },
+   {
+    "detail": "15:05",
+    "label": "Departure → Harvard",
+    "value": "27 min"
+   }
+  ],
+  "title": "Transit"
+ },
+ "transit-loading": {
+  "empty": "Loading departures…",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "refreshable": true,
+  "rows": [],
+  "title": "Transit"
+ },
+ "transit-no-stop": {
+  "fraction": null,
+  "kind": "transit",
+  "layout": "big",
+  "primary": "Enter a MBTA (Boston) stop ID in Widgetry",
+  "refreshable": true,
+  "title": "Transit",
+  "value": "Choose a stop"
+ },
  "updates-checking": {
   "empty": "",
   "fraction": null,
@@ -1104,6 +2983,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",
@@ -1121,6 +3001,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "Not available",
@@ -1143,6 +3024,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",
@@ -1165,6 +3047,7 @@
   "headline_good": false,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "Not available",
@@ -1187,6 +3070,7 @@
   "headline_good": true,
   "kind": "updates",
   "layout": "list",
+  "link": "app:org.gnome.Software",
   "rows": [
    {
     "detail": "",

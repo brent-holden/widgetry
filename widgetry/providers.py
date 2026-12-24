@@ -406,8 +406,11 @@ class Providers:
     """Everything the editor preview needs beyond /proc snapshots."""
 
     def __init__(self, on_update: Callable[[], None], dispatch: Callable[..., Any] | None = None):
+        from .online import Online
+
         self.background = Background(on_update, dispatch)
         self.netperf = NetPerf(self.background)
+        self.online = Online(self.background)
 
     def command(self, widget: Any) -> dict[str, Any] | None:
         from . import approvals

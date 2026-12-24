@@ -52,6 +52,20 @@ def test_widget_stack_round_trip_and_validate():
         Widget.create("clock", stack="bad space")
 
 
+def test_widget_size_and_stack_rotate_round_trip_and_validate():
+    sized = Widget.create("clock", stack="desk", stack_rotate=10, size="large", width=340)
+    restored = Widget.from_dict(json.loads(json.dumps(sized.to_dict())))
+    assert (restored.stack_rotate, restored.size, restored.width) == (10, "large", 340)
+    plain = Widget.create("cpu")
+    assert "size" not in plain.to_dict() and "stack_rotate" not in plain.to_dict()
+    with pytest.raises(ValidationError):
+        Widget.create("cpu", size="huge")
+    with pytest.raises(ValidationError):
+        Widget.create("cpu", stack_rotate=-1)
+    with pytest.raises(ValidationError):
+        Widget.create("cpu", stack_rotate=4000)
+
+
 def test_widget_appearance_overrides_round_trip_and_validate():
     custom = Widget.create("clock", accent="yellow", opacity=0.5)
     restored = Widget.from_dict(json.loads(json.dumps(custom.to_dict())))

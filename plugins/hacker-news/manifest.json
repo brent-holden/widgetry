@@ -1,0 +1,29 @@
+{
+  "api": 1,
+  "id": "hacker-news",
+  "name": "Hacker News",
+  "description": "Stories on the Hacker News front page, with points and comments.",
+  "version": "1.0.0",
+  "author": "Widgetry",
+  "homepage": "https://github.com/brent-holden/widgetry/tree/main/plugins/hacker-news",
+  "icon": "web-browser-symbolic",
+  "refresh": 900,
+  "permissions": {"hosts": ["hn.algolia.com"]},
+  "settings": [
+    {"key": "count", "kind": "int", "label": "Stories to show", "default": 5, "min": 1, "max": 10}
+  ],
+  "source": {"type": "http-json", "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"},
+  "view": {
+    "layout": "list",
+    "items": "data.hits",
+    "count": "{settings.count}",
+    "row": {
+      "label": "{item.title}",
+      "value": "{item.points}",
+      "detail": "{item.num_comments} comments · {item.author}",
+      "link": "https://news.ycombinator.com/item?id={item.objectID}"
+    },
+    "empty": "No stories right now",
+    "link": "https://news.ycombinator.com/"
+  }
+}

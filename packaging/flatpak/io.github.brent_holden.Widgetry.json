@@ -14,6 +14,7 @@
     "--filesystem=xdg-cache/widgetry:create",
     "--filesystem=~/.local/state/widgetry:create",
     "--filesystem=xdg-run/widgetry:create",
+    "--filesystem=xdg-data/widgetry/plugins:create",
     "--filesystem=xdg-data/gnome-shell/extensions/widgetry@brent-holden.github.io:create",
     "--talk-name=org.gnome.Shell",
     "--talk-name=org.mpris.MediaPlayer2.*",

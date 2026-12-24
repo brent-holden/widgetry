@@ -4,11 +4,14 @@
 // connected, so building a form never writes.
 
 import Adw from 'gi://Adw';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {approve, isApproved} from '../lib/approvals.js';
-import {ACCENTS} from '../lib/config.js';
+import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
+import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
+import {effectiveSettings, listPluginsSync, textSettingOk} from '../lib/plugins.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
 import {resolveZone} from '../lib/zones.js';
@@ -65,6 +68,15 @@ function entryRow(title, text, onApply, live = null) {
     return row;
 }
 
+// The address or account a secret is tied to (see lib/credentials.js).
+function secretBound(options, row) {
+    return row.bound ?? row.bind.map(name => String(options[name])).join('|');
+}
+
+function expandHome(path) {
+    return path === '~' || path.startsWith('~/') ? GLib.get_home_dir() + path.slice(1) : path;
+}
+
 function validTitle(text) {
     const title = text.trim();
     return title && [...title].length <= 80 ? title : null;
@@ -106,6 +118,23 @@ export function commonGroups(widget, ctx) {
         index => set('anchor', ANCHORS[index])));
     placement.add(entryRow('Stack (optional)', widget.stack ?? '', text =>
         set('stack', text.trim() || null)));
+    placement.add(spinRow('Rotate stack (seconds, 0 = off)', 0, 3600, 5,
+        widget.stack_rotate ?? 0, value => set('stack_rotate', Math.round(value))));
+    const sizes = ['small', 'medium', 'large'];
+    placement.add(comboRow('Size', ['Custom', 'Small', 'Medium', 'Large'],
+        widget.size ? sizes.indexOf(widget.size) + 1 : 0,
+        index => {
+            const size = index === 0 ? null : sizes[index - 1];
+            ctx.apply(config => {
+                const target = config.widgets.find(item => item.id === id);
+                if (!target)
+                    return false;
+                target.size = size;
+                if (size)
+                    target.width = SIZE_WIDTHS[size];
+                return true;
+            });
+        }));
     // The model's ranges (wider than the Python editor's spin buttons), so a
     // value set elsewhere is shown as it is and not clamped on the first step.
     placement.add(spinRow('Horizontal margin', 0, 8192, 4, widget.x, value => set('x', Math.round(value))));
@@ -214,10 +243,45 @@ export function optionsGroup(widget, ctx) {
             result.add(spinRow(row.label, row.min, row.max, 1, options[row.key],
                 value => setOption(row.key, Math.round(value))));
             break;
-        case 'text':
-            result.add(entryRow(row.label, options[row.key], text => setOption(row.key, text),
-                {ctx, key: `${id}:${row.key}`, save: text => setOption(row.key, text)}));
+        case 'text': {
+            const pattern = TEXT_PATTERNS[row.key]?.[0];
+            const valid = text => !pattern || text === '' || pattern.test(text);
+            const clean = text => (pattern ? text.trim() : text);
+            result.add(entryRow(row.label, options[row.key], text => {
+                if (!valid(clean(text))) {
+                    ctx.toast(row.invalid ?? `Enter ${TEXT_PATTERNS[row.key][1]}`);
+                    return;
+                }
+                setOption(row.key, clean(text));
+            }, {ctx, key: `${id}:${row.key}`, save: text => {
+                if (valid(clean(text)))
+                    setOption(row.key, clean(text));
+            }}));
             break;
+        }
+        case 'list': {
+            const [pattern] = LIST_OPTIONS[row.key];
+            const label = new Gtk.Label({label: row.label, xalign: 0, css_classes: ['caption-heading']});
+            const view = new Gtk.TextView({
+                monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
+                left_margin: 8, right_margin: 8, top_margin: 8, bottom_margin: 8,
+            });
+            view.update_property([Gtk.AccessibleProperty.LABEL], [row.label]);
+            const buffer = view.get_buffer();
+            buffer.set_text((options[row.key] || []).join('\n'), -1);
+            buffer.connect('changed', () => ctx.later(`${id}:${row.key}`, () => {
+                const items = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), false)
+                    .split('\n').map(line => line.trim()).filter(line => line && pattern.test(line))
+                    .slice(0, MAX_LIST_ITEMS);
+                if (JSON.stringify(items) !== JSON.stringify(ctx.current(id)?.options[row.key]))
+                    setOption(row.key, items);
+            }));
+            const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
+            box.append(label);
+            box.append(new Gtk.Frame({child: view}));
+            result.add(box);
+            break;
+        }
         case 'multiline': {
             const view = new Gtk.TextView({
                 monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
@@ -350,9 +414,163 @@ export function optionsGroup(widget, ctx) {
             for (const placeRow of placeRows(widget, row, ctx))
                 result.add(placeRow);
             break;
+        case 'server':
+            result.add(entryRow(row.label, options[row.key], text => {
+                const host = text.trim();
+                if (host && !HOST_PATTERN.test(host)) {
+                    ctx.toast(row.invalid);
+                    return;
+                }
+                setOption(row.key, host);
+            }));
+            break;
+        case 'file':
+            result.add(fileRow(row, options[row.key], path => {
+                const [pattern] = TEXT_PATTERNS[row.key];
+                if (path && !pattern.test(path)) {
+                    ctx.toast(row.invalid);
+                    return false;
+                }
+                return setOption(row.key, path);
+            }, ctx));
+            break;
+        case 'secret':
+            result.add(secretRow(row, ctx.current(id) ?? widget, ctx));
+            break;
+        case 'plugin':
+            for (const pluginRow of pluginRows(widget, ctx))
+                result.add(pluginRow);
+            break;
         }
     }
     return result;
+}
+
+// A choice of reviewed plugins, then the chosen plugin's settings.
+function pluginRows(widget, ctx) {
+    const id = widget.id;
+    const available = ctx.plugins ? ctx.plugins() : listPluginsSync();
+    const current = widget.options.plugin;
+    if (!available.length) {
+        return [new Adw.ActionRow({
+            title: 'No plugins installed', subtitle: 'Install one with: widgetry plugin install hacker-news',
+            use_markup: false, subtitle_selectable: true,
+        })];
+    }
+    const ids = available.map(manifest => manifest.id);
+    const labels = available.map(manifest => manifest.name);
+    if (!ids.includes(current)) {
+        ids.unshift(current);
+        labels.unshift(current ? `${current} (not installed)` : 'Choose a plugin');
+    }
+    const rows = [comboRow('Plugin', labels, ids.indexOf(current), index => {
+        const chosen = ids[index];
+        const manifest = available.find(item => item.id === chosen);
+        if (!manifest || chosen === ctx.current(id)?.options.plugin)
+            return;
+        const names = available.map(item => item.name);
+        const applied = ctx.apply(config => {
+            const target = config.widgets.find(item => item.id === id);
+            if (!target)
+                return false;
+            target.options.plugin = chosen;
+            target.options.settings = {};
+            if (target.title === 'Community Widget' || names.includes(target.title))
+                target.title = manifest.name;
+            target.refresh = Math.max(manifest.refresh, 60);
+            return true;
+        });
+        if (applied !== false)
+            GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                ctx.refresh();
+                return GLib.SOURCE_REMOVE;
+            });
+    })];
+    const manifest = available.find(item => item.id === current);
+    if (!manifest)
+        return rows;
+    const source = manifest.source.type === 'http-json' ? `Fetches ${manifest.source.url}` : `Reads ${manifest.source.path}`;
+    const about = new Adw.ActionRow({use_markup: false, subtitle_lines: 4});
+    // Set after use_markup: addresses contain "&".
+    about.set_title(`${manifest.name} ${manifest.version}`);
+    about.set_subtitle([manifest.description, source].filter(Boolean).join('; '));
+    rows.push(about);
+    const values = effectiveSettings(manifest, widget.options.settings);
+    const store = (key, value) => ctx.apply(ops.setOption(id, 'settings',
+        {...ctx.current(id)?.options.settings ?? {}, [key]: value}));
+    for (const setting of manifest.settings) {
+        const {key, kind, label} = setting;
+        if (kind === 'switch') {
+            rows.push(switchRow(label, values[key], value => store(key, value)));
+        } else if (kind === 'int') {
+            rows.push(spinRow(label, setting.min, setting.max, 1, values[key], value => store(key, Math.round(value))));
+        } else if (kind === 'choice') {
+            rows.push(comboRow(label, setting.choices.map(([, text]) => text),
+                setting.choices.findIndex(([value]) => value === values[key]),
+                index => store(key, setting.choices[index][0])));
+        } else {
+            rows.push(entryRow(label, values[key], text => {
+                const value = text.trim();
+                if (!textSettingOk(setting, value)) {
+                    ctx.toast(`${label}: not a valid value`);
+                    return;
+                }
+                store(key, value);
+            }));
+        }
+    }
+    return rows;
+}
+
+// A path entry with a file chooser button. onPath returns whether it saved.
+function fileRow(row, value, onPath, ctx) {
+    const entry = entryRow(row.label, value, text => onPath(expandHome(text.trim())));
+    const button = new Gtk.Button({
+        icon_name: row.folder ? 'folder-open-symbolic' : 'document-open-symbolic',
+        tooltip_text: row.folder ? 'Choose a folder' : 'Choose a file',
+        valign: Gtk.Align.CENTER, css_classes: ['flat'],
+    });
+    button.connect('clicked', () => {
+        const dialog = new Gtk.FileDialog({title: row.label, modal: true});
+        const open = row.folder ? 'select_folder' : 'open';
+        dialog[open](entry.get_root(), null, (source, result) => {
+            let file;
+            try {
+                file = source[`${open}_finish`](result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (path && !ctx.disposed?.() && onPath(path))
+                entry.set_text(path);
+        });
+    });
+    entry.add_suffix(button);
+    return entry;
+}
+
+// A password row whose value goes to lib/credentials.js, never config.json.
+function secretRow(row, widget, ctx) {
+    const entry = new Adw.PasswordEntryRow({show_apply_button: true, use_markup: false});
+    const update = () => {
+        const current = ctx.current(widget.id) ?? widget;
+        entry.set_title(hasSecret(current.id, row.key, secretBound(current.options, row))
+            ? `${row.label} (saved)` : row.label);
+    };
+    entry.connect('apply', () => {
+        const current = ctx.current(widget.id) ?? widget;
+        const value = entry.get_text();
+        if (!putSecret(current.id, row.key, value, secretBound(current.options, row))) {
+            ctx.toast(`Could not save the ${row.label.toLowerCase()}`);
+            return;
+        }
+        entry.set_text('');
+        update();
+        ctx.toast(value ? `${row.label} saved` : `${row.label} removed`);
+        ctx.refresh?.();
+    });
+    update();
+    return entry;
 }
 
 // The current city, and a search row whose results open a chooser. The

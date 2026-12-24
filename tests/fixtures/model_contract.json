@@ -1,6 +1,6 @@
 {
- "comment": "Display contract for tests/test_golden.py: the model keys each layout's drawer reads. Keys are snake_case; every layout also compares 'common'. 'fraction' is in 'common' because it colours the title dot. Keys listed here but absent from both models are fine; absent from one is a mismatch.",
- "common": ["kind", "title", "layout", "fraction"],
+ "comment": "Display contract for tests/test_golden.py: the model keys each layout's drawer reads. Keys are snake_case; every layout also compares 'common'. 'fraction' is in 'common' because it colours the title dot. Keys listed here but absent from both models are fine; absent from one is a mismatch. 'link' and 'buttons' are common because the desktop acts on them (cards.js actionTargets).",
+ "common": ["kind", "title", "layout", "fraction", "link", "buttons", "refreshable", "stale"],
  "dropped": ["art_surface", "average"],
  "layouts": {
   "big": ["value", "primary"],
@@ -15,6 +15,8 @@
   "calendar": ["today", "event_days", "rows", "empty", "weeks", "show_month", "sunday_first"],
   "list": ["rows", "empty", "headline", "headline_detail", "headline_good"],
   "sky": ["value", "sunrise", "sunset", "primary", "sun", "moon_age", "moon", "show_moon"],
-  "cores": ["cores", "value", "primary"]
+  "cores": ["cores", "value", "primary"],
+  "timer": ["value", "primary", "phase", "secondary"],
+  "photo": ["value", "art_path", "caption", "next"]
  }
 }

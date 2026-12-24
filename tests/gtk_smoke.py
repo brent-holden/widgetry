@@ -47,7 +47,7 @@ gi.require_version("Adw", "1")
 from gi.repository import GLib
 
 from widgetry.application import WidgetryApplication
-from widgetry.model import ConfigStore, config_lock, preset_config, save_config
+from widgetry.model import WIDGET_TYPES, Config, ConfigStore, config_lock, preset_config, save_config
 from widgetry.window import WidgetryWindow
 
 
@@ -187,7 +187,10 @@ assert (model["layout"], model["value"], model["primary"]) == ("weather", "5°",
 
 # Every extended widget: add it, open its settings, and render the preview.
 EXTENDED = ["netperf", "now_playing", "calendar", "processes", "gpu", "world_clock",
-            "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command"]
+            "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command",
+            "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
+            "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
+            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin"]
 for kind in EXTENDED:
     window.add_widget(kind)
     pump(0.05)
@@ -197,6 +200,24 @@ for kind in EXTENDED:
     pump(0.05)
     model = window.canvas._model(window.config.get(window.selected_id))
     assert model["layout"], kind
+
+# A community widget: pick an installed plugin, then change one of its settings.
+from widgetry import plugins as _plugins
+
+_plugins.install((PROJECT / "plugins" / "hacker-news" / "manifest.json").read_bytes(), "smoke")
+plugin_id = next(w.id for w in window.config.widgets if w.type == "plugin")
+window._refresh_list(plugin_id)
+pump(0.05)
+rows = window._plugin_rows(window.config.get(plugin_id))
+rows[0].set_selected(0)  # the only installed plugin (after "Choose a plugin")
+rows[0].set_selected(1)
+pump(0.1)
+saved = ConfigStore(config_path).load().config.get(plugin_id)
+assert (saved.options["plugin"], saved.title, saved.refresh) == ("hacker-news", "Hacker News", 900.0), saved
+rows = window._plugin_rows(window.config.get(plugin_id))
+assert len(rows) == 3, rows  # plugin, about, "Stories to show"
+rows[2].set_value(7)
+assert ConfigStore(config_path).load().config.get(plugin_id).options["settings"] == {"count": 7}
 
 # Settings forms change real options.
 clock_id = next(w.id for w in window.config.widgets if w.type == "world_clock")
@@ -260,6 +281,38 @@ assert ConfigStore(config_path).load().config.appearance.blur is False
 window._set_appearance("blur", True)
 assert ConfigStore(config_path).load().config.appearance.blur is True
 assert not config_path.with_name("config.json.lock").exists()
+
+# Importing a layout: add with fresh ids, or replace; both save.
+from widgetry.layouts import export_bundle, parse_bundle
+
+assert window.lookup_action("export-layout") and window.lookup_action("import-layout")
+shared = parse_bundle(export_bundle(window.config))
+window._import_layout(parse_bundle(export_bundle(Config(widgets=window.config.widgets[:5]))), "replace")
+assert len(ConfigStore(config_path).load().config.widgets) == 5, toasts[-1]
+window._import_layout(parse_bundle(export_bundle(Config(widgets=window.config.widgets[:1]))), "add")
+assert len(ConfigStore(config_path).load().config.widgets) == 6, toasts[-1]
+window._import_layout(shared, "replace")
+assert [w.id for w in ConfigStore(config_path).load().config.widgets] == [w["id"] for w in shared.widgets]
+window._import_layout(shared, "cancel")
+
+# The gallery opens, and every type draws a preview without going online.
+import cairo
+
+surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 340, 900)
+for kind in WIDGET_TYPES:
+    assert window._draw_preview(cairo.Context(surface), kind, 332) > 0, kind
+window.show_add_dialog()
+pump(0.2)
+assert window._gallery is not None
+window._gallery.close()
+pump(0.1)
+
+# The About dialog opens (regression: Gtk.License.MIT does not exist).
+window.show_about()
+pump(0.1)
+for extra in app.get_windows():
+    if extra is not window:
+        extra.destroy()
 
 window._on_close_request(window)
 window.destroy()

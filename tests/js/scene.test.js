@@ -101,6 +101,23 @@ describe('stacks', () => {
     });
 });
 
+describe('rotating stacks', () => {
+    it('places the visible member in the leader slot', () => {
+        const leader = {
+            id: 'a', stack: 's', anchor: 'top-left', x: 32, y: 32,
+            width: 250, monitor: 0,
+        };
+        const second = {...leader, id: 'b', x: 400, y: 400};
+        const leaderEntry = {widget: leader, model: {}, height: 100};
+        const placements = stackPlacements(
+            [{widget: second, model: {}, height: 80}], () => AREA, 1, 12,
+            new Map([['s', leaderEntry]]));
+        assertEqual(placements.get('b'), {
+            x: 32, y: 64, width: 250, height: 80, leaderId: 'a', monitor: 0,
+        });
+    });
+});
+
 describe('Scene', () => {
     it('builds entries, samples only what is needed and updates within the budget', async () => {
         const stats = fakeStats();

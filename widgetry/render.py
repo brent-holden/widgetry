@@ -27,6 +27,7 @@ from .template import render_template
 
 FONT = "Adwaita Sans, Cantarell, Inter, sans-serif"
 PAD = 18
+STALE = (0.929, 0.588, 0.0)
 RADIUS = 22
 SHADOW = 14
 HISTORY = 60
@@ -115,6 +116,27 @@ def palette_for(widget: Any, appearance: Any, dark_system: bool = False) -> dict
     if opacity is None:
         opacity = appearance.opacity
     return palette(appearance.theme, accent, opacity, dark_system)
+
+
+def high_contrast(colors: dict[str, Any]) -> dict[str, Any]:
+    """Opaque cards, full-strength text, clear borders, no blur (lib/a11y.js)."""
+    dark = colors["name"] != "light"
+    ink = (1.0, 1.0, 1.0) if dark else (0.0, 0.0, 0.0)
+    paper = (0.0, 0.0, 0.0) if dark else (1.0, 1.0, 1.0)
+    return {
+        **colors,
+        "high_contrast": True,
+        "bg": (*paper, 1.0),
+        "bg_top": (*paper, 1.0),
+        "border": (*ink, 0.9),
+        "fg": (*ink, 1.0),
+        "dim": (*ink, 0.88),
+        "track": (*ink, 0.3),
+        "shadow": 0,
+        "text_shadow": False,
+        "tint": None,
+        "tint_top": None,
+    }
 
 
 def level_color(kind: str, fraction: float | None, accent: tuple[float, float, float]):
@@ -734,7 +756,7 @@ def card_height(cr, model: dict[str, Any], width: float) -> float:
         return 154 if model["history"] or model["kind"] in SPARK_TYPES else 118
     if layout == "network":
         return 146 if model.get("show_graph", True) else 100
-    extended = cards.card_height(model, PAD)
+    extended = cards.card_height(model, PAD, width)
     if extended is not None:
         return extended
     if layout == "system":
@@ -787,7 +809,7 @@ def draw_card(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
         cr.set_source(gradient)
         cr.fill_preserve()
         cr.set_source_rgba(*colors["border"])
-        cr.set_line_width(1)
+        cr.set_line_width(2 if colors.get("high_contrast") else 1)
         cr.stroke()
     if selected:
         _rounded(cr, -3, -3, width + 6, height + 6, RADIUS + 3)
@@ -801,10 +823,14 @@ def draw_card(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
     color = level_color(model["kind"], model["fraction"], accent)
 
     # Header: accent dot + spaced uppercase title.
-    cr.set_source_rgba(*color, 1.0)
+    # Out-of-date data: an amber dot and a note after the title.
+    stale = bool(model.get("stale"))
+    cr.set_source_rgba(*(STALE if stale else color), 1.0)
     cr.arc(PAD + 3.5, PAD + 6.5, 3.5, 0, 2 * math.pi)
     cr.fill()
-    header = _layout(cr, model["title"].upper(), 10.5, 700, spacing=1.1)
+    title = model["title"].upper() + (" · OUT OF DATE" if stale else "")
+    header = _layout(cr, title, 10.5, 700, width=inner - 13, spacing=1.1)
+    header.set_ellipsize(Pango.EllipsizeMode.END)
     _show(cr, header, PAD + 13, PAD - 0.5, dim, shadow)
     top = PAD + 22
 

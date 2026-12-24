@@ -29,6 +29,8 @@ MAX_CONFIG_BYTES = 1024 * 1024
 MAX_WIDGETS = 40
 
 ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right")
+SIZES = ("small", "medium", "large")
+SIZE_WIDTHS = {"small": 180, "medium": 250, "large": 340}
 THEMES = ("auto", "light", "dark", "transparent")
 ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "purple")
 
@@ -189,6 +191,132 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "software-update-available-symbolic",
         "refresh": 1800.0,
     },
+    "stocks": {
+        "name": "Stocks",
+        "description": "Prices and the day's change for ticker symbols",
+        "icon": "x-office-spreadsheet-symbolic",
+        "refresh": 300.0,
+    },
+    "rss": {
+        "name": "News Feeds",
+        "description": "The newest headlines from RSS and Atom feeds",
+        "icon": "application-rss+xml-symbolic",
+        "refresh": 1800.0,
+    },
+    "server_status": {
+        "name": "Server Status",
+        "description": "Whether your websites and services respond, and how fast",
+        "icon": "network-server-symbolic",
+        "refresh": 300.0,
+    },
+    "air_quality": {
+        "name": "Air Quality",
+        "description": "Air quality index, particles, ozone, and pollen",
+        "icon": "weather-fog-symbolic",
+        "refresh": 1800.0,
+    },
+    "sports": {
+        "name": "Sports Scores",
+        "description": "Live and recent scores for your league and teams",
+        "icon": "applications-games-symbolic",
+        "refresh": 300.0,
+    },
+    "iss": {
+        "name": "ISS & Aurora",
+        "description": "Where the space station is, and your chance of aurora",
+        "icon": "airplane-mode-symbolic",
+        "refresh": 120.0,
+    },
+    "stargazing": {
+        "name": "Stargazing",
+        "description": "Tonight's clouds, moonlight, and hours of darkness",
+        "icon": "night-light-symbolic",
+        "refresh": 1800.0,
+    },
+    "transit": {
+        "name": "Transit Departures",
+        "description": "The next departures from a stop or station",
+        "icon": "mark-location-symbolic",
+        "refresh": 60.0,
+    },
+    "next_meeting": {
+        "name": "Next Meeting",
+        "description": "A countdown to your next calendar event",
+        "icon": "appointment-soon-symbolic",
+        "refresh": 30.0,
+    },
+    "github": {
+        "name": "GitHub",
+        "description": "Unread GitHub notifications: reviews, mentions, and issues",
+        "icon": "preferences-system-notifications-symbolic",
+        "refresh": 300.0,
+    },
+    "home_assistant": {
+        "name": "Home Assistant",
+        "description": "Sensors and switches from your Home Assistant",
+        "icon": "go-home-symbolic",
+        "refresh": 30.0,
+    },
+    "pihole": {
+        "name": "Pi-hole",
+        "description": "Ad blocking status and today's blocked queries",
+        "icon": "security-high-symbolic",
+        "refresh": 300.0,
+    },
+    "syncthing": {
+        "name": "Syncthing",
+        "description": "Folder sync progress and connected devices",
+        "icon": "view-refresh-symbolic",
+        "refresh": 120.0,
+    },
+    "email": {
+        "name": "Email",
+        "description": "Unread messages in an IMAP mailbox",
+        "icon": "mail-unread-symbolic",
+        "refresh": 300.0,
+    },
+    "packages": {
+        "name": "Package Tracker",
+        "description": "Where your parcels are and when they arrive",
+        "icon": "package-x-generic-symbolic",
+        "refresh": 3600.0,
+    },
+    "tasks": {
+        "name": "Tasks",
+        "description": "Open tasks from a todo.txt file, soonest due first",
+        "icon": "checkbox-checked-symbolic",
+        "refresh": 60.0,
+    },
+    "backup": {
+        "name": "Backup Status",
+        "description": "When your last backup ran, with a warning when it's overdue",
+        "icon": "drive-harddisk-symbolic",
+        "refresh": 600.0,
+    },
+    "pomodoro": {
+        "name": "Focus Timer",
+        "description": "A Pomodoro timer: focus sessions with short and long breaks",
+        "icon": "emoji-food-symbolic",
+        "refresh": 1.0,
+    },
+    "clipboard": {
+        "name": "Clipboard History",
+        "description": "Recently copied text; click an entry to copy it again",
+        "icon": "edit-paste-symbolic",
+        "refresh": 2.0,
+    },
+    "photo": {
+        "name": "Photo Frame",
+        "description": "Pictures from a folder, changing on a schedule",
+        "icon": "image-x-generic-symbolic",
+        "refresh": 10.0,
+    },
+    "plugin": {
+        "name": "Community Widget",
+        "description": "A widget from an installed plugin: news, prices, your own data",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -243,6 +371,28 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "sky": {"location": "", "latitude": None, "longitude": None, "show_moon": True},
     "devices": {"include_system": False},
     "updates": {"system": True, "flatpak": True},
+    "stocks": {"symbols": ["AAPL", "MSFT", "^GSPC"]},
+    "rss": {"feeds": ["https://fedoramagazine.org/feed/"], "count": 5},
+    "server_status": {"urls": ["https://fedoraproject.org"]},
+    "air_quality": {"location": "", "latitude": None, "longitude": None, "index": "us",
+                    "show_pollen": True},
+    "sports": {"league": "nfl", "teams": [], "count": 5},
+    "iss": {"location": "", "latitude": None, "longitude": None},
+    "stargazing": {"location": "", "latitude": None, "longitude": None},
+    "transit": {"provider": "mbta", "stop": "", "count": 5},
+    "next_meeting": {"lookahead": 12},
+    "github": {"count": 5, "participating": False},
+    "home_assistant": {"url": "http://homeassistant.local:8123", "entities": []},
+    "pihole": {"url": "http://pi.hole"},
+    "syncthing": {"url": "http://127.0.0.1:8384"},
+    "email": {"host": "", "port": 993, "username": "", "folder": "INBOX"},
+    "packages": {"parcels": []},
+    "tasks": {"file": "", "count": 5, "show_done": False},
+    "backup": {"file": "", "warn_days": 7},
+    "pomodoro": {"work": 25, "short_break": 5, "long_break": 15, "rounds": 4, "notify": True},
+    "clipboard": {"count": 5},
+    "photo": {"directory": "", "interval": 300, "shuffle": True, "show_caption": False},
+    "plugin": {"plugin": "", "settings": {}},
 }
 
 _OPTION_CHOICES = {
@@ -253,17 +403,45 @@ _OPTION_CHOICES = {
     "target": ("gateway", "internet", "custom"),
     "sort": ("cpu", "memory"),
     "parse": ("text", "number", "lines"),
+    "index": ("us", "european"),
+    "league": ("nfl", "ncaaf", "nba", "wnba", "ncaab", "mlb", "nhl", "mls", "epl"),
+    "provider": ("mbta", "tfl", "transitous"),
 }
 
 _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
-    "show_hourly", "system", "flatpak",
+    "show_hourly", "system", "flatpak", "show_pollen", "participating", "show_done",
+    "notify", "shuffle", "show_caption",
 )
 _INTEGER_OPTIONS = {
     "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),
-    "timeout": (1, 30), "max_lines": (1, 12),
+    "timeout": (1, 30), "max_lines": (1, 12), "lookahead": (1, 48),
+    "port": (1, 65535), "warn_days": (1, 90),
+    "work": (1, 180), "short_break": (1, 60), "long_break": (1, 120), "rounds": (1, 12),
+    "interval": (10, 86400),
 }
+# String lists: (item pattern, what an item is). Up to MAX_LIST_ITEMS each.
+_URL_PATTERN = r"https?://[^\s\x00-\x1f\x7f]{1,490}"
+_LIST_OPTIONS = {
+    "symbols": (r"[A-Za-z0-9^.=\-]{1,16}", "a ticker symbol such as AAPL or ^GSPC"),
+    "feeds": (_URL_PATTERN, "an http(s) address"),
+    "urls": (_URL_PATTERN, "an http(s) address"),
+    "teams": (r"[A-Za-z0-9]{1,6}", "a team abbreviation such as BOS"),
+    "entities": (r"[a-z_]{1,32}\.[a-z0-9_]{1,64}", "an entity ID such as sensor.outside_temperature"),
+    "parcels": (r"(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}", "a tracking number, optionally label=NUMBER"),
+}
+_TEXT_PATTERNS = {
+    "plugin": (r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?", "a plugin id"),
+    "stop": (r"[A-Za-z0-9:_.\-]{1,100}", "a stop ID (letters, digits, ':', '_', '.', '-')"),
+    "url": (_URL_PATTERN, "an http(s) address"),
+    "username": (r"[^\x00-\x1f\x7f]{1,254}", "a user name without control characters"),
+    "folder": (r"[^\x00-\x1f\x7f]{1,100}", "a folder name without control characters"),
+    "file": (r"/[^\x00-\x1f\x7f]{0,511}", "an absolute path"),
+    "directory": (r"/[^\x00-\x1f\x7f]{0,511}", "an absolute path"),
+}
+MAX_PATTERN_TEXT = 512
+MAX_LIST_ITEMS = 8
 _HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$")
 MAX_ZONES = 6
 
@@ -394,10 +572,44 @@ def _optional_stack(value: Any) -> str | None:
     return value
 
 
+def _optional_size(value: Any) -> str | None:
+    if value is None:
+        return None
+    if value not in SIZES:
+        raise ValidationError(f"size must be one of: {', '.join(SIZES)}")
+    return value
+
+
 def default_options(widget_type: str) -> dict[str, Any]:
     if widget_type not in WIDGET_TYPES:
         raise ValidationError(f"unknown widget type: {widget_type!r}")
     return dict(OPTION_DEFAULTS[widget_type])
+
+
+_SETTING_KEY_RE = re.compile(r"[a-z_][a-z0-9_]{0,31}")
+
+
+def _plugin_settings(value: Any) -> dict[str, Any]:
+    """A plugin widget's settings; plugins.py checks them against the manifest."""
+    if not isinstance(value, dict) or len(value) > 12:
+        raise ValidationError("plugin settings must be an object with at most 12 entries")
+    result = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not _SETTING_KEY_RE.fullmatch(key):
+            raise ValidationError("plugin setting names must be lower-case letters, digits or _")
+        if isinstance(item, bool):
+            result[key] = item
+        elif isinstance(item, int):
+            if abs(item) > 1_000_000:
+                raise ValidationError(f"plugin setting {key} is out of range")
+            result[key] = item
+        elif isinstance(item, str):
+            if len(item) > 200 or any(ord(char) < 32 for char in item):
+                raise ValidationError(f"plugin setting {key} must be at most 200 printable characters")
+            result[key] = item
+        else:
+            raise ValidationError(f"plugin setting {key} must be text, a whole number or true/false")
+    return result
 
 
 def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
@@ -436,6 +648,22 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
                     raise ValidationError("command arguments cannot contain control characters")
                 argv.append(arg)
             result[key] = argv
+        elif key in _LIST_OPTIONS:
+            pattern, what = _LIST_OPTIONS[key]
+            if not isinstance(value, list) or len(value) > MAX_LIST_ITEMS:
+                raise ValidationError(f"{key} must be a list of at most {MAX_LIST_ITEMS} items")
+            for item in value:
+                if not isinstance(item, str) or not re.fullmatch(pattern, item):
+                    raise ValidationError(f"each of {key} must be {what}")
+            result[key] = list(value)
+        elif key in _TEXT_PATTERNS:
+            pattern, what = _TEXT_PATTERNS[key]
+            item = _text(value, key, maximum=MAX_PATTERN_TEXT)
+            if item and not re.fullmatch(pattern, item):
+                raise ValidationError(f"{key} must be {what}")
+            result[key] = item
+        elif key == "settings":
+            result[key] = _plugin_settings(value)
         elif key == "unit":
             result[key] = _text(value, "unit", maximum=16)
         elif key == "path":
@@ -481,6 +709,8 @@ class Widget:
     accent: str | None = None
     opacity: float | None = None
     stack: str | None = None
+    stack_rotate: int = 0
+    size: str | None = None
     options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -532,6 +762,8 @@ class Widget:
                 accent=_optional_accent(raw.get("accent")),
                 opacity=_optional_opacity(raw.get("opacity")),
                 stack=_optional_stack(raw.get("stack")),
+                stack_rotate=_integer(raw.get("stack_rotate", 0), "stack_rotate", 0, 3600),
+                size=_optional_size(raw.get("size")),
                 options=_validate_options(widget_type, raw.get("options", {})),
             )
             widget.validate()
@@ -556,6 +788,8 @@ class Widget:
         self.accent = _optional_accent(self.accent)
         self.opacity = _optional_opacity(self.opacity)
         self.stack = _optional_stack(self.stack)
+        self.stack_rotate = _integer(self.stack_rotate, "stack_rotate", 0, 3600)
+        self.size = _optional_size(self.size)
         self.options = _validate_options(self.type, self.options)
 
     def to_dict(self) -> dict[str, Any]:
@@ -579,6 +813,10 @@ class Widget:
             result["opacity"] = self.opacity
         if self.stack is not None:
             result["stack"] = self.stack
+        if self.stack_rotate:
+            result["stack_rotate"] = self.stack_rotate
+        if self.size is not None:
+            result["size"] = self.size
         return result
 
 
@@ -589,6 +827,7 @@ class Appearance:
     scale: float = 1.0
     opacity: float = 0.90
     blur: bool = True
+    power_saving: bool = True
 
     @classmethod
     def from_dict(cls, raw: Any) -> "Appearance":
@@ -601,6 +840,7 @@ class Appearance:
                 scale=_number(raw.get("scale", 1.0), "scale", 0.75, 2.0),
                 opacity=_number(raw.get("opacity", 0.90), "opacity", 0.25, 1.0),
                 blur=_boolean(raw.get("blur", True), "blur"),
+                power_saving=_boolean(raw.get("power_saving", True), "power_saving"),
             )
             appearance.validate()
             return appearance
@@ -615,6 +855,7 @@ class Appearance:
         self.scale = _number(self.scale, "scale", 0.75, 2.0)
         self.opacity = _number(self.opacity, "opacity", 0.25, 1.0)
         self.blur = _boolean(self.blur, "blur")
+        self.power_saving = _boolean(self.power_saving, "power_saving")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -623,6 +864,7 @@ class Appearance:
             "scale": self.scale,
             "opacity": self.opacity,
             "blur": self.blur,
+            "power_saving": self.power_saving,
         }
 
 

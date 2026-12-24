@@ -331,3 +331,13 @@ def test_shell_renderer_matches_when_gjs_is_available(tmp_path):
     assert result.returncode == 0, result.stderr
     assert "RENDER_SMOKE_OK 12 widgets" in result.stdout
     assert output.stat().st_size > 10_000
+
+def test_high_contrast_palette_matches_the_extension():
+    from widgetry.render import high_contrast, palette
+
+    dark = high_contrast(palette("dark", "blue", 0.4))
+    assert (dark["bg"], dark["fg"], dark["tint"], dark["high_contrast"]) == ((0, 0, 0, 1), (1, 1, 1, 1), None, True)
+    light = high_contrast(palette("light", "yellow", 0.4))
+    assert (light["bg"], light["fg"]) == ((1, 1, 1, 1), (0, 0, 0, 1))
+    assert light["accent"] == palette("light", "yellow", 0.4)["accent"]
+    assert high_contrast(palette("transparent", "blue", 1))["bg"] == (0, 0, 0, 1)

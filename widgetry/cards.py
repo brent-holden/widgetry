@@ -15,16 +15,19 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import livecards
 from .astro import moon_phase, sun_times
 from .stats import format_bytes, format_rate
 
 EXTENDED = {
     "netperf", "now_playing", "calendar", "processes", "gpu", "world_clock",
     "cores", "disk_io", "sky", "devices", "updates",
-}
+} | livecards.TYPES
 GOOD = (0.20, 0.70, 0.40)
 QUALITY_COLORS = {"Excellent": GOOD, "Good": GOOD, "Fair": (0.929, 0.588, 0.0),
                   "Poor": (0.902, 0.176, 0.259), "Offline": (0.902, 0.176, 0.259)}
+# Row value colours for list rows with a ``tone`` (livecards.py).
+TONES = {"good": (*GOOD, 1.0), "bad": (0.902, 0.176, 0.259, 1.0)}
 SUNDAY_REGIONS = ("US", "CA", "MX", "BR", "JP", "IL", "PH", "KR", "TW", "HK", "IN", "ZA")
 
 
@@ -65,8 +68,27 @@ def model(widget: Any, snapshot: dict[str, Any], history: Any, now: datetime,
           data: Any, clock_format: str | None) -> dict[str, Any]:
     kind = widget.type
     options = widget.options
-    builder = globals()[f"_model_{kind}"]
-    return builder(widget, options, snapshot, history, now, data, clock_format)
+    if kind in livecards.TYPES:
+        result = livecards.model(kind, options, snapshot, history, now, data, clock_format)
+    else:
+        result = globals()[f"_model_{kind}"](widget, options, snapshot, history, now, data, clock_format)
+    if kind in REFRESHABLE:
+        result["refreshable"] = True
+    if is_stale(widget, data, now):
+        result["stale"] = True
+    return result
+
+
+# Online cards whose data a click on the title fetches again (on the desktop).
+REFRESHABLE = livecards.TYPES - {"pomodoro", "clipboard", "photo", "next_meeting"}
+
+
+def is_stale(widget: Any, data: Any, now: datetime) -> bool:
+    """Data older than three refresh intervals (and at least 15 minutes) is out of date."""
+
+    updated = data.get("updated_at") if isinstance(data, dict) else None
+    return isinstance(updated, (int, float)) and not isinstance(updated, bool) and \
+        now.timestamp() - updated > max(3 * widget.refresh, 900)
 
 
 def _model_netperf(widget, options, snapshot, history, now, data, clock_format):
@@ -155,6 +177,7 @@ def _model_calendar(widget, options, snapshot, history, now, data, clock_format)
     days_in_month = ((first + timedelta(days=32)).replace(day=1) - first).days
     return {
         "layout": "calendar",
+        "link": "app:org.gnome.Calendar",
         "weeks": math.ceil((offset + days_in_month) / 7),
         "value": now.strftime("%B %Y"),
         "today": today.isoformat(),
@@ -325,6 +348,7 @@ def _model_updates(widget, options, snapshot, history, now, data, clock_format):
         "headline_good": bool(known) and total == 0,
         "rows": rows,
         "empty": "",
+        "link": "app:org.gnome.Software",
     }
 
 
@@ -354,19 +378,56 @@ def _row_height(row: dict[str, Any]) -> float:
     return height
 
 
-def card_height(model: dict[str, Any], pad: float) -> float | None:
+BUTTON_HEIGHT = 26
+BUTTON_GAP = 8
+TIMER_BUTTONS_Y = 82  # below the timer layout's top
+PHOTO_ASPECT = 2 / 3
+_PAD = 18
+
+
+def list_geometry(model: dict[str, Any], pad: float = _PAD) -> dict[str, Any]:
+    """Where a list card's rows and buttons go (cards.js listGeometry)."""
+
+    y = pad + 22
+    if model.get("headline") is not None:
+        y += 62
+    rows = []
+    for row in model.get("rows") or []:
+        height = _row_height(row)
+        rows.append({"y": y, "height": height})
+        y += height + 8
+    bottom = y
+    if rows:
+        bottom = y - 8
+    elif model.get("empty"):
+        bottom = y + 22
+    buttons_y = None
+    if model.get("buttons"):
+        buttons_y = bottom + 12
+        bottom = buttons_y + BUTTON_HEIGHT
+    return {"rows": rows, "buttons_y": buttons_y, "height": max(96, bottom + pad)}
+
+
+def button_rects(width: float, y: float, buttons: list[dict[str, Any]], pad: float = _PAD) -> list[dict[str, Any]]:
+    inner = width - pad * 2
+    each = (inner - BUTTON_GAP * (len(buttons) - 1)) / len(buttons) if buttons else 0
+    return [{**button, "x": pad + index * (each + BUTTON_GAP), "y": y, "width": each, "height": BUTTON_HEIGHT}
+            for index, button in enumerate(buttons)]
+
+
+def photo_height(width: float, pad: float = _PAD) -> int:
+    return round((width - pad * 2) * PHOTO_ASPECT)
+
+
+def card_height(model: dict[str, Any], pad: float, width: float = 250) -> float | None:
     layout = model["layout"]
     top = pad + 22
     if layout == "list":
-        height = top
-        if model.get("headline") is not None:
-            height += 62
-        rows = model.get("rows") or []
-        if rows:
-            height += sum(_row_height(row) for row in rows) + 8 * (len(rows) - 1)
-        elif model.get("empty"):
-            height += 22
-        return max(96, height + pad)
+        return list_geometry(model, pad)["height"]
+    if layout == "timer":
+        return top + TIMER_BUTTONS_Y + BUTTON_HEIGHT + pad
+    if layout == "photo":
+        return top + photo_height(width, pad) + (26 if model.get("caption") else 0) + pad
     if layout == "latency":
         return 160 if model.get("show_graph") else 112
     if layout == "media":
@@ -436,7 +497,9 @@ def _draw_list(cr, model, width, colors, top, r):
     if not rows and model.get("empty"):
         empty = r._layout(cr, model["empty"], 13, 500, width=inner)
         r._show(cr, empty, pad, y, dim, shadow)
-        return
+    if model.get("buttons"):
+        _draw_buttons(cr, button_rects(width, list_geometry(model, pad)["buttons_y"], model["buttons"], pad),
+                      colors, r)
     for row in rows:
         x = pad
         if row.get("dot"):
@@ -448,7 +511,7 @@ def _draw_list(cr, model, width, colors, top, r):
             x += 16
         value = r._layout(cr, row.get("value", ""), 14.5, 600, tabular=True)
         value_width = value.get_pixel_extents()[1].width
-        r._show(cr, value, pad + inner - value_width, y, fg, shadow)
+        r._show(cr, value, pad + inner - value_width, y, TONES.get(row.get("tone"), fg), shadow)
         label = r._layout(cr, row["label"], 14.5, 600, width=max(20, inner - value_width - 10 - (x - pad)))
         label.set_ellipsize(r.Pango.EllipsizeMode.END)
         r._show(cr, label, x, y, fg, shadow)
@@ -463,6 +526,72 @@ def _draw_list(cr, model, width, colors, top, r):
             _bar(cr, pad, y + height + 1, inner, row["fraction"], level, colors)
             height += 9
         y += height + 8
+
+
+def _draw_buttons(cr, rects, colors, r):
+    for rect in rects:
+        cr.new_path()
+        cr.set_source_rgba(*colors["accent"], 0.42 if rect.get("primary") else 0.2)
+        _pill(cr, rect["x"], rect["y"], rect["width"], rect["height"], rect["height"] / 2)
+        cr.fill()
+        label = r._layout(cr, rect["label"], 12.5, 600, width=rect["width"], align="center")
+        label.set_ellipsize(r.Pango.EllipsizeMode.END)
+        height = label.get_pixel_extents()[1].height
+        r._show(cr, label, rect["x"], rect["y"] + (rect["height"] - height) / 2, colors["fg"], colors["text_shadow"])
+
+
+def _draw_timer(cr, model, width, colors, top, r):
+    """A countdown (Pomodoro): time, phase chip, detail, progress, buttons."""
+
+    fg, dim, shadow = colors["fg"], colors["dim"], colors["text_shadow"]
+    pad = r.PAD
+    inner = width - pad * 2
+    r._show(cr, r._layout(cr, model["value"], 40, 300, tabular=True), pad - 1, top - 8, fg, shadow)
+    color = colors["accent"] if model.get("phase") == "work" else GOOD
+    if model.get("primary"):
+        chip = r._layout(cr, model["primary"], 12, 700)
+        chip_width = chip.get_pixel_extents()[1].width + 18
+        chip_x = width - pad - chip_width
+        cr.new_path()
+        cr.set_source_rgba(*color, 0.24)
+        _pill(cr, chip_x, top + 2, chip_width, 22, 11)
+        cr.fill()
+        r._show(cr, chip, chip_x + 9, top + 5, fg, shadow)
+    detail = r._layout(cr, model.get("secondary", ""), 12.5, 500, width=inner)
+    detail.set_ellipsize(r.Pango.EllipsizeMode.END)
+    r._show(cr, detail, pad, top + 42, dim, shadow)
+    _bar(cr, pad, top + 66, inner, model.get("fraction") or 0.0, color, colors)
+    _draw_buttons(cr, button_rects(width, top + TIMER_BUTTONS_Y, model.get("buttons") or [], pad), colors, r)
+
+
+def _draw_photo(cr, model, width, colors, top, r):
+    """A picture filling the card (cover fit), with an optional caption."""
+
+    fg, dim, shadow = colors["fg"], colors["dim"], colors["text_shadow"]
+    pad = r.PAD
+    inner = width - pad * 2
+    height = photo_height(width, pad)
+    cr.save()
+    r._rounded(cr, pad, top, inner, height, 14)
+    cr.clip()
+    surface = _load_art(model.get("art_path"), 360, 64 * 1024 * 1024)
+    if surface is not None:
+        scale = max(inner / surface.get_width(), height / surface.get_height())
+        cr.translate(pad + (inner - surface.get_width() * scale) / 2,
+                     top + (height - surface.get_height() * scale) / 2)
+        cr.scale(scale, scale)
+        cr.set_source_surface(surface, 0, 0)
+        cr.paint()
+    else:
+        cr.set_source_rgba(*colors["accent"], 0.18)
+        cr.paint()
+        label = r._layout(cr, model.get("value", ""), 13, 500, width=inner - 24, align="center")
+        r._show(cr, label, pad + 12, top + height / 2 - label.get_pixel_extents()[1].height / 2, dim, shadow)
+    cr.restore()
+    if model.get("caption"):
+        caption = r._layout(cr, model["caption"], 12, 500, width=inner)
+        caption.set_ellipsize(r.Pango.EllipsizeMode.END)
+        r._show(cr, caption, pad, top + height + 8, fg, shadow)
 
 
 def _draw_latency(cr, model, width, colors, top, r):
@@ -502,7 +631,7 @@ def _draw_latency(cr, model, width, colors, top, r):
             cr.fill()
 
 
-def _load_art(path: str | None, size: int):
+def _load_art(path: str | None, size: int, max_bytes: int = 8 * 1024 * 1024):
     if not path:
         return None
     import io
@@ -518,7 +647,7 @@ def _load_art(path: str | None, size: int):
     if key in cache:
         return cache[key]
     try:
-        if os.path.getsize(path) > 8 * 1024 * 1024:
+        if os.path.getsize(path) > max_bytes:
             raise OSError("too large")
         pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size * 2, size * 2, True)
         ok, data = pixbuf.save_to_bufferv("png", [], [])

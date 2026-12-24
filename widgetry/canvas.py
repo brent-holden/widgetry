@@ -28,8 +28,9 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import backdrop as backdrops
 from .model import Config, Widget
-from .render import History, SHADOW, draw_card, measure, palette_for, view_model
+from .render import History, SHADOW, draw_card, high_contrast, measure, palette_for, view_model
 from .stats import StatsCollector
+from . import livecards
 from .providers import Providers
 from .stats import read_gpu
 from .weather import WeatherCache
@@ -256,6 +257,12 @@ class DesktopCanvas(Gtk.DrawingArea):
         except Exception:  # noqa: BLE001
             return False
 
+    def _high_contrast(self) -> bool:
+        try:
+            return Adw.StyleManager.get_default().get_high_contrast()
+        except Exception:  # noqa: BLE001
+            return False
+
     def _clock_format(self) -> str | None:
         if self._interface is None:
             return None
@@ -345,6 +352,10 @@ class DesktopCanvas(Gtk.DrawingArea):
             return self.providers.updates(widget)
         if kind == "command":
             return self.providers.command(widget)
+        if kind == "next_meeting":
+            return self.providers.calendar(widget)
+        if kind in livecards.TYPES:
+            return self.providers.online.data(widget)
         return None
 
     def _wallpaper_settings(self) -> tuple[str, str, str]:
@@ -473,9 +484,12 @@ class DesktopCanvas(Gtk.DrawingArea):
             self._draw_grid(cr, offset_x, offset_y, w, h, scale)
 
         self._placements = self.placements()
-        backdrop = self.backdrop(mon_w, mon_h) if config.appearance.blur else None
+        contrast = self._high_contrast()
+        backdrop = self.backdrop(mon_w, mon_h) if config.appearance.blur and not contrast else None
         for placement in self._placements:
             colors = palette_for(placement.widget, config.appearance, self._dark())
+            if contrast:
+                colors = high_contrast(colors)
             cr.save()
             cr.translate(offset_x + placement.x * scale, offset_y + placement.y * scale)
             factor = scale * config.appearance.scale

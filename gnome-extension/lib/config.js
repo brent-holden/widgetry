@@ -92,7 +92,53 @@ export const WIDGET_DEFAULTS = {
         title: 'Command', refresh: 5,
         options: {argv: [], timeout: 10, parse: 'text', max_lines: 6, unit: ''},
     },
+    stocks: {title: 'Stocks', refresh: 300, options: {symbols: ['AAPL', 'MSFT', '^GSPC']}},
+    rss: {title: 'News Feeds', refresh: 1800, options: {feeds: ['https://fedoramagazine.org/feed/'], count: 5}},
+    server_status: {title: 'Server Status', refresh: 300, options: {urls: ['https://fedoraproject.org']}},
+    air_quality: {
+        title: 'Air Quality', refresh: 1800,
+        options: {location: '', latitude: null, longitude: null, index: 'us', show_pollen: true},
+    },
+    sports: {title: 'Sports Scores', refresh: 300, options: {league: 'nfl', teams: [], count: 5}},
+    iss: {title: 'ISS & Aurora', refresh: 120, options: {location: '', latitude: null, longitude: null}},
+    stargazing: {title: 'Stargazing', refresh: 1800, options: {location: '', latitude: null, longitude: null}},
+    transit: {title: 'Transit Departures', refresh: 60, options: {provider: 'mbta', stop: '', count: 5}},
+    next_meeting: {title: 'Next Meeting', refresh: 30, options: {lookahead: 12}},
+    github: {title: 'GitHub', refresh: 300, options: {count: 5, participating: false}},
+    home_assistant: {title: 'Home Assistant', refresh: 30, options: {url: 'http://homeassistant.local:8123', entities: []}},
+    pihole: {title: 'Pi-hole', refresh: 300, options: {url: 'http://pi.hole'}},
+    syncthing: {title: 'Syncthing', refresh: 120, options: {url: 'http://127.0.0.1:8384'}},
+    email: {title: 'Email', refresh: 300, options: {host: '', port: 993, username: '', folder: 'INBOX'}},
+    packages: {title: 'Package Tracker', refresh: 3600, options: {parcels: []}},
+    tasks: {title: 'Tasks', refresh: 60, options: {file: '', count: 5, show_done: false}},
+    backup: {title: 'Backup Status', refresh: 600, options: {file: '', warn_days: 7}},
+    pomodoro: {title: 'Focus Timer', refresh: 1, options: {work: 25, short_break: 5, long_break: 15, rounds: 4, notify: true}},
+    clipboard: {title: 'Clipboard History', refresh: 2, options: {count: 5}},
+    photo: {title: 'Photo Frame', refresh: 10, options: {directory: '', interval: 300, shuffle: true, show_caption: false}},
+    plugin: {title: 'Community Widget', refresh: 600, options: {plugin: '', settings: {}}},
 };
+
+// String-list options and their item patterns (model.py _LIST_OPTIONS).
+const URL_PATTERN = /^https?:\/\/[^\s\x00-\x1f\x7f]{1,490}$/;
+export const LIST_OPTIONS = {
+    symbols: [/^[A-Za-z0-9^.=-]{1,16}$/, 'a ticker symbol such as AAPL or ^GSPC'],
+    feeds: [URL_PATTERN, 'an http(s) address'],
+    urls: [URL_PATTERN, 'an http(s) address'],
+    teams: [/^[A-Za-z0-9]{1,6}$/, 'a team abbreviation such as BOS'],
+    entities: [/^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/, 'an entity ID such as sensor.outside_temperature'],
+    parcels: [/^(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}$/u, 'a tracking number, optionally label=NUMBER'],
+};
+export const TEXT_PATTERNS = {
+    plugin: [/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/, 'a plugin id'],
+    stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
+    url: [URL_PATTERN, 'an http(s) address'],
+    username: [/^[^\x00-\x1f\x7f]{1,254}$/u, 'a user name without control characters'],
+    folder: [/^[^\x00-\x1f\x7f]{1,100}$/u, 'a folder name without control characters'],
+    file: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
+    directory: [/^\/[^\x00-\x1f\x7f]{0,511}$/u, 'an absolute path'],
+};
+const MAX_PATTERN_TEXT = 512;
+export const MAX_LIST_ITEMS = 8;
 
 export function defaultConfig() {
     return {
@@ -103,6 +149,7 @@ export function defaultConfig() {
             scale: 1.0,
             opacity: 0.90,
             blur: true,
+            power_saving: true,
         },
         widgets: [
             {
@@ -131,6 +178,8 @@ export function defaultConfig() {
 // so anything else (for example "../x") is dropped, never repaired.
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const STACK_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+const SIZES = ['small', 'medium', 'large'];
+export const SIZE_WIDTHS = {small: 180, medium: 250, large: 340};
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
 const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
@@ -170,8 +219,34 @@ function normalizeWidget(raw) {
         options.argv = Array.isArray(options.argv)
             ? options.argv.filter(arg => typeof arg === 'string').slice(0, 16) : [];
     }
+    if ('settings' in options) {
+        try {
+            options.settings = pluginSettings(options.settings);
+        } catch (_error) {
+            options.settings = {};
+        }
+    }
+    for (const [key, [pattern]] of Object.entries(LIST_OPTIONS)) {
+        if (key in options) {
+            options[key] = Array.isArray(options[key])
+                ? options[key].filter(item => typeof item === 'string' && pattern.test(item))
+                    .slice(0, MAX_LIST_ITEMS)
+                : [...defaults.options[key]];
+        }
+    }
+    for (const [key, [pattern]] of Object.entries(TEXT_PATTERNS)) {
+        if (key in options && !(typeof options[key] === 'string' &&
+                (options[key] === '' || pattern.test(options[key]))))
+            options[key] = defaults.options[key];
+    }
+    for (const key of ['index', 'league', 'provider']) {
+        if (key in options && !OPTION_CHOICES[key].includes(options[key]))
+            options[key] = defaults.options[key];
+    }
     for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
-        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12]]) {
+        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48],
+        ['port', 1, 65535], ['warn_days', 1, 90], ['work', 1, 180], ['short_break', 1, 60],
+        ['long_break', 1, 120], ['rounds', 1, 12], ['interval', 10, 86400]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -206,6 +281,10 @@ function normalizeWidget(raw) {
         widget.opacity = opacity;
     if (typeof raw.stack === 'string' && STACK_PATTERN.test(raw.stack))
         widget.stack = raw.stack;
+    if (Number.isInteger(raw.stack_rotate) && raw.stack_rotate > 0)
+        widget.stack_rotate = Math.min(3600, raw.stack_rotate);
+    if (SIZES.includes(raw.size))
+        widget.size = raw.size;
     return widget;
 }
 
@@ -236,6 +315,7 @@ export function normalizeConfig(raw) {
             scale: clampNumber(appearance.scale, 0.75, 2.0, 1.0),
             opacity: clampNumber(appearance.opacity, 0.25, 1.0, 0.90),
             blur: appearance.blur !== false,
+            power_saving: appearance.power_saving !== false,
         },
         widgets,
     };
@@ -294,15 +374,21 @@ const OPTION_CHOICES = {
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
     parse: ['text', 'number', 'lines'],
+    index: ['us', 'european'],
+    league: ['nfl', 'ncaaf', 'nba', 'wnba', 'ncaab', 'mlb', 'nhl', 'mls', 'epl'],
+    provider: ['mbta', 'tfl', 'transitous'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
-    'show_hourly', 'system', 'flatpak',
+    'show_hourly', 'system', 'flatpak', 'show_pollen', 'participating', 'show_done',
+    'notify', 'shuffle', 'show_caption',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
-    timeout: [1, 30], max_lines: [1, 12],
+    timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
+    port: [1, 65535], warn_days: [1, 90],
+    work: [1, 180], short_break: [1, 60], long_break: [1, 120], rounds: [1, 12], interval: [10, 86400],
 };
 const MAX_ZONES = 6;
 
@@ -341,6 +427,34 @@ function number(value, name, low, high) {
     if (value < low || value > high)
         throw new Invalid(`${name} must be between ${low} and ${high}`);
     return value;
+}
+
+const SETTING_KEY = /^[a-z_][a-z0-9_]{0,31}$/;
+
+// A plugin widget's settings; lib/plugins.js checks them against the manifest.
+function pluginSettings(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 12)
+        throw new Invalid('plugin settings must be an object with at most 12 entries');
+    const result = {};
+    for (const [key, item] of Object.entries(value)) {
+        if (!SETTING_KEY.test(key))
+            throw new Invalid('plugin setting names must be lower-case letters, digits or _');
+        if (typeof item === 'boolean') {
+            result[key] = item;
+        } else if (Number.isInteger(item)) {
+            if (Math.abs(item) > 1000000)
+                throw new Invalid(`plugin setting ${key} is out of range`);
+            result[key] = item;
+        } else if (typeof item === 'string') {
+            // eslint-disable-next-line no-control-regex
+            if (item.length > 200 || /[\u0000-\u001f]/.test(item))
+                throw new Invalid(`plugin setting ${key} must be at most 200 printable characters`);
+            result[key] = item;
+        } else {
+            throw new Invalid(`plugin setting ${key} must be text, a whole number or true/false`);
+        }
+    }
+    return result;
 }
 
 function validZone(name, zoneExists) {
@@ -393,6 +507,23 @@ function validateOptions(type, raw, zoneExists) {
                     throw new Invalid('command arguments must be 1-512 printable characters');
                 return arg;
             });
+        } else if (Object.hasOwn(LIST_OPTIONS, key)) {
+            const [pattern, what] = LIST_OPTIONS[key];
+            if (!Array.isArray(value) || value.length > MAX_LIST_ITEMS)
+                throw new Invalid(`${key} must be a list of at most ${MAX_LIST_ITEMS} items`);
+            for (const item of value) {
+                if (typeof item !== 'string' || !pattern.test(item))
+                    throw new Invalid(`each of ${key} must be ${what}`);
+            }
+            result[key] = [...value];
+        } else if (Object.hasOwn(TEXT_PATTERNS, key)) {
+            const [pattern, what] = TEXT_PATTERNS[key];
+            const item = text(value, key, MAX_PATTERN_TEXT);
+            if (item && !pattern.test(item))
+                throw new Invalid(`${key} must be ${what}`);
+            result[key] = item;
+        } else if (key === 'settings') {
+            result[key] = pluginSettings(value);
         } else if (key === 'unit') {
             result[key] = text(value, 'unit', 16);
         } else if (key === 'location') {
@@ -432,6 +563,12 @@ function validateWidget(raw, zoneExists) {
     const stack = field(raw, 'stack', null);
     if (stack !== null && (typeof stack !== 'string' || !STACK_PATTERN.test(stack)))
         throw new Invalid("stack must be 1-32 letters, digits, '_' or '-'");
+    const stackRotate = field(raw, 'stack_rotate', 0);
+    if (!Number.isInteger(stackRotate) || stackRotate < 0 || stackRotate > 3600)
+        throw new Invalid('stack_rotate must be between 0 and 3600');
+    const size = field(raw, 'size', null);
+    if (size !== null && !SIZES.includes(size))
+        throw new Invalid(`size must be one of: ${SIZES.join(', ')}`);
     const widget = {
         id: raw.id,
         type: raw.type,
@@ -451,6 +588,10 @@ function validateWidget(raw, zoneExists) {
         widget.opacity = opacity;
     if (stack !== null)
         widget.stack = stack;
+    if (stackRotate)
+        widget.stack_rotate = stackRotate;
+    if (size !== null)
+        widget.size = size;
     return widget;
 }
 
@@ -485,6 +626,7 @@ export function validateConfig(raw, zoneExists) {
                 scale: number(field(appearance, 'scale', 1.0), 'scale', 0.75, 2.0),
                 opacity: number(field(appearance, 'opacity', 0.90), 'opacity', 0.25, 1.0),
                 blur: boolean(field(appearance, 'blur', true), 'blur'),
+                power_saving: boolean(field(appearance, 'power_saving', true), 'power_saving'),
             },
             widgets,
         };
