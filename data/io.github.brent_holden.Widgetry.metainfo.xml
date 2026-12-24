@@ -51,6 +51,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.8.2" date="2026-12-24">
+      <description>
+        <p>Cards no longer have an outline by default. The accent-colored outline still marks selected cards and desktop cards while Settings is open, and High Contrast keeps its clear border.</p>
+      </description>
+    </release>
     <release version="0.8.1" date="2026-12-24">
       <description>
         <p>The Wind card gains a compass dial, the strongest wind and gusts in the next 24 hours, direction arrows on the hourly forecast, and opens a live wind map when clicked. Also fixes the Wind and Command cards' missing detail line on the desktop.</p>
