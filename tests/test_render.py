@@ -26,6 +26,7 @@ from widgetry.render import (
     WARN,
     History,
     draw_card,
+    high_contrast,
     level_color,
     measure,
     palette,
@@ -182,6 +183,17 @@ def test_level_colors_warn_and_battery_is_inverted():
 def test_transparent_theme_has_no_card_background():
     colors = palette("transparent", "blue", 0.9)
     assert colors["bg"] is None and colors["text_shadow"] is True
+
+
+def test_cards_have_no_outline_by_default():
+    for theme in ("light", "dark"):
+        assert palette(theme, "blue", 0.9)["border"][3] == 0
+    assert palette("auto", "blue", 0.9, dark_system=True)["border"][3] == 0
+    assert palette("auto", "blue", 0.9, dark_system=False)["border"][3] == 0
+    assert palette("transparent", "blue", 0.9)["border"] is None
+    # High contrast deliberately keeps a clearly visible outline.
+    assert high_contrast(palette("dark", "blue", 0.9))["border"][3] == 0.9
+    assert high_contrast(palette("light", "blue", 0.9))["border"][3] == 0.9
     assert palette("auto", "blue", 0.9, dark_system=True)["name"] == "dark"
     assert palette("auto", "blue", 0.9, dark_system=False)["name"] == "light"
 
@@ -320,6 +332,27 @@ def test_javascript_weather_helpers_match_python():
     assert key == cache_key(52.52, -13.405, "celsius")
     assert url == forecast_url(52.52, -13.405, "fahrenheit")
     assert described == "Thunderstorm, hail|thunder"
+
+
+def test_javascript_palette_has_no_outline_by_default():
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        pytest.skip("gjs is not installed")
+    script = (
+        "import {palette} from './gnome-extension/lib/render.js';"
+        "print(['light', 'dark', 'auto'].map(theme =>"
+        " palette(theme, 'blue', 0.9, true).border[3]).join(','));"
+        "print(palette('transparent', 'blue', 0.9).border === null);"
+    )
+    module = PROJECT / "tests" / ".palette_parity.js"
+    module.write_text(script.replace("./gnome-extension", "../gnome-extension"))
+    try:
+        result = subprocess.run([gjs, "-m", str(module)], cwd=PROJECT,
+                                capture_output=True, text=True, timeout=30, check=False)
+    finally:
+        module.unlink()
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["0,0,0", "true"]
 
 
 def test_shell_renderer_matches_when_gjs_is_available(tmp_path):

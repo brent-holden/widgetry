@@ -152,7 +152,9 @@ host. Removing a widget deletes its secrets.
 
 Cards are frosted glass: the wallpaper behind each card shows through,
 softly blurred, with rounded corners. Turn it off under **Appearance →
-Frosted glass** for plain translucent cards.
+Frosted glass** for plain translucent cards. Cards have no outline by
+default; while Settings is open, the desktop cards are outlined in your
+accent color so you can see and drag them.
 
 Gauges change color as they approach their limits (amber at 75%, red at 90%;
 inverted for battery). CPU, memory, and network cards show the last minute of
