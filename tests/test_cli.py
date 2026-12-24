@@ -126,3 +126,20 @@ def test_version(capsys):
         main(["--version"])
     assert exit_info.value.code == 0
     assert "Widgetry" in capsys.readouterr().out
+
+def test_cli_waits_for_the_lock_then_exits_75(config_file, capsys):
+    import time
+
+    from widgetry.model import config_lock
+
+    save_config(default_config(), config_file)
+    widget_id = ConfigStore(config_file).load().config.widgets[0].id
+    with config_lock(config_file, tool="prefs"):
+        started = time.monotonic()
+        status, _out, err = run(["--config", str(config_file), "set", widget_id, "title", "X"], capsys)
+        assert status == 75 and "busy" in err
+        assert time.monotonic() - started >= 1.9
+    status, _out, _err = run(["--config", str(config_file), "set", widget_id, "title", "X"], capsys)
+    assert status == 0
+    assert ConfigStore(config_file).load().config.widgets[0].title == "X"
+    assert not config_file.with_name("config.json.lock").exists()

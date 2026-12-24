@@ -26,6 +26,8 @@ from .model import (
     EXTENSION_UUID,
     THEMES,
     WIDGET_TYPES,
+    ConfigBusy,
+    ConfigConflict,
     ConfigError,
     ConfigStore,
     Widget,
@@ -58,7 +60,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._config_monitor: Gio.FileMonitor | None = None
         self._config_poll_source = 0
         self._config_reload_source = 0
-        self._last_disk_signature = self._file_signature()
+        # The file this window last loaded or wrote (from the store, never a later stat).
+        self._last_disk_signature = store.signature
 
         self.set_title(APP_NAME)
         self.set_default_size(1120, 860)
@@ -849,13 +852,26 @@ class WidgetryWindow(Adw.ApplicationWindow):
 
     def _save_store(self) -> None:
         self.store.save()
-        self._last_disk_signature = self._file_signature()
+        self._last_disk_signature = self.store.signature
+
+    def _report_save_error(self, exc: ConfigError) -> None:
+        """Toast a failed save. Prefs or the CLI may have written the file
+        since it was loaded: reload it rather than overwrite their change."""
+
+        if isinstance(exc, ConfigConflict):
+            self._reload_external_config(force=True, announce=False)
+            self.toast("Changed elsewhere. Your last change was not saved.")
+        elif isinstance(exc, ConfigBusy):
+            # The in-memory change stays and is saved by the next commit.
+            self.toast("Another Widgetry window is saving; try again")
+        else:
+            self.toast(str(exc))
 
     def _commit(self, *, refresh_preview: bool = True) -> None:
         try:
             self._save_store()
         except ConfigError as exc:
-            self.toast(str(exc))
+            self._report_save_error(exc)
             return
         if refresh_preview:
             self.canvas.queue_draw()
@@ -906,12 +922,15 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self._reload_external_config()
         return GLib.SOURCE_CONTINUE
 
-    def _reload_external_config(self) -> None:
+    def _reload_external_config(self, *, force: bool = False, announce: bool = True) -> None:
         signature = self._file_signature()
-        if signature == self._last_disk_signature:
+        if signature == self._last_disk_signature and not force:
             return
-        self._last_disk_signature = signature
         loaded = ConfigStore(self.store.path, use_starter=False).load()
+        # The loaded file's own signature (fstat of what was read), so a write
+        # that lands after this read is still seen as a change.
+        self._last_disk_signature = loaded.signature
+        self.store.signature = loaded.signature
         if loaded.load_error is not None:
             self.store.read_only = True
             self.store.load_error = loaded.load_error
@@ -931,7 +950,8 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self.config = self.store.config
         self.selected_id = None
         self._refresh_list()
-        self.toast("Configuration reloaded after an external change")
+        if announce:
+            self.toast("Configuration reloaded after an external change")
 
     # -- Live desktop canvas ---------------------------------------------
     def _refresh_preview(self) -> bool:
@@ -1022,7 +1042,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self.config.add(widget)
             self._save_store()
         except ConfigError as exc:
-            self.toast(str(exc))
+            self._report_save_error(exc)
             return
         self.selected_id = widget.id
         self._refresh_list(widget.id)
@@ -1052,7 +1072,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 try:
                     self._save_store()
                 except ConfigError as exc:
-                    self.toast(str(exc))
+                    self._report_save_error(exc)
                 self._refresh_list()
             dialog.destroy()
 
@@ -1067,7 +1087,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
         try:
             self._save_store()
         except ConfigError as exc:
-            self.toast(str(exc))
+            self._report_save_error(exc)
             return
         self._refresh_list(widget.id)
 
@@ -1087,9 +1107,9 @@ class WidgetryWindow(Adw.ApplicationWindow):
             if response == "apply":
                 try:
                     self.store.replace_with_preset(name)
-                    self._last_disk_signature = self._file_signature()
+                    self._last_disk_signature = self.store.signature
                 except ConfigError as exc:
-                    self.toast(str(exc))
+                    self._report_save_error(exc)
                 else:
                     self.config = self.store.config
                     self.selected_id = None

@@ -179,7 +179,12 @@ runs on a clean Fedora, Ubuntu, or Arch system.
   appearance settings.
 - Changes are saved immediately; there is no Apply button.
 - If the CLI or another editor changes the JSON file, the open editor notices
-  and reloads it instead of overwriting it with stale state.
+  and reloads it instead of overwriting it with stale state. If the change
+  lands just before one of your own edits is saved, the editor reloads and
+  tells you that your last change was not saved.
+- Every Widgetry writer (the editor, the command line and the extension's
+  settings) takes a short lock while saving. A command that waits more than
+  2 seconds for it gives up with exit status 75; just run it again.
 
 ## Where the data comes from
 

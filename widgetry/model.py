@@ -8,15 +8,17 @@ half a configuration.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import stat
 import tempfile
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 APP_ID = "io.github.brent_holden.Widgetry"
 APP_NAME = "Widgetry"
@@ -268,6 +270,14 @@ class SchemaError(ConfigError):
 
 class ValidationError(ConfigError):
     """A user-facing value is outside its documented bounds."""
+
+
+class ConfigConflict(ConfigError):
+    """The file changed on disk after it was loaded; nothing was written."""
+
+
+class ConfigBusy(ConfigError):
+    """Another Widgetry writer held the configuration lock too long."""
 
 
 def config_dir() -> Path:
@@ -649,7 +659,128 @@ def _fsync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def atomic_write(path: Path, payload: bytes, mode: int = 0o600) -> None:
+# -- Shared lock (the protocol of gnome-extension/lib/store.js) ------------
+#
+# Writers create <config>.lock with O_EXCL holding {pid, boot_id, start_time,
+# tool}. A lock is stale on another boot id, a missing pid or a different
+# start time (field 22 of /proc/<pid>/stat); an unreadable lock only after
+# 30 s (a writer may be between create and write). tests/fixtures/
+# lock_vectors.json holds vectors shared with the JavaScript tests.
+UNREADABLE_LOCK_SECONDS = 30
+Signature = tuple[int, int, int, int]  # (st_dev, st_ino, st_size, st_mtime_ns)
+
+
+def _read_text(path: Path | str) -> str | None:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def start_time(stat_text: str | None) -> str | None:
+    """Field 22 of /proc/<pid>/stat, or None."""
+
+    if not stat_text:
+        return None
+    fields = stat_text[stat_text.rfind(")") + 2:].split(" ")
+    return fields[19] if len(fields) > 19 else None
+
+
+def lock_is_stale(text: str, age_seconds: float, *, proc_root: Path | str = "/proc",
+                  boot_id: str | None = None) -> bool:
+    try:
+        lock = json.loads(text)
+    except ValueError:
+        lock = None
+    if (not isinstance(lock, dict) or not isinstance(lock.get("pid"), int)
+            or isinstance(lock.get("pid"), bool) or not isinstance(lock.get("boot_id"), str)):
+        return age_seconds > UNREADABLE_LOCK_SECONDS
+    if boot_id is None:
+        boot_id = (_read_text(Path(proc_root) / "sys/kernel/random/boot_id") or "").strip()
+    if lock["boot_id"] != boot_id:
+        return True
+    current = start_time(_read_text(Path(proc_root) / str(lock["pid"]) / "stat"))
+    return current is None or current != str(lock.get("start_time"))
+
+
+def _lock_text(tool: str) -> str:
+    pid = os.getpid()
+    boot = (_read_text("/proc/sys/kernel/random/boot_id") or "").strip()
+    return json.dumps({"pid": pid, "boot_id": boot,
+                       "start_time": start_time(_read_text(f"/proc/{pid}/stat")), "tool": tool})
+
+
+def _break_lock(lock: Path, examined: str) -> None:
+    aside = lock.with_name(f"{lock.name}.stale.{uuid.uuid4()}")
+    try:
+        os.rename(lock, aside)
+    except FileNotFoundError:
+        return
+    if _read_text(aside) == examined:
+        aside.unlink(missing_ok=True)
+        return
+    # Another breaker already holds a new lock: put it back if nobody else does.
+    try:
+        os.link(aside, lock)
+    except FileExistsError:
+        pass
+    aside.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def config_lock(path: Path | str, *, timeout: float = 2.0, tool: str = "python") -> Iterator[None]:
+    """Hold <path>.lock; raise ConfigBusy after `timeout` seconds of a live lock."""
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    lock = path.with_name(f"{path.name}.lock")
+    text = _lock_text(tool)
+    deadline = time.monotonic() + timeout
+    delay = 0.025
+    while True:
+        try:
+            descriptor = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_CLOEXEC, 0o600)
+        except FileExistsError:
+            held = _read_text(lock)
+            try:
+                age = time.time() - lock.stat().st_mtime
+            except FileNotFoundError:
+                continue
+            if held is not None and lock_is_stale(held, age):
+                _break_lock(lock, held)
+                continue
+            if time.monotonic() >= deadline:
+                raise ConfigBusy("configuration is busy") from None
+            time.sleep(delay)
+            delay = min(delay * 2, 0.2)
+            continue
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        break
+    try:
+        yield
+    finally:
+        if _read_text(lock) == text:
+            lock.unlink(missing_ok=True)
+
+
+def _signature(info: os.stat_result) -> Signature:
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def path_signature(path: Path) -> Signature | None:
+    try:
+        return _signature(path.stat())
+    except FileNotFoundError:
+        return None
+
+
+def atomic_write(path: Path, payload: bytes, mode: int = 0o600) -> Signature:
+    """Replace `path` atomically. Returns the new file's signature, taken by
+    fstat before the rename (device, inode, size and mtime survive it), so a
+    later writer's file is never mistaken for ours."""
+
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     descriptor, temporary_name = tempfile.mkstemp(
         dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
@@ -662,8 +793,10 @@ def atomic_write(path: Path, payload: bytes, mode: int = 0o600) -> None:
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
+            signature = _signature(os.fstat(handle.fileno()))
         os.replace(temporary, path)
         _fsync_directory(path.parent)
+        return signature
     except BaseException:
         if descriptor >= 0:
             os.close(descriptor)
@@ -674,12 +807,12 @@ def atomic_write(path: Path, payload: bytes, mode: int = 0o600) -> None:
         raise
 
 
-def save_config(config: Config, path: Path | str | None = None) -> None:
+def save_config(config: Config, path: Path | str | None = None) -> Signature:
     destination = Path(path) if path is not None else config_path()
     payload = (json.dumps(config.to_dict(), indent=2, ensure_ascii=False) + "\n").encode(
         "utf-8"
     )
-    atomic_write(destination, payload)
+    return atomic_write(destination, payload)
 
 
 class ConfigStore:
@@ -697,16 +830,33 @@ class ConfigStore:
         self.read_only = False
         self.load_error: ConfigError | None = None
         self.loaded_from_disk = False
+        # What save() expects on disk: the file we loaded or wrote (None: no file).
+        self.signature: Signature | None = None
 
     def load(self) -> "ConfigStore":
         self.config = default_config() if self.use_starter else Config()
         self.read_only = False
         self.load_error = None
         self.loaded_from_disk = False
+        self.signature = None
         try:
-            info = self.path.stat()
+            # O_NONBLOCK: a FIFO at the path must not hang the editor.
+            descriptor = os.open(self.path, os.O_RDONLY | os.O_CLOEXEC | os.O_NONBLOCK)
         except FileNotFoundError:
             return self
+        except OSError as exc:
+            self.read_only = True
+            self.load_error = ConfigUnavailable(
+                f"cannot inspect {self.path}: {exc.strerror or exc}"
+            )
+            return self
+        with os.fdopen(descriptor, "rb") as handle:
+            return self._load_from(handle)
+
+    def _load_from(self, handle) -> "ConfigStore":
+        try:
+            info = os.fstat(handle.fileno())
+            self.signature = _signature(info)
         except OSError as exc:
             self.read_only = True
             self.load_error = ConfigUnavailable(
@@ -726,7 +876,7 @@ class ConfigStore:
             )
             return self
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = json.loads(handle.read().decode("utf-8"))
             self.config = Config.from_dict(raw)
             self.loaded_from_disk = True
         except ConfigUnavailable as exc:
@@ -739,21 +889,29 @@ class ConfigStore:
             )
         return self
 
-    def save(self) -> None:
+    def save(self, *, locked: bool = False, tool: str = "python-editor") -> None:
+        """Write the configuration under the shared lock (unless the caller
+        holds it). Raises ConfigConflict, writing nothing, when the file is
+        no longer the one this store loaded or last wrote."""
+
         if self.read_only:
             raise ConfigUnavailable(
                 f"configuration is read-only: {self.load_error or 'load failed'}"
             )
-        try:
-            save_config(self.config, self.path)
-        except OSError as exc:
-            raise ConfigError(
-                f"cannot save {self.path}: {exc.strerror or exc}"
-            ) from exc
+        guard = contextlib.nullcontext() if locked else config_lock(self.path, tool=tool)
+        with guard:
+            if path_signature(self.path) != self.signature:
+                raise ConfigConflict("the configuration changed on disk since it was loaded")
+            try:
+                self.signature = save_config(self.config, self.path)
+            except OSError as exc:
+                raise ConfigError(
+                    f"cannot save {self.path}: {exc.strerror or exc}"
+                ) from exc
         self.loaded_from_disk = True
 
-    def replace_with_preset(self, name: str) -> None:
+    def replace_with_preset(self, name: str, *, locked: bool = False) -> None:
         replacement = preset_config(name)
         replacement.appearance = self.config.appearance
         self.config = replacement
-        self.save()
+        self.save(locked=locked)
