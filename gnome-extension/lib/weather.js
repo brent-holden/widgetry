@@ -13,7 +13,7 @@ import Soup from 'gi://Soup?version=3.0';
 import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
 
 // Bumped with each release (scripts and tests check it against metadata).
-export const USER_AGENT = 'Widgetry/0.8.1 (GNOME Shell extension)';
+export const USER_AGENT = 'Widgetry/0.8.2 (GNOME Shell extension)';
 
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
