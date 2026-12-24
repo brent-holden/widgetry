@@ -15,6 +15,7 @@ lib/scene.js
 lib/stats.js
 lib/store.js
 lib/weather.js
+lib/zones.js
 metadata.json
 shell/calendar.js
 shell/desktop.js
