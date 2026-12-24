@@ -9,13 +9,17 @@ lib/backdrop.js
 lib/calendar-copy.js
 lib/cards.js
 lib/config.js
+lib/credentials.js
 lib/editorlink.js
 lib/facts.js
 lib/io.js
+lib/livecards.js
+lib/online.js
 lib/optionspec.js
 lib/providers.js
 lib/render.js
 lib/scene.js
+lib/sources.js
 lib/stats.js
 lib/store.js
 lib/template.js

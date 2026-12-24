@@ -191,6 +191,60 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "software-update-available-symbolic",
         "refresh": 1800.0,
     },
+    "stocks": {
+        "name": "Stocks",
+        "description": "Prices and the day's change for ticker symbols",
+        "icon": "x-office-spreadsheet-symbolic",
+        "refresh": 300.0,
+    },
+    "rss": {
+        "name": "News Feeds",
+        "description": "The newest headlines from RSS and Atom feeds",
+        "icon": "application-rss+xml-symbolic",
+        "refresh": 1800.0,
+    },
+    "server_status": {
+        "name": "Server Status",
+        "description": "Whether your websites and services respond, and how fast",
+        "icon": "network-server-symbolic",
+        "refresh": 300.0,
+    },
+    "air_quality": {
+        "name": "Air Quality",
+        "description": "Air quality index, particles, ozone, and pollen",
+        "icon": "weather-fog-symbolic",
+        "refresh": 1800.0,
+    },
+    "sports": {
+        "name": "Sports Scores",
+        "description": "Live and recent scores for your league and teams",
+        "icon": "applications-games-symbolic",
+        "refresh": 300.0,
+    },
+    "iss": {
+        "name": "ISS & Aurora",
+        "description": "Where the space station is, and your chance of aurora",
+        "icon": "airplane-mode-symbolic",
+        "refresh": 120.0,
+    },
+    "stargazing": {
+        "name": "Stargazing",
+        "description": "Tonight's clouds, moonlight, and hours of darkness",
+        "icon": "night-light-symbolic",
+        "refresh": 1800.0,
+    },
+    "transit": {
+        "name": "Transit Departures",
+        "description": "The next departures from a stop or station",
+        "icon": "mark-location-symbolic",
+        "refresh": 60.0,
+    },
+    "next_meeting": {
+        "name": "Next Meeting",
+        "description": "A countdown to your next calendar event",
+        "icon": "appointment-soon-symbolic",
+        "refresh": 30.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -245,6 +299,16 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "sky": {"location": "", "latitude": None, "longitude": None, "show_moon": True},
     "devices": {"include_system": False},
     "updates": {"system": True, "flatpak": True},
+    "stocks": {"symbols": ["AAPL", "MSFT", "^GSPC"]},
+    "rss": {"feeds": ["https://fedoramagazine.org/feed/"], "count": 5},
+    "server_status": {"urls": ["https://fedoraproject.org"]},
+    "air_quality": {"location": "", "latitude": None, "longitude": None, "index": "us",
+                    "show_pollen": True},
+    "sports": {"league": "nfl", "teams": [], "count": 5},
+    "iss": {"location": "", "latitude": None, "longitude": None},
+    "stargazing": {"location": "", "latitude": None, "longitude": None},
+    "transit": {"provider": "mbta", "stop": "", "count": 5},
+    "next_meeting": {"lookahead": 12},
 }
 
 _OPTION_CHOICES = {
@@ -255,17 +319,32 @@ _OPTION_CHOICES = {
     "target": ("gateway", "internet", "custom"),
     "sort": ("cpu", "memory"),
     "parse": ("text", "number", "lines"),
+    "index": ("us", "european"),
+    "league": ("nfl", "ncaaf", "nba", "wnba", "ncaab", "mlb", "nhl", "mls", "epl"),
+    "provider": ("mbta", "tfl", "transitous"),
 }
 
 _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
-    "show_hourly", "system", "flatpak",
+    "show_hourly", "system", "flatpak", "show_pollen",
 )
 _INTEGER_OPTIONS = {
     "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),
-    "timeout": (1, 30), "max_lines": (1, 12),
+    "timeout": (1, 30), "max_lines": (1, 12), "lookahead": (1, 48),
 }
+# String lists: (item pattern, what an item is). Up to MAX_LIST_ITEMS each.
+_URL_PATTERN = r"https?://[^\s\x00-\x1f\x7f]{1,490}"
+_LIST_OPTIONS = {
+    "symbols": (r"[A-Za-z0-9^.=\-]{1,16}", "a ticker symbol such as AAPL or ^GSPC"),
+    "feeds": (_URL_PATTERN, "an http(s) address"),
+    "urls": (_URL_PATTERN, "an http(s) address"),
+    "teams": (r"[A-Za-z0-9]{1,6}", "a team abbreviation such as BOS"),
+}
+_TEXT_PATTERNS = {
+    "stop": (r"[A-Za-z0-9:_.\-]{1,100}", "a stop ID (letters, digits, ':', '_', '.', '-')"),
+}
+MAX_LIST_ITEMS = 8
 _HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$")
 MAX_ZONES = 6
 
@@ -446,6 +525,20 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
                     raise ValidationError("command arguments cannot contain control characters")
                 argv.append(arg)
             result[key] = argv
+        elif key in _LIST_OPTIONS:
+            pattern, what = _LIST_OPTIONS[key]
+            if not isinstance(value, list) or len(value) > MAX_LIST_ITEMS:
+                raise ValidationError(f"{key} must be a list of at most {MAX_LIST_ITEMS} items")
+            for item in value:
+                if not isinstance(item, str) or not re.fullmatch(pattern, item):
+                    raise ValidationError(f"each of {key} must be {what}")
+            result[key] = list(value)
+        elif key in _TEXT_PATTERNS:
+            pattern, what = _TEXT_PATTERNS[key]
+            item = _text(value, key, maximum=100)
+            if item and not re.fullmatch(pattern, item):
+                raise ValidationError(f"{key} must be {what}")
+            result[key] = item
         elif key == "unit":
             result[key] = _text(value, "unit", maximum=16)
         elif key == "path":

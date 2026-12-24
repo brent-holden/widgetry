@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+  <title>Fedora Magazine</title>
+  <atom:link href="https://fedoramagazine.org/feed/" rel="self" type="application/rss+xml"/>
+  <link>https://fedoramagazine.org</link>
+  <item>
+    <title>Contribute at the Fedora Linux 46 Test Week &amp; more</title>
+    <link>https://fedoramagazine.org/contribute-test-week/</link>
+    <pubDate>Tue, 22 Dec 2026 08:00:00 +0000</pubDate>
+    <description><![CDATA[<p>Help test <b>GNOME</b> 51.</p>]]></description>
+  </item>
+  <item>
+    <title><![CDATA[Announcing Fedora <Linux> 45 – “ready”]]></title>
+    <link>https://fedoramagazine.org/announcing-45/</link>
+    <pubDate>Mon, 21 Dec 2026 15:30:00 EST</pubDate>
+  </item>
+  <item>
+    <title>Undated &#8220;tips&#8221; &#x2014; part&nbsp;2</title>
+    <guid>https://fedoramagazine.org/?p=123</guid>
+  </item>
+  <item>
+    <title>Bad link</title>
+    <link>javascript:alert(1)</link>
+    <dc:date>2026-12-20T10:00:00Z</dc:date>
+  </item>
+</channel>
+</rss>

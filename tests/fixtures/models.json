@@ -1,4 +1,105 @@
 {
+ "aq-europe-pollen": {
+  "empty": "",
+  "fraction": 0.18,
+  "headline": "18",
+  "headline_detail": "Good · European AQI",
+  "headline_good": true,
+  "kind": "air_quality",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "5.3 µg/m³"
+   },
+   {
+    "label": "Coarse particles (PM10)",
+    "value": "9.1 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "82 µg/m³"
+   },
+   {
+    "detail": "35 grains/m³",
+    "label": "Grass pollen",
+    "value": "Moderate"
+   },
+   {
+    "detail": "212 grains/m³",
+    "label": "Birch pollen",
+    "value": "Very high"
+   },
+   {
+    "detail": "3 grains/m³",
+    "label": "Mugwort pollen",
+    "value": "Low"
+   }
+  ],
+  "title": "Air Quality"
+ },
+ "aq-loading": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "loading…",
+  "kind": "air_quality",
+  "layout": "list",
+  "rows": [],
+  "title": "Air Quality"
+ },
+ "aq-no-city": {
+  "fraction": null,
+  "kind": "air_quality",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "title": "Air Quality",
+  "value": "Pick a city"
+ },
+ "aq-no-pollen-row": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "No data · US AQI",
+  "headline_good": false,
+  "kind": "air_quality",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "14.2 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "48 µg/m³"
+   }
+  ],
+  "title": "Air Quality"
+ },
+ "aq-us": {
+  "empty": "",
+  "fraction": 0.19,
+  "headline": "57",
+  "headline_detail": "Moderate · US AQI",
+  "headline_good": false,
+  "kind": "air_quality",
+  "layout": "list",
+  "rows": [
+   {
+    "label": "Fine particles (PM2.5)",
+    "value": "14.2 µg/m³"
+   },
+   {
+    "label": "Coarse particles (PM10)",
+    "value": "19.8 µg/m³"
+   },
+   {
+    "label": "Ozone",
+    "value": "48 µg/m³"
+   }
+  ],
+  "title": "Air Quality"
+ },
  "battery-absent": {
   "fraction": null,
   "kind": "battery",
@@ -598,6 +699,118 @@
   "title": "Gpu",
   "value": "4%"
  },
+ "iss-data": {
+  "empty": "",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "over 44.0°N 63.5°W · 27,570 km/h",
+    "label": "ISS",
+    "value": "637 km away"
+   },
+   {
+    "detail": "Unlikely at your latitude",
+    "fraction": 0.5189,
+    "label": "Aurora",
+    "level": "cpu",
+    "value": "Kp 4.7"
+   }
+  ],
+  "title": "Iss"
+ },
+ "iss-loading": {
+  "empty": "Looking up the ISS…",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "rows": [],
+  "title": "Iss"
+ },
+ "iss-missing": {
+  "empty": "",
+  "fraction": null,
+  "kind": "iss",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Position unavailable",
+    "label": "ISS",
+    "value": "–"
+   },
+   {
+    "detail": "No space weather data",
+    "fraction": null,
+    "label": "Aurora",
+    "level": "cpu",
+    "value": "–"
+   }
+  ],
+  "title": "Iss"
+ },
+ "iss-no-city": {
+  "fraction": null,
+  "kind": "iss",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "title": "Iss",
+  "value": "Pick a city"
+ },
+ "meeting-free": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "No meetings in the next 2 h",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "Free"
+ },
+ "meeting-next-12h": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Standup",
+  "secondary": "Today 3:00 PM–3:15 PM",
+  "title": "Next Meeting",
+  "value": "in 22 min"
+ },
+ "meeting-no-calendars": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Add a calendar in Settings → Online Accounts",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "No calendars"
+ },
+ "meeting-no-extension": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Events appear once the desktop extension is running",
+  "secondary": "",
+  "title": "Next Meeting",
+  "value": "–"
+ },
+ "meeting-now": {
+  "fraction": 0.2361,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Untitled event",
+  "secondary": "ends in 22 min · 14:30–15:00",
+  "title": "Next Meeting",
+  "value": "Now"
+ },
+ "meeting-tomorrow": {
+  "fraction": null,
+  "kind": "next_meeting",
+  "layout": "system",
+  "primary": "Planning",
+  "secondary": "Tomorrow 09:30–11:00",
+  "title": "Next Meeting",
+  "value": "in 17 h 30 min"
+ },
  "memory-data": {
   "fraction": 0.626,
   "history": [
@@ -939,6 +1152,132 @@
   ],
   "title": "Processes"
  },
+ "rss-failed": {
+  "empty": "Could not read the feeds",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "rows": [],
+  "title": "Rss"
+ },
+ "rss-items": {
+  "empty": "No items",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "GNOME Blogs · 7 min ago",
+    "label": "GTK 4.22 released",
+    "link": "https://blogs.gnome.org/gtk/4-22/"
+   },
+   {
+    "detail": "Fedora Magazine · 1 d ago",
+    "label": "Fedora 46 Test Week",
+    "link": "https://fedoramagazine.org/x/"
+   },
+   {
+    "detail": "",
+    "label": "Undated tips"
+   },
+   {
+    "detail": "Clock skew · just now",
+    "label": "From the future"
+   }
+  ],
+  "title": "Rss"
+ },
+ "rss-loading": {
+  "empty": "Loading feeds…",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "rows": [],
+  "title": "Rss"
+ },
+ "rss-none": {
+  "empty": "Add a feed in Widgetry",
+  "fraction": null,
+  "kind": "rss",
+  "layout": "list",
+  "rows": [],
+  "title": "Rss"
+ },
+ "server-all-up": {
+  "empty": "",
+  "fraction": null,
+  "headline": "All up",
+  "headline_detail": "1 of 1 responding · checked just now",
+  "headline_good": true,
+  "kind": "server_status",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "HTTP 301",
+    "label": "fedoraproject.org",
+    "link": "https://fedoraproject.org",
+    "tone": "good",
+    "value": "120 ms"
+   }
+  ],
+  "title": "Server Status"
+ },
+ "server-checking": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "checking…",
+  "kind": "server_status",
+  "layout": "list",
+  "rows": [],
+  "title": "Server Status"
+ },
+ "server-mixed": {
+  "empty": "",
+  "fraction": null,
+  "headline": "2 down",
+  "headline_detail": "1 of 4 responding · checked 7 min ago",
+  "headline_good": false,
+  "kind": "server_status",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "HTTP 200",
+    "label": "fedoraproject.org",
+    "link": "https://fedoraproject.org",
+    "tone": "good",
+    "value": "85 ms"
+   },
+   {
+    "detail": "HTTP 503",
+    "label": "example.com",
+    "link": "https://example.com/health",
+    "tone": "bad",
+    "value": "Down"
+   },
+   {
+    "detail": "No response",
+    "label": "down.example",
+    "link": "https://down.example",
+    "tone": "bad",
+    "value": "Down"
+   },
+   {
+    "detail": "checking",
+    "label": "slow.example",
+    "value": "…"
+   }
+  ],
+  "title": "Server Status"
+ },
+ "server-none": {
+  "empty": "Add an address in Widgetry",
+  "fraction": null,
+  "kind": "server_status",
+  "layout": "list",
+  "rows": [],
+  "title": "Server Status"
+ },
  "sky-new-york-12h-night": {
   "fraction": null,
   "kind": "sky",
@@ -1002,6 +1341,246 @@
   "sunset": "—",
   "title": "Sky",
   "value": "Sun & Moon"
+ },
+ "sports-all": {
+  "empty": "No NFL games today",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "Q3 4:12",
+    "label": "KC @ DEN",
+    "value": "14–10"
+   },
+   {
+    "detail": "",
+    "label": "MIA @ NYJ",
+    "value": "TBD"
+   },
+   {
+    "detail": "",
+    "label": "DAL @ SF",
+    "value": "Tomorrow 8:20 PM"
+   },
+   {
+    "detail": "Final/OT",
+    "label": "SEA @ LAR",
+    "value": "3–31"
+   },
+   {
+    "detail": "Final",
+    "label": "NE @ BUF",
+    "value": "27–24"
+   }
+  ],
+  "title": "Sports"
+ },
+ "sports-loading": {
+  "empty": "Loading NFL scores…",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "rows": [],
+  "title": "Sports"
+ },
+ "sports-none": {
+  "empty": "No NHL games for your teams",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "rows": [],
+  "title": "Sports"
+ },
+ "sports-teams": {
+  "empty": "No NFL games for your teams",
+  "fraction": null,
+  "kind": "sports",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "DAL @ SF",
+    "value": "Tomorrow 20:20"
+   },
+   {
+    "detail": "Final",
+    "label": "NE @ BUF",
+    "value": "27–24"
+   }
+  ],
+  "title": "Sports"
+ },
+ "stars-early-morning-12h": {
+  "empty": "",
+  "fraction": null,
+  "headline": "35",
+  "headline_detail": "Fair tonight",
+  "headline_good": false,
+  "kind": "stargazing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "30%"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "5:45 PM–5:41 AM"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-loading": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "tonight",
+  "kind": "stargazing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "loading forecast…",
+    "label": "Clouds",
+    "value": "–"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "17:45–05:41"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-no-city": {
+  "fraction": null,
+  "kind": "stargazing",
+  "layout": "big",
+  "primary": "Open Widgetry to choose a location",
+  "title": "Stargazing",
+  "value": "Pick a city"
+ },
+ "stars-polar-day": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "No darkness tonight (midnight sun)",
+  "kind": "stargazing",
+  "layout": "list",
+  "rows": [],
+  "title": "Stargazing"
+ },
+ "stars-polar-night": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "tonight",
+  "kind": "stargazing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "–"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "12 h",
+    "label": "Darkness",
+    "value": "14:37–02:37"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stars-tonight": {
+  "empty": "",
+  "fraction": null,
+  "headline": "35",
+  "headline_detail": "Fair tonight",
+  "headline_good": false,
+  "kind": "stargazing",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "average while dark",
+    "label": "Clouds",
+    "value": "30%"
+   },
+   {
+    "detail": "Full moon",
+    "label": "Moon",
+    "value": "100% lit"
+   },
+   {
+    "detail": "11 h 55 min",
+    "label": "Darkness",
+    "value": "17:45–05:41"
+   }
+  ],
+  "title": "Stargazing"
+ },
+ "stocks-loading": {
+  "empty": "Loading quotes…",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "rows": [],
+  "title": "Stocks"
+ },
+ "stocks-mixed": {
+  "empty": "No quotes",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "+3.31 (+1.32%) · Apple Inc.",
+    "label": "AAPL",
+    "tone": "good",
+    "value": "$254.49"
+   },
+   {
+    "detail": "Not found",
+    "label": "NOPE",
+    "value": "–"
+   },
+   {
+    "detail": "−31.70 (−0.52%) · S&P 500",
+    "label": "^GSPC",
+    "tone": "bad",
+    "value": "6,012.40"
+   },
+   {
+    "detail": "0.0000 (0.00%)",
+    "label": "EURUSD=X",
+    "value": "1.0421"
+   }
+  ],
+  "title": "Stocks"
+ },
+ "stocks-none": {
+  "empty": "Add ticker symbols in Widgetry",
+  "fraction": null,
+  "kind": "stocks",
+  "layout": "list",
+  "rows": [],
+  "title": "Stocks"
  },
  "system-first-frame": {
   "fraction": null,
@@ -1085,6 +1664,70 @@
   "secondary": "",
   "title": "Template",
   "value": "14:37\n2d 7h"
+ },
+ "transit-12h-empty": {
+  "empty": "No departures soon",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "rows": [],
+  "title": "Transit"
+ },
+ "transit-list": {
+  "empty": "No departures soon",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "14:36",
+    "label": "Red Line → Braintree",
+    "value": "now"
+   },
+   {
+    "detail": "14:41",
+    "label": "Red Line → Ashmont",
+    "value": "3 min"
+   },
+   {
+    "detail": "14:47 · +2 min late",
+    "label": "S 1 → Wannsee",
+    "value": "9 min"
+   },
+   {
+    "detail": "14:52 · on time",
+    "label": "S 1 → Oranienburg",
+    "value": "14 min"
+   },
+   {
+    "detail": "14:55 · cancelled",
+    "label": "77",
+    "tone": "bad",
+    "value": "17 min"
+   },
+   {
+    "detail": "15:05",
+    "label": "Departure → Harvard",
+    "value": "27 min"
+   }
+  ],
+  "title": "Transit"
+ },
+ "transit-loading": {
+  "empty": "Loading departures…",
+  "fraction": null,
+  "kind": "transit",
+  "layout": "list",
+  "rows": [],
+  "title": "Transit"
+ },
+ "transit-no-stop": {
+  "fraction": null,
+  "kind": "transit",
+  "layout": "big",
+  "primary": "Enter a MBTA (Boston) stop ID in Widgetry",
+  "title": "Transit",
+  "value": "Choose a stop"
  },
  "updates-checking": {
   "empty": "",

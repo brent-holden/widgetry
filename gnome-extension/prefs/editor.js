@@ -15,6 +15,7 @@ import {CalendarCopy} from '../lib/calendar-copy.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
+import {Online} from '../lib/online.js';
 import {Providers} from '../lib/providers.js';
 import {palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
@@ -125,8 +126,12 @@ export class Editor {
         });
         this.stats = registry.own(new StatsProvider());
         this.providers = registry.own(new Providers(type => this.scene?.refreshType(type)));
+        this.online = registry.own(new Online(type => this.scene?.refreshType(type)));
         this.weather = registry.own(new WeatherService(() => this.scene?.refreshType('weather')));
-        this.calendar = registry.own(new CalendarCopy(() => this.scene?.refreshType('calendar')));
+        this.calendar = registry.own(new CalendarCopy(() => {
+            this.scene?.refreshType('calendar');
+            this.scene?.refreshType('next_meeting');
+        }));
         this.disks = registry.own(new DiskReader());
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
@@ -136,7 +141,8 @@ export class Editor {
             : null;
         this.scene = registry.own(new Scene({
             stats: this.stats, disks: this.disks, gpu: this.gpu, providers: this.providers,
-            weather: this.weather, calendar: this.calendar, art: path => this.art.surface(path),
+            online: this.online, weather: this.weather, calendar: this.calendar,
+            art: path => this.art.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
         }));

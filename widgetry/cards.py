@@ -15,16 +15,19 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from . import livecards
 from .astro import moon_phase, sun_times
 from .stats import format_bytes, format_rate
 
 EXTENDED = {
     "netperf", "now_playing", "calendar", "processes", "gpu", "world_clock",
     "cores", "disk_io", "sky", "devices", "updates",
-}
+} | livecards.TYPES
 GOOD = (0.20, 0.70, 0.40)
 QUALITY_COLORS = {"Excellent": GOOD, "Good": GOOD, "Fair": (0.929, 0.588, 0.0),
                   "Poor": (0.902, 0.176, 0.259), "Offline": (0.902, 0.176, 0.259)}
+# Row value colours for list rows with a ``tone`` (livecards.py).
+TONES = {"good": (*GOOD, 1.0), "bad": (0.902, 0.176, 0.259, 1.0)}
 SUNDAY_REGIONS = ("US", "CA", "MX", "BR", "JP", "IL", "PH", "KR", "TW", "HK", "IN", "ZA")
 
 
@@ -65,6 +68,8 @@ def model(widget: Any, snapshot: dict[str, Any], history: Any, now: datetime,
           data: Any, clock_format: str | None) -> dict[str, Any]:
     kind = widget.type
     options = widget.options
+    if kind in livecards.TYPES:
+        return livecards.model(kind, options, snapshot, history, now, data, clock_format)
     builder = globals()[f"_model_{kind}"]
     return builder(widget, options, snapshot, history, now, data, clock_format)
 
@@ -448,7 +453,7 @@ def _draw_list(cr, model, width, colors, top, r):
             x += 16
         value = r._layout(cr, row.get("value", ""), 14.5, 600, tabular=True)
         value_width = value.get_pixel_extents()[1].width
-        r._show(cr, value, pad + inner - value_width, y, fg, shadow)
+        r._show(cr, value, pad + inner - value_width, y, TONES.get(row.get("tone"), fg), shadow)
         label = r._layout(cr, row["label"], 14.5, 600, width=max(20, inner - value_width - 10 - (x - pad)))
         label.set_ellipsize(r.Pango.EllipsizeMode.END)
         r._show(cr, label, x, y, fg, shadow)

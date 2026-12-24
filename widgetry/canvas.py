@@ -30,6 +30,7 @@ from . import backdrop as backdrops
 from .model import Config, Widget
 from .render import History, SHADOW, draw_card, measure, palette_for, view_model
 from .stats import StatsCollector
+from . import livecards
 from .providers import Providers
 from .stats import read_gpu
 from .weather import WeatherCache
@@ -345,6 +346,10 @@ class DesktopCanvas(Gtk.DrawingArea):
             return self.providers.updates(widget)
         if kind == "command":
             return self.providers.command(widget)
+        if kind == "next_meeting":
+            return self.providers.calendar(widget)
+        if kind in livecards.TYPES:
+            return self.providers.online.data(widget)
         return None
 
     def _wallpaper_settings(self) -> tuple[str, str, str]:

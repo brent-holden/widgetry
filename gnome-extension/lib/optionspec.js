@@ -3,9 +3,12 @@
 // and choices follow the Python editor (widgetry/window.py).
 //
 // Row kinds: switch, choice (choices: [[value, label]]), int (min, max),
-// text, path (absolute), host (validated like config.js), zones (cities or
-// IANA names) and place (a city with coordinates: keys lists every option it
-// sets). hidden rows are options the editor does not show.
+// text (optionally checked against config.js TEXT_PATTERNS), list (one
+// item per line, checked against LIST_OPTIONS), path (absolute), host
+// (validated like config.js), zones (cities or IANA names) and place (a city
+// with coordinates: keys lists every option it sets). hidden rows are options
+// the editor does not show. widgetry/optionspec.py mirrors the rows of the
+// newer types for the Python editor.
 
 export const WIDGET_TYPES = {
     clock: ['Clock', 'Time and date, with optional seconds', 'preferences-system-time-symbolic'],
@@ -35,6 +38,16 @@ export const WIDGET_TYPES = {
     sky: ['Sun & Moon', 'Sunrise, sunset, daylight, and the moon phase', 'daytime-sunset-symbolic'],
     devices: ['Device Batteries', 'Battery levels of your mouse, keyboard, and headphones', 'input-mouse-symbolic'],
     updates: ['Updates', 'Pending system and Flatpak updates (no downloads)', 'software-update-available-symbolic'],
+    stocks: ['Stocks', "Prices and the day's change for ticker symbols", 'x-office-spreadsheet-symbolic'],
+    rss: ['News Feeds', 'The newest headlines from RSS and Atom feeds', 'application-rss+xml-symbolic'],
+    server_status: ['Server Status', 'Whether your websites and services respond, and how fast',
+        'network-server-symbolic'],
+    air_quality: ['Air Quality', 'Air quality index, particles, ozone, and pollen', 'weather-fog-symbolic'],
+    sports: ['Sports Scores', 'Live and recent scores for your league and teams', 'applications-games-symbolic'],
+    iss: ['ISS & Aurora', 'Where the space station is, and your chance of aurora', 'airplane-mode-symbolic'],
+    stargazing: ['Stargazing', "Tonight's clouds, moonlight, and hours of darkness", 'night-light-symbolic'],
+    transit: ['Transit Departures', 'The next departures from a stop or station', 'mark-location-symbolic'],
+    next_meeting: ['Next Meeting', 'A countdown to your next calendar event', 'appointment-soon-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -152,6 +165,65 @@ export const OPTION_SPEC = {
             {key: 'system', kind: 'switch', label: 'System packages'},
             {key: 'flatpak', kind: 'switch', label: 'Flatpak apps'},
         ],
+    },
+    stocks: {
+        description: 'Quotes come from Yahoo Finance and may be delayed. Only the symbols are sent.',
+        rows: [{key: 'symbols', kind: 'list', label: 'Ticker symbols, one per line'}],
+    },
+    rss: {
+        description: 'Each feed is fetched directly from its site.',
+        rows: [
+            {key: 'feeds', kind: 'list', label: 'Feed addresses, one per line'},
+            {key: 'count', kind: 'int', label: 'Headlines to show', min: 1, max: 10},
+        ],
+    },
+    server_status: {
+        description: 'Each address is requested once per refresh. Any reply below HTTP 400 counts as up.',
+        rows: [{key: 'urls', kind: 'list', label: 'Addresses, one per line'}],
+    },
+    air_quality: {
+        description: 'Air quality comes from Open-Meteo. Pollen is reported in Europe only. ' +
+            'Only the coordinates of the city you choose are sent.',
+        rows: [
+            place,
+            {key: 'index', kind: 'choice', label: 'Index', choices: [['us', 'US AQI'], ['european', 'European AQI']]},
+            {key: 'show_pollen', kind: 'switch', label: 'Pollen'},
+        ],
+    },
+    sports: {
+        description: "Scores come from ESPN's public scoreboard.",
+        rows: [
+            {key: 'league', kind: 'choice', label: 'League', choices: [
+                ['nfl', 'NFL'], ['ncaaf', 'College football'], ['nba', 'NBA'], ['wnba', 'WNBA'],
+                ['ncaab', 'College basketball'], ['mlb', 'MLB'], ['nhl', 'NHL'], ['mls', 'MLS'],
+                ['epl', 'Premier League']]},
+            {key: 'teams', kind: 'list', label: 'Teams to follow (abbreviations), one per line'},
+            {key: 'count', kind: 'int', label: 'Games to show', min: 1, max: 10},
+        ],
+    },
+    iss: {
+        description: "The station's position comes from wheretheiss.at and the Kp index from NOAA. " +
+            'Your city stays on this computer.',
+        rows: [place],
+    },
+    stargazing: {
+        description: 'Cloud cover comes from Open-Meteo; darkness and moonlight are calculated on this computer.',
+        rows: [place],
+    },
+    transit: {
+        description: 'MBTA and TfL use their own public data; Transitous is a free community service ' +
+            'covering many countries. Stop IDs look like place-pktrm (MBTA), 940GZZLUOXC (TfL), or ' +
+            'de-DELFI_de:11000:900003201_G (Transitous).',
+        rows: [
+            {key: 'provider', kind: 'choice', label: 'Operator',
+                choices: [['mbta', 'MBTA (Boston)'], ['tfl', 'TfL (London)'], ['transitous', 'Transitous (worldwide)']]},
+            {key: 'stop', kind: 'text', label: 'Stop ID', invalid: 'Enter a stop ID such as place-pktrm'},
+            {key: 'count', kind: 'int', label: 'Departures to show', min: 1, max: 10},
+        ],
+    },
+    next_meeting: {
+        description: "Uses the calendars in GNOME's calendar menu. All-day events are skipped.",
+        rows: [{key: 'lookahead', kind: 'int', label: 'Look ahead (hours)', min: 1, max: 48}],
     },
     command: {
         description: 'Runs only after you approve the exact argument list. No shell is used.',

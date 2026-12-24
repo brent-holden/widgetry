@@ -17,6 +17,7 @@ import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} 
 import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
+import {Online} from '../lib/online.js';
 import {Providers} from '../lib/providers.js';
 import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
 import {Scene, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
@@ -51,12 +52,16 @@ export class Desktop {
         this._actors = new Map();
         this._weather = new WeatherService(() => this._refreshType('weather'));
         this._providers = new Providers(type => this._refreshType(type));
+        this._online = new Online(type => this._refreshType(type));
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
-        this._calendar = new ShellCalendar(() => this._refreshType('calendar'));
+        this._calendar = new ShellCalendar(() => {
+            this._refreshType('calendar');
+            this._refreshType('next_meeting');
+        });
         this._scene = new Scene({
             stats: this._provider, disks: this._disks, gpu: this._gpu, providers: this._providers,
-            weather: this._weather, calendar: this._calendar, art: path => this._art.surface(path),
-            clockFormat: () => this._clockFormat(), timer,
+            online: this._online, weather: this._weather, calendar: this._calendar,
+            art: path => this._art.surface(path), clockFormat: () => this._clockFormat(), timer,
             onUpdate: entry => this._entryUpdated(entry),
         });
         this._config = null;
@@ -175,6 +180,8 @@ export class Desktop {
         this._weather = null;
         this._providers.destroy();
         this._providers = null;
+        this._online.destroy();
+        this._online = null;
         this._art.destroy();
         this._art = null;
         this._disks.destroy();

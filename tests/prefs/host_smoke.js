@@ -470,9 +470,11 @@ async function zonesAndHosts(dialog, editor) {
 async function everyType(dialog, editor) {
     const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
     const registrySize = editor.registry.size;
+    const added = [];
     for (const type of Object.keys(WIDGET_TYPES)) {
         const id = editor.addWidget(type);
         check(id, `could not add ${type}`);
+        added.push(id);
         const page = editor.openEditor(id);
         await until(() => page.get_mapped());
         const entry = editor.scene.entry(id);
@@ -483,9 +485,14 @@ async function everyType(dialog, editor) {
     }
     await sleep(500); // the last page's 'hidden' runs after its transition
     check(editor.registry.size <= registrySize,
-        `opening and closing 23 editor pages grew the registry ${registrySize} -> ${editor.registry.size}`);
+        `opening and closing every editor page grew the registry ${registrySize} -> ${editor.registry.size}`);
     await landed('all types saved', config => Object.keys(WIDGET_TYPES).every(type =>
         config.widgets.some(widget => widget.type === type)), 1000);
+    // Every type at once nearly fills the 40-widget limit; later steps add more.
+    for (const id of added)
+        editor.removeWidget(id);
+    await landed('all types removed', config => added.every(id =>
+        !config.widgets.some(widget => widget.id === id)), 1000);
     steps.push('all-types');
 }
 

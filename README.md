@@ -34,7 +34,7 @@ mockup.
 
 ## What it can show
 
-Twenty-six widgets:
+Thirty-five widgets:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -46,6 +46,14 @@ Twenty-six widgets:
 - Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
 - Weather: current conditions, today's high and low, and a three-day forecast
 - Wind: current speed, direction, gusts, and an hourly forecast
+- Air quality: the US or European AQI, particles, ozone, and (in Europe) pollen
+- Stargazing: tonight's cloud cover, moonlight, and hours of darkness, as a score
+- ISS & Aurora: how far away the space station is, and the Kp index with your
+  chance of seeing aurora
+- Next meeting: a countdown to your next calendar event, with progress while
+  it runs
+- Transit departures: the next departures from an MBTA or TfL stop, or from
+  stops in many countries through Transitous
 
 **System**
 
@@ -73,6 +81,15 @@ Twenty-six widgets:
 - A Conky-style template with live system values
 - Output from an approved command, with a time limit and bounded output
 - An offline Linux/Fedora "Daily Discovery"
+
+**Online**
+
+- Stocks: prices and the day's change for ticker symbols, indexes, and
+  currency pairs (Yahoo Finance, possibly delayed)
+- News feeds: the newest headlines across RSS and Atom feeds
+- Server status: whether your sites respond, with response times
+- Sports scores: live, upcoming, and final games for a league, optionally
+  only your teams (ESPN's public scoreboard)
 
 Cards are frosted glass: the wallpaper behind each card shows through,
 softly blurred, with rounded corners. Turn it off under **Appearance →
@@ -255,8 +272,8 @@ Extensions app (after logging out and back in once).
 
 ## Where the data comes from
 
-Everything except weather, the city search, and an optional internet ping is
-read on this computer.
+Everything except weather, the city search, an optional internet ping, and
+the online widgets below is read on this computer.
 
 | Widget | Source | Leaves your computer? |
 |---|---|---|
@@ -269,6 +286,15 @@ read on this computer.
 | GPU | `/sys` for Intel and AMD, `nvidia-smi` for NVIDIA | No |
 | Top Processes, CPU Cores, Disk Activity | `/proc` | No |
 | Sun & Moon | Calculated from the chosen city's coordinates | Only the one-time city search |
+| Next Meeting | The same event list as Calendar | No |
+| Stocks | [Yahoo Finance](https://finance.yahoo.com)'s chart API | The ticker symbols you entered |
+| News Feeds | Each feed address you entered | A request to each feed's site |
+| Server Status | An HTTP request to each address you entered | A request to each address |
+| Air Quality | [Open-Meteo](https://open-meteo.com)'s air-quality API | The chosen city's coordinates |
+| Stargazing | Open-Meteo's cloud-cover forecast; darkness and the moon are calculated locally | The chosen city's coordinates |
+| Sports Scores | ESPN's public scoreboard for the league | Which league you follow |
+| ISS & Aurora | [wheretheiss.at](https://wheretheiss.at) and NOAA's planetary Kp index | Nothing about you; distance is calculated locally |
+| Transit Departures | The MBTA or TfL API, or [Transitous](https://transitous.org) | The stop ID you entered |
 
 Commands run without a shell, with a time limit and capped output. Hosts for
 Network Performance are validated, so an entry such as `-oSomething` can never
@@ -279,6 +305,11 @@ upcoming event titles and times to `$XDG_RUNTIME_DIR/widgetry/calendar.json`
 (normally `/run/user/<uid>/widgetry/`), readable only by you and cleared when
 you log out. Released versions up to 0.3.1 used
 `~/.cache/widgetry/calendar.json`; the extension now deletes that old copy.
+
+Online widgets send only what the table lists, with the same generic
+`Widgetry/<version>` user agent as weather. Each reply is capped at 2 MiB and
+parsed as data; nothing in it is run. Requests are shared between cards with
+the same settings and made at most once a minute (less often for forecasts).
 
 ## Weather and privacy
 

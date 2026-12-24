@@ -6,6 +6,7 @@ import GLib from 'gi://GLib';
 
 import {dailyFact} from './facts.js';
 import {History, SHADOW, measure, viewModel} from './render.js';
+import {LIVE_TYPES} from './livecards.js';
 import {needsFor, roundHalfEven} from './stats.js';
 
 export const TICK_BUDGET_US = 4000;
@@ -144,7 +145,7 @@ export function stackPlacements(entries, areaFor, scale, gap = 12, leaders = nul
 // onUpdate(entry) runs after an entry's model and height changed.
 // timer(name, body) wraps work for WIDGETRY_DEBUG_TIMING.
 export class Scene {
-    constructor({stats, disks = null, gpu = null, providers = null, weather = null, calendar = null,
+    constructor({stats, disks = null, gpu = null, providers = null, online = null, weather = null, calendar = null,
         art = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
         budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
         onError = message => console.error(message)}) {
@@ -152,6 +153,7 @@ export class Scene {
         this._disks = disks;
         this._gpu = gpu;
         this._providers = providers;
+        this._online = online;
         this._weather = weather;
         this._calendar = calendar;
         this._art = art;
@@ -255,6 +257,10 @@ export class Scene {
 
     _dataFor(widget) {
         const refresh = () => this.refreshType(widget.type);
+        if (widget.type === 'next_meeting')
+            return this._calendar?.data(widget) ?? null;
+        if (LIVE_TYPES.has(widget.type))
+            return this._online?.data(widget) ?? null;
         switch (widget.type) {
         case 'netperf':
             return this._providers?.netperf(widget);

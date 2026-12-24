@@ -1,0 +1,6 @@
+{"stopTimes":[
+ {"place":{"name":"S+U Berlin Hauptbahnhof","stopId":"de-DELFI_de:11000:900003201_G","departure":"2026-12-24T06:52:00Z","scheduledDeparture":"2026-12-24T06:48:00Z","cancelled":false},"mode":"REGIONAL_RAIL","realTime":true,"headsign":"Nauen, Bahnhof","routeShortName":"RB10 (62054)","displayName":"RB10","cancelled":false,"tripCancelled":false},
+ {"place":{"departure":"2026-12-24T06:51:00Z","scheduledDeparture":"2026-12-24T06:51:00Z"},"realTime":false,"headsign":"Rzepin","routeShortName":"IC 43","displayName":"IC 43","cancelled":false,"tripCancelled":false},
+ {"place":{"departure":"2026-12-24T06:55:00Z","scheduledDeparture":"2026-12-24T06:55:00Z"},"realTime":true,"headsign":"S Mahlsdorf Bhf (Berlin)","routeShortName":"S5","cancelled":false,"tripCancelled":true},
+ {"place":{"arrival":"2026-12-24T06:58:00Z"},"headsign":"Arrives only"}
+],"place":{"name":"S+U Berlin Hauptbahnhof"}}

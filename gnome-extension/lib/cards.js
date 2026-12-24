@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
 import {moonPhase, sunTimes} from './astro.js';
+import {LIVE_TYPES, liveModel} from './livecards.js';
 import {formatBytes, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {
     HISTORY, PAD, SUN, levelColor, lighten, logicalExtent, makeLayout,
@@ -12,13 +13,15 @@ import {
 
 export const EXTENDED = new Set([
     'netperf', 'now_playing', 'calendar', 'processes', 'gpu', 'world_clock',
-    'cores', 'disk_io', 'sky', 'devices', 'updates',
+    'cores', 'disk_io', 'sky', 'devices', 'updates', ...LIVE_TYPES,
 ]);
 const GOOD = [0.20, 0.70, 0.40];
 const QUALITY_COLORS = {
     Excellent: GOOD, Good: GOOD, Fair: [0.929, 0.588, 0.0],
     Poor: [0.902, 0.176, 0.259], Offline: [0.902, 0.176, 0.259],
 };
+// Row value colours for list rows with a `tone` (livecards.js).
+const TONES = {good: [...GOOD, 1], bad: [0.902, 0.176, 0.259, 1]};
 const SUNDAY_REGIONS = ['US', 'CA', 'MX', 'BR', 'JP', 'IL', 'PH', 'KR', 'TW', 'HK', 'IN', 'ZA'];
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MINUS = '−';
@@ -63,6 +66,8 @@ const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.ge
 
 // -- View models --------------------------------------------------------
 export function cardModel(widget, snapshot, history, now, data, clockFormat) {
+    if (LIVE_TYPES.has(widget.type))
+        return liveModel(widget.type, widget.options, now, data, clockFormat);
     const builder = BUILDERS[widget.type];
     return builder(widget.options, snapshot, history, now, data, clockFormat);
 }
@@ -471,7 +476,7 @@ const DRAWERS = {
             }
             const value = makeLayout(cr, row.value || '', 14.5, 600, {tabular: true});
             const valueWidth = logicalExtent(value).width;
-            show(cr, value, PAD + inner - valueWidth, y, fg, shadow);
+            show(cr, value, PAD + inner - valueWidth, y, TONES[row.tone] ?? fg, shadow);
             show(cr, ellipsized(cr, row.label, 14.5, 600, Math.max(20, inner - valueWidth - 10 - (x - PAD))),
                 x, y, fg, shadow);
             let height = 22;

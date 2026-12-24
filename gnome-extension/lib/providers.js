@@ -354,7 +354,7 @@ function dbusCall(bus, name, path, iface, method, params, replyType, cancellable
 
 // Runs an async producer at most every `interval` seconds per key. After
 // destroy() nothing new starts and late results are dropped.
-class Throttle {
+export class Throttle {
     constructor() {
         this._values = new Map();
         this._started = new Map();

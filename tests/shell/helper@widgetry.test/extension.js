@@ -23,6 +23,9 @@ const LAYOUTS = {
     processes: ['list'], gpu: ['gauge', 'big'], world_clock: ['list'], cores: ['cores'],
     disk_io: ['network'], sky: ['sky'], devices: ['list'], updates: ['list'],
     wind: ['list'], template: ['text'], command: ['list'],
+    stocks: ['list'], rss: ['list'], server_status: ['list'], air_quality: ['big', 'list'],
+    sports: ['list'], iss: ['big', 'list'], stargazing: ['big', 'list'], transit: ['big', 'list'],
+    next_meeting: ['system'],
 };
 
 const out = GLib.getenv('HELPER_OUT');

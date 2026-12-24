@@ -1,0 +1,396 @@
+// View models for the online and productivity widgets (mirrors
+// widgetry/livecards.py; tests/test_golden.py compares them). List rows may
+// carry `tone` ("good"/"bad") and `link` (opened when the row is clicked).
+
+import {moonPhase, sunTimes} from './astro.js';
+import {roundHalfEven, formatFixed} from './stats.js';
+import {
+    LEAGUES, TRANSIT, aqiCategory, auroraOutlook, distanceKm, formatCoordinate,
+    groupDigits, hostOf, pollenLevel, stargazingLabel,
+} from './sources.js';
+
+export const LIVE_TYPES = new Set([
+    'stocks', 'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
+    'transit', 'next_meeting',
+]);
+const MINUS = '−';
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const pad2 = value => String(value).padStart(2, '0');
+const twelveHour = clockFormat => clockFormat === '12h';
+
+function hm(date, twelve) {
+    const hours = date.getHours(), minutes = date.getMinutes();
+    if (twelve)
+        return `${hours % 12 || 12}:${pad2(minutes)} ${hours < 12 ? 'AM' : 'PM'}`;
+    return `${pad2(hours)}:${pad2(minutes)}`;
+}
+
+const at = seconds => new Date(seconds * 1000);
+const dayIndex = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+
+export function ago(seconds) {
+    seconds = Math.max(0, seconds);
+    if (seconds < 90)
+        return 'just now';
+    if (seconds < 3600)
+        return `${Math.floor(seconds / 60)} min ago`;
+    if (seconds < 86400)
+        return `${Math.floor(seconds / 3600)} h ago`;
+    return `${Math.floor(seconds / 86400)} d ago`;
+}
+
+export function span(seconds) {
+    const minutes = Math.max(0, Math.floor(seconds / 60));
+    if (minutes < 60)
+        return `${minutes} min`;
+    const hours = Math.floor(minutes / 60), rest = minutes % 60;
+    return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+function signed(value, digits, suffix = '') {
+    let sign = '';
+    if (value > 0)
+        sign = '+';
+    else if (value < 0)
+        sign = MINUS;
+    return `${sign}${formatFixed(Math.abs(value), digits)}${suffix}`;
+}
+
+function dayLabel(moment, today) {
+    const delta = dayIndex(moment) - dayIndex(today);
+    if (delta === 0)
+        return 'Today';
+    if (delta === 1)
+        return 'Tomorrow';
+    return SHORT_DAYS[moment.getDay()];
+}
+
+function pickCity(options) {
+    if (options.latitude === null || options.latitude === undefined)
+        return {layout: 'big', value: 'Pick a city', primary: 'Open Widgetry to choose a location'};
+    return null;
+}
+
+export function liveModel(kind, options, now, data, clockFormat) {
+    return BUILDERS[kind](options, now, data, clockFormat);
+}
+
+const BUILDERS = {
+    stocks(options, now, data) {
+        if (!options.symbols.length)
+            return {layout: 'list', rows: [], empty: 'Add ticker symbols in Widgetry'};
+        if (!data)
+            return {layout: 'list', rows: [], empty: 'Loading quotes…'};
+        const quotes = data.quotes || [];
+        const rows = [];
+        options.symbols.slice(0, quotes.length).forEach((symbol, index) => {
+            const quote = quotes[index];
+            if (!quote) {
+                rows.push({label: symbol.toUpperCase(), value: '–', detail: 'Not found'});
+                return;
+            }
+            // Currency pairs (EURUSD=X) need more digits and no currency sign.
+            const pair = symbol.includes('=');
+            const digits = pair ? 4 : 2;
+            const prefix = quote.currency === 'USD' && !pair && !symbol.startsWith('^') ? '$' : '';
+            let detail = '';
+            let tone = '';
+            if (quote.change !== null) {
+                detail = `${signed(quote.change, digits)} (${signed(quote.change_percent, 2, '%')})`;
+                if (quote.change > 0)
+                    tone = 'good';
+                else if (quote.change < 0)
+                    tone = 'bad';
+            }
+            if (quote.name)
+                detail = detail ? `${detail} · ${quote.name}` : quote.name;
+            const row = {
+                label: quote.symbol || symbol.toUpperCase(),
+                value: prefix + groupDigits(quote.price, digits), detail,
+            };
+            if (tone)
+                row.tone = tone;
+            rows.push(row);
+        });
+        return {layout: 'list', rows, empty: 'No quotes'};
+    },
+
+    rss(options, now, data) {
+        if (!options.feeds.length)
+            return {layout: 'list', rows: [], empty: 'Add a feed in Widgetry'};
+        if (data === null || data === undefined)
+            return {layout: 'list', rows: [], empty: 'Loading feeds…'};
+        const moment = now.getTime() / 1000;
+        const rows = (data.items || []).map(item => {
+            const parts = [item.source || '', item.published ? ago(moment - item.published) : '']
+                .filter(Boolean);
+            const row = {label: item.title, detail: parts.join(' · ')};
+            if (item.link)
+                row.link = item.link;
+            return row;
+        });
+        return {layout: 'list', rows, empty: data.failed ? 'Could not read the feeds' : 'No items'};
+    },
+
+    server_status(options, now, data) {
+        const urls = options.urls;
+        if (!urls.length)
+            return {layout: 'list', rows: [], empty: 'Add an address in Widgetry'};
+        if (!data)
+            return {layout: 'list', rows: [], headline: '–', headlineDetail: 'checking…', empty: ''};
+        const results = data.results || [];
+        const rows = [];
+        let up = 0;
+        urls.slice(0, results.length).forEach((url, index) => {
+            const result = results[index];
+            if (result === null || result === undefined) {
+                rows.push({label: hostOf(url), value: '…', detail: 'checking'});
+                return;
+            }
+            const hasStatus = result.status !== null && result.status !== undefined;
+            const ok = hasStatus && result.status >= 200 && result.status < 400;
+            if (ok)
+                up += 1;
+            const detail = hasStatus ? `HTTP ${result.status}` : result.error || 'No response';
+            rows.push({
+                label: hostOf(url),
+                value: ok && result.ms !== null && result.ms !== undefined ? `${formatFixed(result.ms)} ms` : 'Down',
+                detail, tone: ok ? 'good' : 'bad', link: url,
+            });
+        });
+        const checked = results.filter(result => result !== null && result !== undefined).length;
+        const down = checked - up;
+        const moment = now.getTime() / 1000;
+        return {
+            layout: 'list', rows, empty: '',
+            headline: down === 0 ? 'All up' : `${down} down`,
+            headlineDetail: `${up} of ${urls.length} responding · checked ${ago(moment - (data.updated_at ?? moment))}`,
+            headlineGood: down === 0 && checked > 0,
+        };
+    },
+
+    air_quality(options, now, data) {
+        const missing = pickCity(options);
+        if (missing)
+            return missing;
+        if (!data)
+            return {layout: 'list', rows: [], headline: '–', headlineDetail: 'loading…', empty: ''};
+        const index = options.index;
+        const aqi = data[`${index}_aqi`] ?? null;
+        const label = index === 'us' ? 'US AQI' : 'European AQI';
+        const rows = [];
+        for (const [key, name, digits, unit] of [['pm2_5', 'Fine particles (PM2.5)', 1, ' µg/m³'],
+            ['pm10', 'Coarse particles (PM10)', 1, ' µg/m³'], ['ozone', 'Ozone', 0, ' µg/m³']]) {
+            if (data[key] !== null && data[key] !== undefined)
+                rows.push({label: name, value: `${formatFixed(data[key], digits)}${unit}`});
+        }
+        if (options.show_pollen) {
+            for (const [name, value] of Object.entries(data.pollen || {})) {
+                if (value !== null && value >= 1) {
+                    rows.push({
+                        label: `${name.charAt(0).toUpperCase()}${name.slice(1)} pollen`,
+                        value: pollenLevel(value), detail: `${formatFixed(value)} grains/m³`,
+                    });
+                }
+            }
+        }
+        const goodLimit = index === 'us' ? 50 : 20;
+        return {
+            layout: 'list', rows, empty: '',
+            headline: aqi === null ? '–' : formatFixed(aqi),
+            headlineDetail: `${aqiCategory(aqi, index)} · ${label}`,
+            headlineGood: aqi !== null && aqi <= goodLimit,
+            fraction: aqi === null ? null : Math.min(1, aqi / (index === 'us' ? 300 : 100)),
+        };
+    },
+
+    sports(options, now, data, clockFormat) {
+        const league = (LEAGUES[options.league] ?? LEAGUES.nfl)[2];
+        if (data === null || data === undefined)
+            return {layout: 'list', rows: [], empty: `Loading ${league} scores…`};
+        const teams = new Set(options.teams.map(team => team.toUpperCase()));
+        const games = data.filter(game => !teams.size ||
+            teams.has(game.home.toUpperCase()) || teams.has(game.away.toUpperCase()));
+        const order = {in: 0, pre: 1, post: 2};
+        const key = game => (game.start || 0) * (game.state === 'post' ? -1 : 1);
+        games.sort((a, b) => order[a.state] - order[b.state] || key(a) - key(b));
+        const twelve = twelveHour(clockFormat);
+        const rows = games.slice(0, options.count).map(game => {
+            const label = `${game.away} @ ${game.home}`;
+            if (game.state === 'pre') {
+                let value = game.detail;
+                if (game.start !== null && game.start !== undefined) {
+                    const start = at(game.start);
+                    value = `${dayLabel(start, now)} ${hm(start, twelve)}`;
+                }
+                return {label, value, detail: ''};
+            }
+            return {label, value: `${game.away_score}–${game.home_score}`, detail: game.detail};
+        });
+        const empty = teams.size ? `No ${league} games for your teams` : `No ${league} games today`;
+        return {layout: 'list', rows, empty};
+    },
+
+    iss(options, now, data) {
+        const missing = pickCity(options);
+        if (missing)
+            return missing;
+        if (!data)
+            return {layout: 'list', rows: [], empty: 'Looking up the ISS…'};
+        const rows = [];
+        const iss = data.iss;
+        if (iss) {
+            const distance = distanceKm(options.latitude, options.longitude, iss.latitude, iss.longitude);
+            let detail = `over ${formatCoordinate(iss.latitude, iss.longitude)}`;
+            if (iss.velocity !== null && iss.velocity !== undefined)
+                detail += ` · ${groupDigits(iss.velocity, 0)} km/h`;
+            rows.push({label: 'ISS', value: `${groupDigits(distance, 0)} km away`, detail});
+        } else {
+            rows.push({label: 'ISS', value: '–', detail: 'Position unavailable'});
+        }
+        const kp = data.kp ?? null;
+        rows.push({
+            label: 'Aurora', value: kp === null ? '–' : `Kp ${formatFixed(kp, 1)}`,
+            detail: auroraOutlook(kp, options.latitude),
+            fraction: kp === null ? null : kp / 9, level: 'cpu',
+        });
+        return {layout: 'list', rows, empty: ''};
+    },
+
+    stargazing(options, now, data, clockFormat) {
+        const missing = pickCity(options);
+        if (missing)
+            return missing;
+        const {latitude, longitude} = options;
+        const moment = now.getTime() / 1000;
+        const sunFor = offset => {
+            const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+            return sunTimes(day.getFullYear(), day.getMonth() + 1, day.getDate(), latitude, longitude);
+        };
+        const times = sunFor(0);
+        if (times.polar === 'day') {
+            return {
+                layout: 'list', rows: [], headline: '–',
+                headlineDetail: 'No darkness tonight (midnight sun)', empty: '',
+            };
+        }
+        let start, end;
+        if (times.polar === 'night') {
+            [start, end] = [moment, moment + 12 * 3600];
+        } else if (moment < times.sunrise) {
+            start = sunFor(-1).sunset || moment;
+            end = times.sunrise;
+        } else {
+            start = times.sunset;
+            end = sunFor(1).sunrise || start + 8 * 3600;
+        }
+        // Astronomical darkness starts about 90 minutes after sunset.
+        let [darkStart, darkEnd] = times.polar === 'night' ? [start, end] : [start + 5400, end - 5400];
+        if (darkEnd <= darkStart)
+            [darkStart, darkEnd] = [start, end];
+        const moon = moonPhase((darkStart + darkEnd) / 2);
+        const covers = (data || []).filter(([when]) => darkStart <= when && when <= darkEnd)
+            .map(([, cover]) => cover);
+        const cloud = covers.length ? covers.reduce((sum, value) => sum + value, 0) / covers.length : null;
+        const twelve = twelveHour(clockFormat);
+        const rows = [
+            {
+                label: 'Clouds', value: cloud === null ? '–' : `${formatFixed(cloud)}%`,
+                detail: data === null || data === undefined ? 'loading forecast…' : 'average while dark',
+            },
+            {label: 'Moon', value: `${formatFixed(moon.illumination * 100)}% lit`, detail: moon.name},
+            {
+                label: 'Darkness', value: `${hm(at(darkStart), twelve)}–${hm(at(darkEnd), twelve)}`,
+                detail: span(darkEnd - darkStart),
+            },
+        ];
+        if (cloud === null)
+            return {layout: 'list', rows, headline: '–', headlineDetail: 'tonight', empty: ''};
+        const score = roundHalfEven(100 * (1 - cloud / 100) * (1 - 0.5 * moon.illumination));
+        return {
+            layout: 'list', rows, empty: '',
+            headline: String(score), headlineDetail: `${stargazingLabel(score)} tonight`,
+            headlineGood: score >= 70,
+        };
+    },
+
+    transit(options, now, data, clockFormat) {
+        if (!options.stop) {
+            return {
+                layout: 'big', value: 'Choose a stop',
+                primary: `Enter a ${TRANSIT[options.provider] ?? 'transit'} stop ID in Widgetry`,
+            };
+        }
+        if (data === null || data === undefined)
+            return {layout: 'list', rows: [], empty: 'Loading departures…'};
+        const moment = now.getTime() / 1000;
+        const twelve = twelveHour(clockFormat);
+        const rows = data.filter(item => item.time >= moment - 30).slice(0, options.count).map(departure => {
+            const minutes = Math.floor((departure.time - moment) / 60);
+            let label = departure.line || 'Departure';
+            if (departure.destination)
+                label = `${label} → ${departure.destination}`;
+            let detail = hm(at(departure.time), twelve);
+            const row = {label, value: minutes <= 0 ? 'now' : `${minutes} min`};
+            if (departure.cancelled) {
+                detail += ' · cancelled';
+                row.tone = 'bad';
+            } else if (departure.delay !== null && departure.delay >= 60) {
+                detail += ` · +${Math.floor(departure.delay / 60)} min late`;
+            } else if (departure.delay === 0) {
+                detail += ' · on time';
+            }
+            row.detail = detail;
+            return row;
+        });
+        return {layout: 'list', rows, empty: 'No departures soon'};
+    },
+
+    next_meeting(options, now, data, clockFormat) {
+        if (data === null || data === undefined) {
+            return {
+                layout: 'system', value: '–',
+                primary: 'Events appear once the desktop extension is running', secondary: '',
+            };
+        }
+        if (data.hasCalendars === false) {
+            return {
+                layout: 'system', value: 'No calendars',
+                primary: 'Add a calendar in Settings → Online Accounts', secondary: '',
+            };
+        }
+        const moment = now.getTime() / 1000;
+        const horizon = moment + options.lookahead * 3600;
+        const twelve = twelveHour(clockFormat);
+        const allDay = event => {
+            const start = at(event.start);
+            return (event.end - event.start) % 86400 === 0 && start.getHours() === 0 &&
+                start.getMinutes() === 0 && start.getSeconds() === 0 && start.getMilliseconds() === 0;
+        };
+        const events = (data.events || [])
+            .filter(event => !allDay(event) && event.end > moment && event.start < horizon)
+            .sort((a, b) => a.start - b.start || a.end - b.end);
+        if (!events.length) {
+            return {
+                layout: 'system', value: 'Free',
+                primary: `No meetings in the next ${options.lookahead} h`, secondary: '',
+            };
+        }
+        const [event] = events;
+        const start = at(event.start), end = at(event.end);
+        const times = `${hm(start, twelve)}–${hm(end, twelve)}`;
+        const title = event.summary || 'Untitled event';
+        if (event.start <= moment) {
+            return {
+                layout: 'system', value: 'Now', primary: title,
+                secondary: `ends in ${span(event.end - moment)} · ${times}`,
+                fraction: (moment - event.start) / Math.max(1, event.end - event.start),
+            };
+        }
+        return {
+            layout: 'system', value: `in ${span(event.start - moment)}`, primary: title,
+            secondary: `${dayLabel(start, now)} ${times}`,
+        };
+    },
+};

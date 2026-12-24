@@ -1,0 +1,11 @@
+{"data":[
+ {"type":"prediction","id":"p1","attributes":{"arrival_time":null,"departure_time":"2026-12-23T14:41:00-05:00","schedule_relationship":null,"status":null},"relationships":{"route":{"data":{"id":"Red","type":"route"}},"trip":{"data":{"id":"t1","type":"trip"}}}},
+ {"type":"prediction","id":"p0","attributes":{"departure_time":"2026-12-23T14:38:30-05:00"},"relationships":{"route":{"data":{"id":"Red","type":"route"}},"trip":{"data":{"id":"t2","type":"trip"}}}},
+ {"type":"prediction","id":"p2","attributes":{"departure_time":null,"arrival_time":"2026-12-23T14:45:00-05:00"},"relationships":{}},
+ {"type":"prediction","id":"p3","attributes":{"departure_time":"2026-12-23T14:50:00-05:00","schedule_relationship":"CANCELLED"},"relationships":{"route":{"data":{"id":"77","type":"route"}},"trip":{"data":{"id":"t9","type":"trip"}}}}
+],"included":[
+ {"type":"route","id":"Red","attributes":{"short_name":"","long_name":"Red Line"}},
+ {"type":"route","id":"77","attributes":{"short_name":"77","long_name":"Arlington Heights - Harvard"}},
+ {"type":"trip","id":"t1","attributes":{"headsign":"Ashmont"}},
+ {"type":"trip","id":"t2","attributes":{"headsign":"Braintree"}}
+]}

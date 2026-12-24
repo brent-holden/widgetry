@@ -12,6 +12,9 @@ import Soup from 'gi://Soup?version=3.0';
 
 import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
 
+// Bumped with each release (scripts and tests check it against metadata).
+export const USER_AGENT = 'Widgetry/0.6.0 (GNOME Shell extension)';
+
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 export const FRESH_SECONDS = 15 * 60;
@@ -195,7 +198,7 @@ export class PlaceSearch {
     }
 
     _soupFetch(url, cancellable) {
-        this._session ??= new Soup.Session({user_agent: 'Widgetry/0.6.0 (GNOME Shell extension)', timeout: 15});
+        this._session ??= new Soup.Session({user_agent: USER_AGENT, timeout: 15});
         const message = Soup.Message.new('GET', url);
         return new Promise((resolve, reject) => {
             this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable, (session, result) => {
@@ -387,7 +390,7 @@ export class WeatherService {
             return;
         if (!this._session) {
             this._session = new Soup.Session({
-                user_agent: 'Widgetry/0.6.0 (GNOME Shell extension)',
+                user_agent: USER_AGENT,
                 timeout: 15,
             });
         }

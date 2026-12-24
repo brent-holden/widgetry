@@ -266,8 +266,124 @@ case("updates-one-system-only", "updates", options={"flatpak": False},
 case("updates-unavailable", "updates", data={"system": None, "flatpak": None, "checked_at": ts("2026-12-23T14:37:00")})
 case("updates-partial", "updates", data={"system": None, "flatpak": 2, "checked_at": ts("2026-12-22T14:37:00")})
 
+# stocks
+AAPL = {"symbol": "AAPL", "name": "Apple Inc.", "currency": "USD", "price": 254.49,
+        "change": 3.3100000000000023, "change_percent": 1.3177801576558682}
+GSPC = {"symbol": "^GSPC", "name": "S&P 500", "currency": "USD", "price": 6012.4,
+        "change": -31.700000000000728, "change_percent": -0.5244785493288101}
+case("stocks-none", "stocks", options={"symbols": []})
+case("stocks-loading", "stocks", data=None)
+case("stocks-mixed", "stocks", options={"symbols": ["AAPL", "NOPE", "^GSPC", "EURUSD=X"]}, data={
+    "quotes": [AAPL, None, GSPC, {"symbol": "EURUSD=X", "name": "", "currency": "USD", "price": 1.0421,
+                                   "change": 0.0, "change_percent": 0.0}],
+    "updated_at": ts("2026-12-23T14:35:00")})
+# rss
+case("rss-none", "rss", options={"feeds": []})
+case("rss-loading", "rss", data=None)
+case("rss-items", "rss", data={"items": [
+    {"title": "GTK 4.22 released", "link": "https://blogs.gnome.org/gtk/4-22/",
+     "published": ts("2026-12-23T14:30:00"), "source": "GNOME Blogs"},
+    {"title": "Fedora 46 Test Week", "link": "https://fedoramagazine.org/x/",
+     "published": ts("2026-12-22T09:00:00"), "source": "Fedora Magazine"},
+    {"title": "Undated tips", "link": "", "published": None, "source": ""},
+    {"title": "From the future", "link": "", "published": ts("2026-12-23T15:00:00"), "source": "Clock skew"}],
+    "failed": 0, "updated_at": ts("2026-12-23T14:30:00")})
+case("rss-failed", "rss", data={"items": [], "failed": 1, "updated_at": ts("2026-12-23T14:30:00")})
+# server_status
+URLS = ["https://fedoraproject.org", "https://example.com/health", "https://down.example", "https://slow.example"]
+case("server-none", "server_status", options={"urls": []})
+case("server-checking", "server_status", options={"urls": URLS}, data=None)
+case("server-mixed", "server_status", options={"urls": URLS}, data={"results": [
+    {"status": 200, "ms": 84.6, "error": ""}, {"status": 503, "ms": 12.0, "error": ""},
+    {"status": None, "ms": None, "error": "No response"}, None],
+    "updated_at": ts("2026-12-23T14:30:00")})
+case("server-all-up", "server_status", data={"results": [{"status": 301, "ms": 120.4, "error": ""}],
+                                            "updated_at": ts("2026-12-23T14:37:00")})
+# air_quality
+BOS = {"location": "Boston", "latitude": 42.3601, "longitude": -71.0589}
+AQ = {"us_aqi": 57.0, "european_aqi": 31.0, "pm2_5": 14.2, "pm10": 19.8, "ozone": 48.0,
+      "pollen": {"grass": None, "birch": None, "alder": 0.0, "ragweed": None, "mugwort": None, "olive": None}}
+case("aq-no-city", "air_quality")
+case("aq-loading", "air_quality", options=BOS, data=None)
+case("aq-us", "air_quality", options=BOS, data=AQ)
+case("aq-europe-pollen", "air_quality", options={**BOS, "location": "Berlin", "index": "european"}, data={
+    "us_aqi": 31.0, "european_aqi": 18.0, "pm2_5": 5.3, "pm10": 9.1, "ozone": 82.5,
+    "pollen": {"grass": 34.6, "birch": 212.0, "alder": 0.4, "ragweed": 0.0, "mugwort": 3.2, "olive": None}})
+case("aq-no-pollen-row", "air_quality", options={**BOS, "show_pollen": False}, data={
+    **AQ, "pm10": None, "us_aqi": None})
+# sports
+GAMES = [
+    {"home": "BUF", "away": "NE", "home_score": "24", "away_score": "27", "state": "post", "detail": "Final",
+     "start": ts("2026-12-21T13:00:00")},
+    {"home": "DEN", "away": "KC", "home_score": "10", "away_score": "14", "state": "in", "detail": "Q3 4:12",
+     "start": ts("2026-12-23T15:15:00")},
+    {"home": "SF", "away": "DAL", "home_score": "0", "away_score": "0", "state": "pre",
+     "detail": "12/24 - 8:20 PM EST", "start": ts("2026-12-24T20:20:00")},
+    {"home": "NYJ", "away": "MIA", "home_score": "", "away_score": "", "state": "pre", "detail": "TBD",
+     "start": None},
+    {"home": "LAR", "away": "SEA", "home_score": "31", "away_score": "3", "state": "post", "detail": "Final/OT",
+     "start": ts("2026-12-22T20:15:00")}]
+case("sports-loading", "sports", data=None)
+case("sports-all", "sports", clock_format="12h", data=GAMES)
+case("sports-teams", "sports", options={"teams": ["ne", "SF"], "count": 3}, data=GAMES)
+case("sports-none", "sports", options={"league": "nhl", "teams": ["BOS"]}, data=GAMES)
+# iss
+case("iss-no-city", "iss")
+case("iss-loading", "iss", options=BOS, data=None)
+case("iss-data", "iss", options=BOS, data={"iss": {"latitude": 44.0362, "longitude": -63.5417, "altitude": 419.27,
+                                                    "velocity": 27569.9, "visibility": "eclipsed"}, "kp": 4.67})
+case("iss-missing", "iss", options={**BOS, "latitude": 64.84, "longitude": -147.72}, data={"iss": None, "kp": None})
+# stargazing
+CLOUDS = [[ts(f"2026-12-23T{hour:02d}:00:00"), cover] for hour, cover in
+          ((16, 90.0), (17, 80.0), (18, 60.0), (19, 40.0), (20, 20.0), (21, 10.0), (22, 5.0), (23, 0.0))]
+CLOUDS += [[ts(f"2026-12-24T{hour:02d}:00:00"), cover] for hour, cover in
+           ((0, 0.0), (1, 10.0), (2, 30.0), (3, 50.0), (4, 70.0), (5, 70.0), (6, 90.0), (7, 100.0))]
+case("stars-no-city", "stargazing")
+case("stars-loading", "stargazing", options=BOS, data=None)
+case("stars-tonight", "stargazing", options=BOS, data=CLOUDS)
+case("stars-early-morning-12h", "stargazing", options=BOS, now="2026-12-24T02:00:00", clock_format="12h",
+     data=CLOUDS)
+case("stars-polar-day", "stargazing", options={"location": "Longyearbyen", "latitude": 78.22,
+                                               "longitude": 15.65}, now="2026-06-21T12:00:00", data=[])
+case("stars-polar-night", "stargazing", options={"location": "Longyearbyen", "latitude": 78.22,
+                                                 "longitude": 15.65}, data=[])
+# transit
+DEPARTURES = [
+    {"line": "Red Line", "destination": "Braintree", "time": ts("2026-12-23T14:36:50"), "delay": None,
+     "cancelled": False},
+    {"line": "Red Line", "destination": "Ashmont", "time": ts("2026-12-23T14:41:00"), "delay": None,
+     "cancelled": False},
+    {"line": "S 1", "destination": "Wannsee", "time": ts("2026-12-23T14:47:00"), "delay": 120.0,
+     "cancelled": False},
+    {"line": "S 1", "destination": "Oranienburg", "time": ts("2026-12-23T14:52:00"), "delay": 0.0,
+     "cancelled": False},
+    {"line": "77", "destination": "", "time": ts("2026-12-23T14:55:00"), "delay": None, "cancelled": True},
+    {"line": "", "destination": "Harvard", "time": ts("2026-12-23T15:05:00"), "delay": 30.0, "cancelled": False},
+    {"line": "Old", "destination": "Gone", "time": ts("2026-12-23T14:30:00"), "delay": None, "cancelled": False}]
+DEPARTURES.sort(key=lambda item: item["time"])
+case("transit-no-stop", "transit")
+case("transit-loading", "transit", options={"stop": "place-pktrm"}, data=None)
+case("transit-list", "transit", options={"stop": "place-pktrm", "count": 6}, data=DEPARTURES)
+case("transit-12h-empty", "transit", options={"stop": "940GZZLUOXC", "provider": "tfl"}, clock_format="12h",
+     data=[])
+# next_meeting
+EVENTS = [
+    {"summary": "Holiday", "start": ts("2026-12-23T00:00:00"), "end": ts("2026-12-24T00:00:00")},
+    {"summary": "Standup", "start": ts("2026-12-23T15:00:00"), "end": ts("2026-12-23T15:15:00")},
+    {"summary": "Planning", "start": ts("2026-12-24T09:30:00"), "end": ts("2026-12-24T11:00:00")},
+    {"summary": "", "start": ts("2026-12-23T14:30:00"), "end": ts("2026-12-23T15:00:00")}]
+case("meeting-no-extension", "next_meeting", data=None)
+case("meeting-no-calendars", "next_meeting", data={"events": [], "has_calendars": False})
+case("meeting-now", "next_meeting", data={"events": EVENTS, "has_calendars": True})
+case("meeting-next-12h", "next_meeting", clock_format="12h",
+     data={"events": EVENTS[:3], "has_calendars": True})
+case("meeting-tomorrow", "next_meeting", options={"lookahead": 24}, now="2026-12-23T16:00:00",
+     data={"events": EVENTS, "has_calendars": True})
+case("meeting-free", "next_meeting", options={"lookahead": 2}, now="2026-12-23T16:00:00",
+     data={"events": EVENTS, "has_calendars": True})
+
 types = {c["type"] for c in CASES}
-assert len(types) == 26, sorted(types)
+assert len(types) == 35, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

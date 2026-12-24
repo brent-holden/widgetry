@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="text">GNOME Blogs</title>
+  <link href="https://blogs.gnome.org/" rel="alternate"/>
+  <updated>2026-12-23T12:00:00Z</updated>
+  <entry>
+    <title type="html">GTK 4.22 &lt;released&gt;</title>
+    <link rel="self" href="https://blogs.gnome.org/gtk/self"/>
+    <link rel="alternate" type="text/html" href="https://blogs.gnome.org/gtk/4-22/"/>
+    <published>2026-12-23T09:15:00+01:00</published>
+    <updated>2026-12-23T10:00:00+01:00</updated>
+  </entry>
+  <entry>
+    <title>Shell extensions review</title>
+    <link href='https://blogs.gnome.org/shell/review/'/>
+    <updated>2026-12-22T18:00:00-05:00</updated>
+  </entry>
+</feed>

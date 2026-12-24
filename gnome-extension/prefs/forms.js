@@ -7,7 +7,7 @@ import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {approve, isApproved} from '../lib/approvals.js';
-import {ACCENTS, SIZE_WIDTHS} from '../lib/config.js';
+import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {formatFixed} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -231,10 +231,45 @@ export function optionsGroup(widget, ctx) {
             result.add(spinRow(row.label, row.min, row.max, 1, options[row.key],
                 value => setOption(row.key, Math.round(value))));
             break;
-        case 'text':
-            result.add(entryRow(row.label, options[row.key], text => setOption(row.key, text),
-                {ctx, key: `${id}:${row.key}`, save: text => setOption(row.key, text)}));
+        case 'text': {
+            const pattern = TEXT_PATTERNS[row.key]?.[0];
+            const valid = text => !pattern || text === '' || pattern.test(text);
+            const clean = text => (pattern ? text.trim() : text);
+            result.add(entryRow(row.label, options[row.key], text => {
+                if (!valid(clean(text))) {
+                    ctx.toast(row.invalid ?? `Enter ${TEXT_PATTERNS[row.key][1]}`);
+                    return;
+                }
+                setOption(row.key, clean(text));
+            }, {ctx, key: `${id}:${row.key}`, save: text => {
+                if (valid(clean(text)))
+                    setOption(row.key, clean(text));
+            }}));
             break;
+        }
+        case 'list': {
+            const [pattern] = LIST_OPTIONS[row.key];
+            const label = new Gtk.Label({label: row.label, xalign: 0, css_classes: ['caption-heading']});
+            const view = new Gtk.TextView({
+                monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,
+                left_margin: 8, right_margin: 8, top_margin: 8, bottom_margin: 8,
+            });
+            view.update_property([Gtk.AccessibleProperty.LABEL], [row.label]);
+            const buffer = view.get_buffer();
+            buffer.set_text((options[row.key] || []).join('\n'), -1);
+            buffer.connect('changed', () => ctx.later(`${id}:${row.key}`, () => {
+                const items = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), false)
+                    .split('\n').map(line => line.trim()).filter(line => line && pattern.test(line))
+                    .slice(0, MAX_LIST_ITEMS);
+                if (JSON.stringify(items) !== JSON.stringify(ctx.current(id)?.options[row.key]))
+                    setOption(row.key, items);
+            }));
+            const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
+            box.append(label);
+            box.append(new Gtk.Frame({child: view}));
+            result.add(box);
+            break;
+        }
         case 'multiline': {
             const view = new Gtk.TextView({
                 monospace: true, wrap_mode: Gtk.WrapMode.WORD_CHAR,

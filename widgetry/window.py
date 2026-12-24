@@ -7,6 +7,7 @@ appear on the desktop immediately; there is no separate daemon to manage.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -828,8 +829,90 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self._refresh_approval_row()
             group.add(approval)
         else:
-            return None
+            from .optionspec import OPTION_SPEC
+
+            spec = OPTION_SPEC.get(kind)
+            if spec is None:
+                return None
+            if spec.get("description"):
+                group.set_description(spec["description"])
+            for row in spec["rows"]:
+                group.add(self._spec_row(widget, row))
         return group
+
+    # -- Data-driven option rows (optionspec.py) ---------------------------
+    def _spec_row(self, widget: Widget, row: dict) -> Gtk.Widget:
+        key, kind, label = row["key"], row["kind"], row["label"]
+        options = widget.options
+        if kind == "switch":
+            return self._switch_row(label, options[key], lambda value: self._set_option(key, value))
+        if kind == "choice":
+            values = [value for value, _label in row["choices"]]
+            return self._combo_row(
+                label, [text for _value, text in row["choices"]],
+                values.index(options[key]) if options[key] in values else 0,
+                lambda index: self._set_option(key, values[index]))
+        if kind == "int":
+            return self._spin_row(label, row["min"], row["max"], 1, options[key],
+                                  lambda value: self._set_option(key, int(value)))
+        if kind == "place":
+            return self._city_row_for(options)
+        if kind == "text":
+            entry = Adw.EntryRow(title=label)
+            entry.set_text(options[key])
+            entry.set_show_apply_button(True)
+            entry.connect("apply", lambda item: self._set_checked_option(
+                key, item.get_text().strip(), row.get("invalid")))
+            return entry
+        if kind == "list":
+            return self._list_editor(key, label, options[key])
+        if kind == "secret":
+            return self._secret_row(widget, row)
+        raise ValueError(f"unknown option row kind: {kind}")
+
+    def _set_checked_option(self, key: str, value: Any, invalid: str | None = None) -> bool:
+        widget = self.selected_widget()
+        if widget is None:
+            return False
+        previous = widget.options.get(key)
+        widget.options[key] = value
+        try:
+            widget.validate()
+        except ConfigError as exc:
+            widget.options[key] = previous
+            self.toast(invalid or str(exc))
+            return False
+        self._commit()
+        return True
+
+    def _list_editor(self, key: str, label: str, items: list[str]) -> Gtk.Widget:
+        from .model import _LIST_OPTIONS, MAX_LIST_ITEMS
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        caption = Gtk.Label(label=label, xalign=0)
+        caption.add_css_class("caption-heading")
+        box.append(caption)
+        view = Gtk.TextView()
+        view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+        view.set_monospace(True)
+        for side in ("left", "right", "top", "bottom"):
+            getattr(view, f"set_{side}_margin")(8)
+        view.get_buffer().set_text("\n".join(items))
+        view.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        pattern = _LIST_OPTIONS[key][0]
+
+        def changed(buffer: Gtk.TextBuffer) -> None:
+            lines = buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False).splitlines()
+            values = [line.strip() for line in lines if line.strip()]
+            valid = [value for value in values if re.fullmatch(pattern, value)][:MAX_LIST_ITEMS]
+            if valid != self.selected_widget().options.get(key):
+                self._set_option(key, valid)
+
+        view.get_buffer().connect("changed", changed)
+        frame = Gtk.Frame()
+        frame.set_child(view)
+        box.append(frame)
+        return box
 
     # -- Extended widget settings ----------------------------------------
     def _on_netperf_target(self, index: int) -> None:

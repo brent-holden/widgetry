@@ -92,7 +92,32 @@ export const WIDGET_DEFAULTS = {
         title: 'Command', refresh: 5,
         options: {argv: [], timeout: 10, parse: 'text', max_lines: 6, unit: ''},
     },
+    stocks: {title: 'Stocks', refresh: 300, options: {symbols: ['AAPL', 'MSFT', '^GSPC']}},
+    rss: {title: 'News Feeds', refresh: 1800, options: {feeds: ['https://fedoramagazine.org/feed/'], count: 5}},
+    server_status: {title: 'Server Status', refresh: 300, options: {urls: ['https://fedoraproject.org']}},
+    air_quality: {
+        title: 'Air Quality', refresh: 1800,
+        options: {location: '', latitude: null, longitude: null, index: 'us', show_pollen: true},
+    },
+    sports: {title: 'Sports Scores', refresh: 300, options: {league: 'nfl', teams: [], count: 5}},
+    iss: {title: 'ISS & Aurora', refresh: 120, options: {location: '', latitude: null, longitude: null}},
+    stargazing: {title: 'Stargazing', refresh: 1800, options: {location: '', latitude: null, longitude: null}},
+    transit: {title: 'Transit Departures', refresh: 60, options: {provider: 'mbta', stop: '', count: 5}},
+    next_meeting: {title: 'Next Meeting', refresh: 30, options: {lookahead: 12}},
 };
+
+// String-list options and their item patterns (model.py _LIST_OPTIONS).
+const URL_PATTERN = /^https?:\/\/[^\s\x00-\x1f\x7f]{1,490}$/;
+export const LIST_OPTIONS = {
+    symbols: [/^[A-Za-z0-9^.=-]{1,16}$/, 'a ticker symbol such as AAPL or ^GSPC'],
+    feeds: [URL_PATTERN, 'an http(s) address'],
+    urls: [URL_PATTERN, 'an http(s) address'],
+    teams: [/^[A-Za-z0-9]{1,6}$/, 'a team abbreviation such as BOS'],
+};
+export const TEXT_PATTERNS = {
+    stop: [/^[A-Za-z0-9:_.-]{1,100}$/, "a stop ID (letters, digits, ':', '_', '.', '-')"],
+};
+export const MAX_LIST_ITEMS = 8;
 
 export function defaultConfig() {
     return {
@@ -172,8 +197,25 @@ function normalizeWidget(raw) {
         options.argv = Array.isArray(options.argv)
             ? options.argv.filter(arg => typeof arg === 'string').slice(0, 16) : [];
     }
+    for (const [key, [pattern]] of Object.entries(LIST_OPTIONS)) {
+        if (key in options) {
+            options[key] = Array.isArray(options[key])
+                ? options[key].filter(item => typeof item === 'string' && pattern.test(item))
+                    .slice(0, MAX_LIST_ITEMS)
+                : [...defaults.options[key]];
+        }
+    }
+    for (const [key, [pattern]] of Object.entries(TEXT_PATTERNS)) {
+        if (key in options && !(typeof options[key] === 'string' &&
+                (options[key] === '' || pattern.test(options[key]))))
+            options[key] = defaults.options[key];
+    }
+    for (const key of ['index', 'league', 'provider']) {
+        if (key in options && !OPTION_CHOICES[key].includes(options[key]))
+            options[key] = defaults.options[key];
+    }
     for (const [key, low, high] of [['count', 1, 10], ['days', 1, 31], ['max_events', 1, 8],
-        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12]]) {
+        ['hours', 3, 12], ['timeout', 1, 30], ['max_lines', 1, 12], ['lookahead', 1, 48]]) {
         if (key in options)
             options[key] = Math.round(clampNumber(options[key], low, high, defaults.options[key]));
     }
@@ -300,15 +342,18 @@ const OPTION_CHOICES = {
     target: ['gateway', 'internet', 'custom'],
     sort: ['cpu', 'memory'],
     parse: ['text', 'number', 'lines'],
+    index: ['us', 'european'],
+    league: ['nfl', 'ncaaf', 'nba', 'wnba', 'ncaab', 'mlb', 'nhl', 'mls', 'epl'],
+    provider: ['mbta', 'tfl', 'transitous'],
 };
 const BOOLEAN_OPTIONS = [
     'show_date', 'show_seconds', 'show_bar', 'show_os', 'show_host', 'show_forecast',
     'show_graph', 'show_art', 'show_month', 'group', 'show_moon', 'include_system',
-    'show_hourly', 'system', 'flatpak',
+    'show_hourly', 'system', 'flatpak', 'show_pollen',
 ];
 const INTEGER_OPTIONS = {
     count: [1, 10], days: [1, 31], max_events: [1, 8], hours: [3, 12],
-    timeout: [1, 30], max_lines: [1, 12],
+    timeout: [1, 30], max_lines: [1, 12], lookahead: [1, 48],
 };
 const MAX_ZONES = 6;
 
@@ -399,6 +444,21 @@ function validateOptions(type, raw, zoneExists) {
                     throw new Invalid('command arguments must be 1-512 printable characters');
                 return arg;
             });
+        } else if (Object.hasOwn(LIST_OPTIONS, key)) {
+            const [pattern, what] = LIST_OPTIONS[key];
+            if (!Array.isArray(value) || value.length > MAX_LIST_ITEMS)
+                throw new Invalid(`${key} must be a list of at most ${MAX_LIST_ITEMS} items`);
+            for (const item of value) {
+                if (typeof item !== 'string' || !pattern.test(item))
+                    throw new Invalid(`each of ${key} must be ${what}`);
+            }
+            result[key] = [...value];
+        } else if (Object.hasOwn(TEXT_PATTERNS, key)) {
+            const [pattern, what] = TEXT_PATTERNS[key];
+            const item = text(value, key, 100);
+            if (item && !pattern.test(item))
+                throw new Invalid(`${key} must be ${what}`);
+            result[key] = item;
         } else if (key === 'unit') {
             result[key] = text(value, 'unit', 16);
         } else if (key === 'location') {
