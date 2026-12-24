@@ -13,6 +13,65 @@ import GLib from 'gi://GLib';
 import {frost} from './render.js';
 
 const SMALL_WIDTH = 160;
+const SLIDESHOW_POLL_SECONDS = 60;
+
+function xmlText(block, tag) {
+    const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`).exec(block);
+    return match ? match[1].trim() : null;
+}
+
+function decodeXml(text) {
+    return text
+        .replaceAll('&lt;', '<').replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"').replaceAll('&apos;', "'")
+        .replaceAll('&amp;', '&');
+}
+
+// The image a GNOME time-based wallpaper shows at `nowSeconds`.
+export function slideshowImage(xml, nowSeconds) {
+    const startBlock = /<starttime\b[^>]*>([\s\S]*?)<\/starttime>/.exec(xml);
+    let start = 0;
+    if (startBlock) {
+        const number = tag => Number(xmlText(startBlock[1], tag) || 0);
+        start = new Date(
+            number('year') || 2000, (number('month') || 1) - 1, number('day') || 1,
+            number('hour'), number('minute'), number('second'),
+        ).getTime() / 1000;
+    }
+    const entries = [];
+    const pattern = /<(static|transition)\b[^>]*>([\s\S]*?)<\/\1>/g;
+    let match;
+    while ((match = pattern.exec(xml)) !== null) {
+        const kind = match[1];
+        const body = match[2];
+        const duration = Number(xmlText(body, 'duration'));
+        if (!(duration > 0))
+            continue;
+        if (kind === 'static') {
+            const file = xmlText(body, 'file');
+            if (file)
+                entries.push({kind, duration, from: decodeXml(file), to: decodeXml(file)});
+        } else {
+            const from = xmlText(body, 'from');
+            const to = xmlText(body, 'to');
+            if (from && to)
+                entries.push({kind, duration, from: decodeXml(from), to: decodeXml(to)});
+        }
+    }
+    if (!entries.length)
+        return null;
+    const total = entries.reduce((sum, entry) => sum + entry.duration, 0);
+    let elapsed = ((nowSeconds - start) % total + total) % total;
+    for (const entry of entries) {
+        if (elapsed < entry.duration) {
+            if (entry.kind === 'static')
+                return entry.from;
+            return elapsed / entry.duration >= 0.5 ? entry.to : entry.from;
+        }
+        elapsed -= entry.duration;
+    }
+    return entries.at(-1).from;
+}
 
 // GJS cairo cannot wrap pixbuf memory directly; a tiny private PNG bridges
 // it. This is the extension's one deliberate synchronous file write: it runs
@@ -43,7 +102,7 @@ export function closeStream(stream) {
 
 export function placement(option, imageW, imageH, monitorW, monitorH) {
     if (option === 'stretched')
-        return {x: 0, y: 0, scale: monitorW / imageW};
+        return {x: 0, y: 0, scale: monitorW / imageW, scaleY: monitorH / imageH};
     let scale;
     if (option === 'scaled')
         scale = Math.min(monitorW / imageW, monitorH / imageH);
@@ -51,7 +110,12 @@ export function placement(option, imageW, imageH, monitorW, monitorH) {
         scale = 1;
     else // zoom (GNOME's default), spanned, wallpaper: cover the monitor
         scale = Math.max(monitorW / imageW, monitorH / imageH);
-    return {x: (monitorW - imageW * scale) / 2, y: (monitorH - imageH * scale) / 2, scale};
+    return {
+        x: (monitorW - imageW * scale) / 2,
+        y: (monitorH - imageH * scale) / 2,
+        scale,
+        scaleY: scale,
+    };
 }
 
 function solid(color) {
@@ -74,6 +138,7 @@ export class BackdropManager {
         this._surface = null;
         this._key = null;
         this._cancellable = null;
+        this._slideshowTimer = 0;
         this._settings = new Gio.Settings({schema_id: 'org.gnome.desktop.background'});
         this._changedId = this._settings.connect('changed', () => this.reload());
         this.reload();
@@ -81,6 +146,10 @@ export class BackdropManager {
 
     destroy() {
         this._cancellable?.cancel();
+        if (this._slideshowTimer) {
+            GLib.source_remove(this._slideshowTimer);
+            this._slideshowTimer = 0;
+        }
         if (this._changedId)
             this._settings.disconnect(this._changedId);
         this._changedId = 0;
@@ -114,6 +183,7 @@ export class BackdropManager {
         this._cancellable = new Gio.Cancellable();
 
         if (option === 'none') {
+            this._clearSlideshow();
             this._surface = solid(color);
             this._solid = true;
             this._onReady?.();
@@ -126,11 +196,55 @@ export class BackdropManager {
         } catch (_error) {
             path = null;
         }
-        if (!path || path.endsWith('.xml')) { // slideshows are skipped
+        if (!path) {
+            this._clearSlideshow();
             this._onReady?.();
             return;
         }
         const cancellable = this._cancellable;
+        if (path.endsWith('.xml')) {
+            this._armSlideshow();
+            Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
+                try {
+                    const [, contents] = file.load_contents_finish(result);
+                    const image = slideshowImage(
+                        new TextDecoder().decode(contents), Date.now() / 1000);
+                    if (cancellable.is_cancelled())
+                        return;
+                    if (image)
+                        this._loadImage(image, cancellable);
+                    else
+                        this._onReady?.();
+                } catch (_error) {
+                    if (!cancellable.is_cancelled())
+                        this._onReady?.();
+                }
+            });
+            return;
+        }
+        this._clearSlideshow();
+        this._loadImage(path, cancellable);
+    }
+
+    _armSlideshow() {
+        if (this._slideshowTimer)
+            return;
+        this._slideshowTimer = GLib.timeout_add_seconds(
+            GLib.PRIORITY_LOW, SLIDESHOW_POLL_SECONDS, () => {
+                this._key = null; // re-resolve the current frame
+                this.reload();
+                return GLib.SOURCE_CONTINUE;
+            });
+    }
+
+    _clearSlideshow() {
+        if (this._slideshowTimer) {
+            GLib.source_remove(this._slideshowTimer);
+            this._slideshowTimer = 0;
+        }
+    }
+
+    _loadImage(path, cancellable) {
         Gio.File.new_for_path(path).read_async(GLib.PRIORITY_LOW, cancellable, (file, result) => {
             let stream;
             try {
@@ -159,14 +273,16 @@ export class BackdropManager {
         return frost(pixbufToSurface(pixbuf));
     }
 
-    // Backdrop in monitor coordinates: {surface, x, y, scale}, or null.
+    // Backdrop in monitor coordinates: {surface, x, y, scale, scaleY}, or null.
     forMonitor(monitorW, monitorH) {
         if (!this._surface)
             return null;
-        if (this._solid)
-            return {surface: this._surface, x: 0, y: 0, scale: Math.max(monitorW, monitorH) / 4};
-        const {x, y, scale} = placement(this._option, this._surface.getWidth(),
+        if (this._solid) {
+            const scale = Math.max(monitorW, monitorH) / 4;
+            return {surface: this._surface, x: 0, y: 0, scale, scaleY: scale};
+        }
+        const {x, y, scale, scaleY} = placement(this._option, this._surface.getWidth(),
             this._surface.getHeight(), monitorW, monitorH);
-        return {surface: this._surface, x, y, scale};
+        return {surface: this._surface, x, y, scale, scaleY};
     }
 }

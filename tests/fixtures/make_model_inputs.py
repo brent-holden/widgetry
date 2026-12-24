@@ -106,6 +106,16 @@ case("system-first-frame", "system", snapshot=EMPTY)
 # note
 case("note-text", "note", options={"text": "Water the plants\nCall Sam", "align": "center"})
 case("note-empty", "note", options={"text": ""})
+# template
+case("template-basic", "template", options={"template": "CPU ${cpu}%\n${memperc}% RAM"})
+case("template-time", "template", options={"template": "${time %H:%M}\n$uptime"})
+# command
+case("command-unapproved", "command", data={"status": "unapproved", "output": ""})
+case("command-text", "command", options={"argv": ["printf", "hello"], "parse": "text"},
+     data={"status": "ok", "output": "hello\nworld\n"})
+case("command-number", "command",
+     options={"argv": ["echo", "42"], "parse": "number", "unit": "%"},
+     data={"status": "ok", "output": "42\n"})
 # fact (text comes from the date in both implementations)
 case("fact-mixed", "fact", title="Daily Discovery")
 case("fact-fedora", "fact", options={"category": "fedora"}, now="2027-02-14T08:00:00")
@@ -128,6 +138,14 @@ case("weather-no-forecast-option", "weather", options={**CITY, "show_forecast": 
 case("weather-no-daily", "weather", options={**CITY, "location": ""}, weather={**W, "daily": [], "code": 2,
                                                                                     "is_day": False, "temperature": 0.5})
 case("weather-unknown-code", "weather", options=CITY, weather={**W, "code": 42, "temperature": 2.5})
+# wind
+WIND = {**W, "wind_direction": 315, "wind_gusts": 20,
+        "wind_hourly": [{"time": "2026-12-23T14:00", "speed": 12, "direction": 315},
+                        {"time": "2026-12-23T15:00", "speed": 14, "direction": 320},
+                        {"time": "2026-12-23T16:00", "speed": 16, "direction": 330}]}
+case("wind-no-city", "wind")
+case("wind-current", "wind", options={**CITY, "show_hourly": False}, weather=WIND)
+case("wind-hourly", "wind", options={**CITY, "hours": 3}, weather=WIND)
 # netperf
 case("netperf-no-router", "netperf", data={"host": None, "last": None, "average": None, "jitter": 0,
                                            "loss": 0, "quality": "Measuring", "samples": []})
@@ -249,7 +267,7 @@ case("updates-unavailable", "updates", data={"system": None, "flatpak": None, "c
 case("updates-partial", "updates", data={"system": None, "flatpak": 2, "checked_at": ts("2026-12-22T14:37:00")})
 
 types = {c["type"] for c in CASES}
-assert len(types) == 23, sorted(types)
+assert len(types) == 26, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

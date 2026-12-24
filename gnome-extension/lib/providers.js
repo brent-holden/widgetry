@@ -9,6 +9,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+import {isApproved} from './approvals.js';
 import {decodeText, isDirectoryAsync, readTextAsync} from './io.js';
 
 export const INTERNET_TARGET = '1.1.1.1';
@@ -174,6 +175,7 @@ export function normalizePlayer(name, props) {
     }
     const fallback = name.slice('org.mpris.MediaPlayer2.'.length).split('.')[0];
     return {
+        busName: name,
         player: props.Identity || fallback.charAt(0).toUpperCase() + fallback.slice(1),
         status: props.PlaybackStatus || 'Stopped',
         title: metadata['xesam:title'] || '',
@@ -399,6 +401,7 @@ export class Providers {
         this._processes = new Set();
         this._throttle = new Throttle();
         this._windows = new Map();
+        this._commandResults = new Map();
         this._gateway = undefined; // undefined until /proc/net/route was read
     }
 
@@ -409,6 +412,7 @@ export class Providers {
         this._processes.clear();
         this._throttle.destroy();
         this._windows.clear();
+        this._commandResults.clear();
         this._onUpdate = null;
     }
 
@@ -470,6 +474,23 @@ export class Providers {
         return {host, ...latencySummary(window)};
     }
 
+    command(widget) {
+        const {argv, timeout = 10} = widget.options;
+        if (!Array.isArray(argv) || !argv.length || !isApproved(widget.id, argv))
+            return {status: 'unapproved', output: ''};
+        const key = `command:${widget.id}:${JSON.stringify(argv)}`;
+        this._throttle.get(key, Math.max(1, widget.refresh), async () => {
+            const [status, stdout] = await this._run(argv, timeout);
+            if (status === CANCELLED)
+                return false;
+            this._commandResults.set(widget.id, {
+                status: status === 0 ? 'ok' : 'error', output: stdout, code: status,
+            });
+            return true;
+        }, this._done('command'));
+        return this._commandResults.get(widget.id) ?? {status: 'running', output: ''};
+    }
+
     updates(widget) {
         const {system, flatpak} = widget.options;
         return this._throttle.get(`updates:${system}:${flatpak}`,
@@ -510,6 +531,15 @@ export class Providers {
             }
         }
         return anyOk ? total : null;
+    }
+
+    mpris(busName, method) {
+        if (!busName)
+            return;
+        this._call(
+            Gio.DBus.session, busName, '/org/mpris/MediaPlayer2',
+            'org.mpris.MediaPlayer2.Player', method, null, null, this._cancellable,
+        ).catch(() => {});
     }
 
     nowPlaying(widget) {

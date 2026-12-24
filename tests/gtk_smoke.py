@@ -187,7 +187,7 @@ assert (model["layout"], model["value"], model["primary"]) == ("weather", "5°",
 
 # Every extended widget: add it, open its settings, and render the preview.
 EXTENDED = ["netperf", "now_playing", "calendar", "processes", "gpu", "world_clock",
-            "cores", "disk_io", "sky", "devices", "updates"]
+            "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command"]
 for kind in EXTENDED:
     window.add_widget(kind)
     pump(0.05)

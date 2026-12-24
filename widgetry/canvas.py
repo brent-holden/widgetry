@@ -8,8 +8,12 @@ corner so it stays put when the resolution changes.
 
 from __future__ import annotations
 
+import json
+import os
+import time
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
@@ -34,6 +38,7 @@ PANEL_HEIGHT = 32  # GNOME's top bar, in logical pixels.
 SNAP = 4
 GRID = 32  # visible alignment grid while dragging (monitor pixels)
 DEFAULT_MONITOR = (1920, 1080)
+_WORK_AREA_CACHE: dict[str, Any] = {"signature": None, "areas": None}
 
 
 @dataclass
@@ -80,6 +85,33 @@ def nearest_anchor(x: float, y: float, card_w: float, card_h: float,
     vertical = "bottom" if y + card_h / 2 > ay + ah / 2 else "top"
     horizontal = "right" if x + card_w / 2 > ax + aw / 2 else "left"
     return f"{vertical}-{horizontal}"
+
+
+def published_work_areas() -> list[dict[str, Any]] | None:
+    """Work areas published by the extension, or None when unavailable.
+
+    Cached by the file's stat signature: the preview asks for this every frame.
+    """
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or str(Path.home() / ".local" / "share")
+    path = Path(runtime) / "widgetry" / "workarea.json"
+    try:
+        info = path.stat()
+        signature = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+    except OSError:
+        signature = None
+    if signature == _WORK_AREA_CACHE["signature"]:
+        return _WORK_AREA_CACHE["areas"]
+    _WORK_AREA_CACHE["signature"] = signature
+    areas = None
+    if signature is not None:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data.get("monitors"), list):
+                areas = data["monitors"]
+        except (OSError, ValueError, AttributeError):
+            areas = None
+    _WORK_AREA_CACHE["areas"] = areas
+    return areas
 
 
 def next_open_position(
@@ -129,6 +161,35 @@ def next_open_position(
             y_margin = clash_margin + clash[3] + gap
         x_margin += card_w + gap * 2
     return margin, margin
+
+
+def stack_placements(
+    placements: list[Placement],
+    area_for: Callable[[int], tuple[float, float, float, float]],
+    scale: float,
+    gap: float = 12,
+) -> dict[str, tuple[float, float, float, float]]:
+    """Vertical flow groups: the first member leads, the rest follow."""
+    groups: dict[str, list[Placement]] = {}
+    for placement in placements:
+        if placement.widget.stack:
+            groups.setdefault(placement.widget.stack, []).append(placement)
+    result: dict[str, tuple[float, float, float, float]] = {}
+    for members in groups.values():
+        leader = members[0]
+        area = area_for(leader.widget.monitor)
+        ax, ay, aw, ah = area
+        anchor = leader.widget.anchor
+        width = leader.width
+        x_margin = leader.widget.x
+        y_margin = leader.widget.y
+        for member in members:
+            height = member.height
+            x = ax + aw - width - x_margin if anchor.endswith("right") else ax + x_margin
+            y = ay + ah - height - y_margin if anchor.startswith("bottom") else ay + y_margin
+            result[member.widget.id] = (x, y, width, height)
+            y_margin += height + gap
+    return result
 
 
 class DesktopCanvas(Gtk.DrawingArea):
@@ -224,6 +285,17 @@ class DesktopCanvas(Gtk.DrawingArea):
 
     def work_area(self, index: int) -> tuple[float, float, float, float]:
         width, height = self.monitor_size(index)
+        areas = published_work_areas()
+        if areas is not None and 0 <= index < len(areas):
+            area = areas[index].get("workArea", {})
+            try:
+                x, y = float(area["x"]), float(area["y"])
+                w, h = float(area["width"]), float(area["height"])
+            except (KeyError, TypeError, ValueError):
+                pass
+            else:
+                if w > 0 and h > 0:
+                    return (x, y, w, h)
         return (0.0, float(PANEL_HEIGHT), float(width), float(height - PANEL_HEIGHT))
 
     def placements(self) -> list[Placement]:
@@ -240,13 +312,18 @@ class DesktopCanvas(Gtk.DrawingArea):
             card_h = measure(model, widget.width) * scale
             x, y = card_origin(widget, card_w, card_h, area)
             result.append(Placement(widget, x, y, card_w, card_h))
+        stacks = stack_placements(result, self.work_area, scale)
+        for placement in result:
+            stacked = stacks.get(placement.widget.id)
+            if stacked is not None:
+                placement.x, placement.y, placement.width, placement.height = stacked
         return result
 
     def _model(self, widget: Widget) -> dict[str, Any]:
         return view_model(
             widget, self.snapshot, self.history, datetime.now(),
             clock_format=self._clock_format(),
-            weather=self.weather.get(widget) if widget.type == "weather" else None,
+            weather=self.weather.get(widget) if widget.type in ("weather", "wind") else None,
             data=self._data(widget),
         )
 
@@ -266,6 +343,8 @@ class DesktopCanvas(Gtk.DrawingArea):
             return self.providers.devices(widget)
         if kind == "updates":
             return self.providers.updates(widget)
+        if kind == "command":
+            return self.providers.command(widget)
         return None
 
     def _wallpaper_settings(self) -> tuple[str, str, str]:
@@ -281,7 +360,8 @@ class DesktopCanvas(Gtk.DrawingArea):
 
     def backdrop(self, monitor_w: float, monitor_h: float) -> backdrops.Backdrop | None:
         uri, option, color = self._wallpaper_settings()
-        key = (uri, option, color, monitor_w, monitor_h)
+        slideshow_tick = int(time.time() // 60) if uri.endswith(".xml") else 0
+        key = (uri, option, color, monitor_w, monitor_h, slideshow_tick)
         if key != self._backdrop_key:
             self._backdrop_key = key
             self._backdrop = backdrops.load(uri, option, color, monitor_w, monitor_h)
@@ -371,10 +451,23 @@ class DesktopCanvas(Gtk.DrawingArea):
             cr.set_source(gradient)
             cr.paint()
 
-        # GNOME top bar.
+        # Panels/docks around the real work area (hidden or on another edge).
+        area = self.work_area(monitor)
+        left = max(0.0, area[0])
+        top = max(0.0, area[1])
+        right = max(0.0, mon_w - (area[0] + area[2]))
+        bottom = max(0.0, mon_h - (area[1] + area[3]))
         cr.set_source_rgba(0, 0, 0, 0.92)
-        cr.rectangle(offset_x, offset_y, w, PANEL_HEIGHT * scale)
-        cr.fill()
+        for rx, ry, rw, rh in (
+            (0, 0, mon_w, top),
+            (0, mon_h - bottom, mon_w, bottom),
+            (0, top, left, area[3]),
+            (mon_w - right, top, right, area[3]),
+        ):
+            if rw > 0 and rh > 0:
+                cr.rectangle(offset_x + rx * scale, offset_y + ry * scale,
+                             rw * scale, rh * scale)
+                cr.fill()
 
         if self._drag is not None:
             self._draw_grid(cr, offset_x, offset_y, w, h, scale)

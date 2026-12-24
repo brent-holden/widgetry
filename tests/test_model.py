@@ -44,6 +44,14 @@ def test_widget_round_trip_preserves_options():
     assert restored == original
 
 
+def test_widget_stack_round_trip_and_validate():
+    stacked = Widget.create("clock", stack="desk")
+    restored = Widget.from_dict(json.loads(json.dumps(stacked.to_dict())))
+    assert restored.stack == "desk"
+    with pytest.raises(ValidationError):
+        Widget.create("clock", stack="bad space")
+
+
 def test_widget_appearance_overrides_round_trip_and_validate():
     custom = Widget.create("clock", accent="yellow", opacity=0.5)
     restored = Widget.from_dict(json.loads(json.dumps(custom.to_dict())))

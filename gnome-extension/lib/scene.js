@@ -99,6 +99,42 @@ export function nextOpenPosition(widget, height, entries, area, scale, gap = 12)
     return {x: margin, y: margin};
 }
 
+// Vertical flow groups. Members share the first member's corner, x and
+// width, and stack away from that corner with `gap` pixels between cards.
+// Returns Map(widget id -> {x, y, width, height, leaderId}) in monitor pixels.
+export function stackPlacements(entries, areaFor, scale, gap = 12) {
+    const groups = new Map();
+    for (const entry of entries) {
+        if (!entry.model || entry.height <= 0 || !entry.widget.stack)
+            continue;
+        if (!groups.has(entry.widget.stack))
+            groups.set(entry.widget.stack, []);
+        groups.get(entry.widget.stack).push(entry);
+    }
+    const placements = new Map();
+    for (const members of groups.values()) {
+        const leader = members[0];
+        const area = areaFor(leader.widget.monitor);
+        const anchor = leader.widget.anchor;
+        const width = leader.widget.width * scale;
+        const xMargin = leader.widget.x;
+        let yMargin = leader.widget.y;
+        for (const member of members) {
+            const height = member.height * scale;
+            const x = anchor.endsWith('right')
+                ? area.x + area.width - width - xMargin : area.x + xMargin;
+            const y = anchor.startsWith('bottom')
+                ? area.y + area.height - height - yMargin : area.y + yMargin;
+            placements.set(member.widget.id, {
+                x, y, width, height, leaderId: leader.widget.id,
+                monitor: leader.widget.monitor,
+            });
+            yMargin += height + gap;
+        }
+    }
+    return placements;
+}
+
 // -- Scene -------------------------------------------------------------------
 // Sources (all optional except stats):
 //   stats      StatsProvider          disks  DiskReader     gpu  GpuReader
@@ -234,13 +270,26 @@ export class Scene {
             return this._providers?.devices(widget);
         case 'updates':
             return this._providers?.updates(widget);
+        case 'command':
+            return this._providers?.command(widget) ?? null;
         default:
             return undefined;
         }
     }
 
-    // Rebuilds one entry's model and height. No onUpdate: used to measure a
-    // widget before it is added to the scene.
+    // A stable string for the model, ignoring the Cairo art surface (compared
+    // separately). Returns null when the model cannot be serialized.
+    _signature(model) {
+        try {
+            return JSON.stringify(model, (key, value) =>
+                key === 'artSurface' ? undefined : value);
+        } catch (_error) {
+            return null;
+        }
+    }
+
+    // Rebuilds one entry's model and height. Returns true when something the
+    // renderer draws changed, so callers can skip a repaint.
     _build(entry) {
         const {widget} = entry;
         const options = widget.options;
@@ -249,18 +298,28 @@ export class Scene {
             extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
         if (widget.type === 'fact')
             extras.fact = dailyFact(options.category);
-        if (widget.type === 'weather')
+        if (widget.type === 'weather' || widget.type === 'wind')
             extras.weather = this._weather?.get(widget) ?? null;
         extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
         if (widget.type === 'now_playing' && this._art)
             extras.artSurface = this._art(extras.data?.artPath);
         try {
-            entry.model = viewModel(widget, this._stats.snapshot, this.history, extras);
+            const model = viewModel(widget, this._stats.snapshot, this.history, extras);
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
-                entry.model.empty = this._calendar.missingHint;
-            entry.height = measure(entry.model, widget.width);
+                model.empty = this._calendar.missingHint;
+            const height = measure(model, widget.width);
+            const signature = this._signature(model);
+            const art = model.artSurface;
+            const changed = entry.signature === undefined || entry.signature !== signature ||
+                entry.height !== height || entry.artSurface !== art;
+            entry.model = model;
+            entry.height = height;
+            entry.signature = signature;
+            entry.artSurface = art;
+            return changed;
         } catch (error) {
             this._onError(`Widgetry: could not update ${widget.type}: ${error}`);
+            return true;
         }
     }
 
@@ -271,13 +330,13 @@ export class Scene {
         return entry.height;
     }
 
-    // Rebuilds one entry's model and height, then calls onUpdate.
+    // Rebuilds one entry's model and height, then calls onUpdate if it changed.
     update(entry) {
         if (this._destroyed)
             return;
         this._timer(`update:${entry.widget.type}`, () => {
-            this._build(entry);
-            this._onUpdate(entry);
+            if (this._build(entry))
+                this._onUpdate(entry);
         });
     }
 

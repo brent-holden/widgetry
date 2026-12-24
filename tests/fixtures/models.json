@@ -246,6 +246,42 @@
   "title": "Clock",
   "value": "2:37:05"
  },
+ "command-number": {
+  "empty": "",
+  "fraction": null,
+  "headline": "42 %",
+  "headline_detail": "Approved command",
+  "kind": "command",
+  "layout": "list",
+  "rows": [],
+  "title": "Command"
+ },
+ "command-text": {
+  "empty": "",
+  "fraction": null,
+  "headline": "hello",
+  "headline_detail": "Approved command",
+  "kind": "command",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "",
+    "label": "world",
+    "value": ""
+   }
+  ],
+  "title": "Command"
+ },
+ "command-unapproved": {
+  "empty": "",
+  "fraction": null,
+  "headline": "Needs approval",
+  "headline_detail": "Approve the exact command in Widgetry",
+  "kind": "command",
+  "layout": "list",
+  "rows": [],
+  "title": "Command"
+ },
  "cores-data": {
   "cores": [
    0.123,
@@ -1032,6 +1068,24 @@
   "title": "Temperature",
   "value": "70°"
  },
+ "template-basic": {
+  "align": "left",
+  "fraction": null,
+  "kind": "template",
+  "layout": "text",
+  "secondary": "",
+  "title": "Template",
+  "value": "CPU 37%\n63% RAM"
+ },
+ "template-time": {
+  "align": "left",
+  "fraction": null,
+  "kind": "template",
+  "layout": "text",
+  "secondary": "",
+  "title": "Template",
+  "value": "14:37\n2d 7h"
+ },
  "updates-checking": {
   "empty": "",
   "fraction": null,
@@ -1365,6 +1419,52 @@
   "primary": "Oslo · waiting for data",
   "title": "Weather",
   "value": "–"
+ },
+ "wind-current": {
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "rows": [],
+  "title": "Wind"
+ },
+ "wind-hourly": {
+  "empty": "",
+  "fraction": null,
+  "headline": "12 km/h",
+  "headline_detail": "NW (315°) · Gusts 20 km/h",
+  "kind": "wind",
+  "layout": "list",
+  "rows": [
+   {
+    "detail": "NW",
+    "label": "2 PM",
+    "value": "12 km/h"
+   },
+   {
+    "detail": "NW",
+    "label": "3 PM",
+    "value": "14 km/h"
+   },
+   {
+    "detail": "NNW",
+    "label": "4 PM",
+    "value": "16 km/h"
+   }
+  ],
+  "title": "Wind"
+ },
+ "wind-no-city": {
+  "empty": "",
+  "fraction": null,
+  "headline": "–",
+  "headline_detail": "Pick a city",
+  "kind": "wind",
+  "layout": "list",
+  "rows": [],
+  "title": "Wind"
  },
  "world-clock-bad-zone": {
   "empty": "Add a city in Widgetry",

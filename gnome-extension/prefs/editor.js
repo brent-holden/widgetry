@@ -538,8 +538,9 @@ export class Editor {
 
     _nextOpenPosition(widget) {
         const monitors = displayGeometries();
-        const monitor = monitors[Math.min(widget.monitor, monitors.length - 1)] ?? monitors[0];
-        const area = workArea(monitor);
+        const index = Math.min(widget.monitor, monitors.length - 1);
+        const monitor = monitors[index] ?? monitors[0];
+        const area = workArea(monitor, index);
         const scale = this.store.config.appearance.scale;
         // Scene entries are the enabled cards; disabled ones are placed when
         // they are switched back on.

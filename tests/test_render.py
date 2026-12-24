@@ -8,7 +8,17 @@ from pathlib import Path
 import cairo
 import pytest
 
-from widgetry.canvas import card_origin, margins_for, nearest_anchor, next_open_position
+from widgetry.canvas import (
+    _WORK_AREA_CACHE,
+    Placement,
+    card_origin,
+    margins_for,
+    nearest_anchor,
+    next_open_position,
+    published_work_areas,
+    stack_placements,
+)
+from widgetry.cards import media_action_rects
 from widgetry.model import THEMES, WIDGET_TYPES, Widget, default_config
 from widgetry.render import (
     ACCENTS,
@@ -21,6 +31,7 @@ from widgetry.render import (
     palette,
     palette_for,
     view_model,
+    wind_model,
 )
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -191,6 +202,35 @@ def test_nearest_anchor_uses_card_centre():
     assert nearest_anchor(1600, 900, 250, 150, area) == "bottom-right"
 
 
+def test_published_work_areas_follow_the_extension(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    runtime = tmp_path / "widgetry"
+    runtime.mkdir()
+    (runtime / "workarea.json").write_text(
+        '{"monitors": [{"workArea": {"x": 0, "y": 0, "width": 1280, "height": 800}}]}'
+    )
+    _WORK_AREA_CACHE["signature"] = None
+    _WORK_AREA_CACHE["areas"] = None
+    areas = published_work_areas()
+    assert areas is not None
+    assert areas[0]["workArea"]["height"] == 800
+
+
+def test_stack_placements_flow_from_the_leader():
+    area = (0.0, 32.0, 1920.0, 1048.0)
+    leader = Widget.create("clock", anchor="top-left", x=32, y=32)
+    leader.stack = "s"
+    second = Widget.create("cpu", anchor="bottom-right", x=0, y=0)
+    second.stack = "s"
+    placements = [
+        Placement(leader, 0, 0, 250, 100),
+        Placement(second, 0, 0, 250, 80),
+    ]
+    result = stack_placements(placements, lambda _monitor: area, 1.0)
+    assert result[leader.id] == (32, 64, 250, 100)
+    assert result[second.id] == (32, 176, 250, 80)
+
+
 def test_next_open_position_stacks_vertically_without_overlap():
     area = (0.0, 32.0, 1920.0, 1048.0)
     first = Widget.create("clock", anchor="top-left", x=32, y=32)
@@ -208,6 +248,39 @@ def test_next_open_position_stacks_vertically_without_overlap():
         third, heights[third.id], [first, second, third], area, 1.0,
         lambda widget: heights[widget.id],
     ) == (32, 236)
+
+
+def test_media_action_rects_fit_the_card():
+    rects = media_action_rects(250)
+    assert [rect["id"] for rect in rects] == ["previous", "playpause", "next"]
+    for rect in rects:
+        assert rect["width"] == 22 and rect["height"] == 22
+        assert 0 <= rect["x"] <= 250 - rect["width"]
+        assert 0 <= rect["y"] <= 160 - rect["height"]
+
+
+def test_wind_model_shows_current_and_hourly():
+    widget = Widget.create("wind", options={
+        "location": "Oslo", "latitude": 59.91, "longitude": 10.75,
+        "units": "celsius", "show_hourly": True, "hours": 3,
+    })
+    weather = {
+        "units": "celsius",
+        "wind": 12.4,
+        "wind_direction": 315,
+        "wind_gusts": 20,
+        "wind_hourly": [
+            {"time": "2026-12-24T12:00", "speed": 12, "direction": 315},
+            {"time": "2026-12-24T13:00", "speed": 14, "direction": 320},
+            {"time": "2026-12-24T14:00", "speed": 16, "direction": 330},
+            {"time": "2026-12-24T15:00", "speed": 18, "direction": 340},
+        ],
+    }
+    model = wind_model(widget, weather, datetime(2026, 12, 24, 12, 30))
+    assert model["headline"] == "12 km/h"
+    assert model["headline_detail"] == "NW (315°) · Gusts 20 km/h"
+    assert [row["label"] for row in model["rows"]] == ["12 PM", "1 PM", "2 PM"]
+    assert model["rows"][0]["detail"] == "NW"
 
 
 def test_widget_palette_overrides_global_appearance():

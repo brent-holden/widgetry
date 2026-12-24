@@ -348,6 +348,64 @@
     "system": true,
     "flatpak": true
    }
+  },
+  {
+   "id": "h-wind",
+   "type": "wind",
+   "title": "Wind",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 716,
+   "y": 8,
+   "width": 140,
+   "refresh": 900,
+   "enabled": true,
+   "options": {
+    "location": "Oslo",
+    "latitude": 59.91,
+    "longitude": 10.75,
+    "units": "celsius",
+    "show_hourly": true,
+    "hours": 3
+   }
+  },
+  {
+   "id": "h-template",
+   "type": "template",
+   "title": "Template",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 856,
+   "y": 8,
+   "width": 140,
+   "refresh": 1,
+   "enabled": true,
+   "options": {
+    "template": "CPU ${cpu}%\n${time %H:%M}",
+    "align": "left"
+   }
+  },
+  {
+   "id": "h-command",
+   "type": "command",
+   "title": "Command",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 996,
+   "y": 8,
+   "width": 140,
+   "refresh": 5,
+   "enabled": true,
+   "options": {
+    "argv": [
+     "printf",
+     "hello"
+    ],
+    "timeout": 5,
+    "parse": "text",
+    "max_lines": 6,
+    "unit": ""
+   }
   }
  ]
 }

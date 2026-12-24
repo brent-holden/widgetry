@@ -111,6 +111,8 @@ def _model_now_playing(widget, options, snapshot, history, now, data, clock_form
         "remaining": f"−{_clock(length - position)}" if length else "",
         "art_path": data.get("art_path") if options["show_art"] else None,
         "show_art": options["show_art"],
+        "bus_name": data.get("bus_name"),
+        "actions": ["previous", "playpause", "next"],
     }
 
 
@@ -327,6 +329,24 @@ def _model_updates(widget, options, snapshot, history, now, data, clock_format):
 
 
 # -- Geometry ------------------------------------------------------------
+MEDIA_ACTION_SIZE = 22
+MEDIA_ACTION_GAP = 6
+MEDIA_ACTION_Y = 134
+
+
+def media_action_rects(width: float) -> list[dict[str, Any]]:
+    total = 3 * MEDIA_ACTION_SIZE + 2 * MEDIA_ACTION_GAP
+    x = width - 18 - total  # PAD
+    rects = []
+    for action_id in ("previous", "playpause", "next"):
+        rects.append({
+            "id": action_id, "x": x, "y": MEDIA_ACTION_Y,
+            "width": MEDIA_ACTION_SIZE, "height": MEDIA_ACTION_SIZE,
+        })
+        x += MEDIA_ACTION_SIZE + MEDIA_ACTION_GAP
+    return rects
+
+
 def _row_height(row: dict[str, Any]) -> float:
     height = 36 if row.get("detail") else 22
     if row.get("fraction") is not None:
@@ -562,6 +582,13 @@ def _draw_media(cr, model, width, colors, top, r):
         r._show(cr, elapsed, pad, y + 9, dim, shadow)
         remaining = r._layout(cr, model["remaining"], 11.5, 600, tabular=True)
         r._show(cr, remaining, pad + inner - remaining.get_pixel_extents()[1].width, y + 9, dim, shadow)
+    for action in media_action_rects(width):
+        label = ("❚❚" if model.get("status") == "Playing" else "▶") \
+            if action["id"] == "playpause" else {"previous": "◀", "next": "▶"}[action["id"]]
+        cr.set_source_rgba(*colors["accent"], 0.22)
+        r._rounded(cr, action["x"], action["y"], action["width"], action["height"], 8)
+        cr.fill()
+        r._show(cr, r._layout(cr, label, 11, 700), action["x"] + 5, action["y"] + 2, fg, shadow)
 
 
 def _draw_calendar(cr, model, width, colors, top, r):

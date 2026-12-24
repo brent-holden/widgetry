@@ -72,6 +72,20 @@ def read_memory(proc_root: Path | str = "/proc") -> dict[str, int | float]:
     }
 
 
+# Loopback, VPN tunnels, and container/VM plumbing. These can double-count
+# traffic that already crosses the physical interface.
+VIRTUAL_INTERFACE_PREFIXES = (
+    "lo", "tun", "tap", "wg", "tailscale", "zt", "docker", "podman",
+    "veth", "br-", "virbr", "vnet", "cni", "flannel", "cali", "kube",
+    "lxc", "lxd", "dummy", "ifb", "vxlan", "geneve", "gre", "gretap",
+    "erspan", "sit", "ip6tnl",
+)
+
+
+def is_virtual_interface(name: str) -> bool:
+    return name.strip().lower().startswith(VIRTUAL_INTERFACE_PREFIXES)
+
+
 def read_network(proc_root: Path | str = "/proc") -> NetworkCounters:
     received = 0
     transmitted = 0
@@ -79,7 +93,7 @@ def read_network(proc_root: Path | str = "/proc") -> NetworkCounters:
         if ":" not in line:
             continue
         interface, remainder = line.split(":", 1)
-        if interface.strip() == "lo":
+        if is_virtual_interface(interface):
             continue
         fields = remainder.split()
         if len(fields) >= 9:

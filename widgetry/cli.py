@@ -60,6 +60,10 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser.add_argument(
         "--city", help="weather only: look up this city with Open-Meteo"
     )
+    add_parser.add_argument(
+        "--arg", action="append", default=[],
+        help="command only: one argument (repeat for each argument)",
+    )
 
     remove_parser = subparsers.add_parser("remove", help="remove a widget by id")
     remove_parser.add_argument("id")
@@ -106,8 +110,21 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("id")
     show_parser.add_argument("--json", action="store_true", dest="json_local")
 
+    approve_parser = subparsers.add_parser(
+        "approve", help="approve a Command widget's exact argument list"
+    )
+    approve_parser.add_argument("id")
+
     subparsers.add_parser("validate", help="validate the configuration")
     subparsers.add_parser("path", help="print the configuration path")
+
+    import_parser = subparsers.add_parser(
+        "import-conky", help="import a Conky configuration as a Template widget"
+    )
+    import_parser.add_argument("file", help="path to a Conky configuration")
+    import_parser.add_argument(
+        "--dry-run", action="store_true", help="show the parsed template without saving"
+    )
     return parser
 
 
@@ -223,6 +240,12 @@ def _command_add(args: argparse.Namespace) -> int:
         )
         changes["options"] = options
         print(f"Using {place['label']}")
+    if args.type == "command":
+        if not args.arg:
+            raise ValidationError("command widgets need at least one --arg")
+        options = default_options("command")
+        options["argv"] = args.arg
+        changes["options"] = options
     widget = Widget.create(args.type, **changes)
     store.config.add(widget)
     store.save(locked=True)
@@ -348,6 +371,54 @@ def _command_weather(args: argparse.Namespace) -> int:
     return 0
 
 
+def _command_import_conky(args: argparse.Namespace) -> int:
+    from . import conky
+
+    try:
+        parsed = conky.parse_file(args.file)
+    except OSError as exc:
+        print(f"widgetry: could not read {args.file}: {exc}", file=sys.stderr)
+        return 1
+    if args.dry_run:
+        print(parsed["template"])
+        for warning in parsed["warnings"]:
+            print(f"warning: {warning}", file=sys.stderr)
+        return 0
+    store = _load_for_write(args)
+    widget = Widget.create(
+        "template",
+        title=Path(args.file).stem[:80] or "Conky",
+        anchor=parsed["anchor"],
+        x=parsed["x"],
+        y=parsed["y"],
+        width=parsed["width"],
+        refresh=parsed["refresh"],
+        options={"template": parsed["template"], "align": "left"},
+    )
+    store.config.add(widget)
+    store.save(locked=True)
+    print(f"Imported {widget.id} ({widget.title})")
+    for warning in parsed["warnings"]:
+        print(f"warning: {warning}", file=sys.stderr)
+    return 0
+
+
+def _command_approve(args: argparse.Namespace) -> int:
+    from . import approvals
+
+    store = _load_for_write(args)
+    widget = store.config.resolve(args.id)
+    if widget.type != "command":
+        raise ValidationError(f"{widget.id} is a {widget.type} widget, not a command")
+    argv = list(widget.options.get("argv") or [])
+    if not argv:
+        raise ValidationError("the command has no arguments")
+    if not approvals.approve(widget.id, argv):
+        raise ValidationError("could not save the approval")
+    print(f"Approved {widget.id}: {' '.join(argv)}")
+    return 0
+
+
 def _command_validate(args: argparse.Namespace) -> int:
     store = _store(args)
     if store.load_error is not None:
@@ -371,7 +442,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "list":
             return _command_list(args)
         writers = {"add": _command_add, "remove": _command_remove, "set": _command_set,
-                   "move": _command_move, "preset": _command_preset}
+                   "move": _command_move, "preset": _command_preset,
+                   "import-conky": _command_import_conky, "approve": _command_approve}
         if args.command == "add":
             _resolve_city(args)  # network I/O, before the lock
         if args.command in writers:

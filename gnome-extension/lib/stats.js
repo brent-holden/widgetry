@@ -84,6 +84,7 @@ const TYPE_NEEDS = {
     cpu: ['cpu'], memory: ['memory'], network: ['network'], battery: ['battery'],
     temperature: ['temperature'], uptime: ['uptime'], system: ['system'], cores: ['cores'],
     disk_io: ['disk_io'], processes: ['memory'], // memory share of each process
+    template: ['cpu', 'memory', 'network', 'battery', 'temperature', 'uptime', 'system'],
 };
 
 // The snapshot fields that widgets of these types display.
@@ -151,12 +152,26 @@ function usage(before, after) {
     return Math.round(Math.max(0, Math.min(1, (total - idle) / total)) * 1000) / 10;
 }
 
+// Loopback, VPN tunnels, and container/VM plumbing. These can double-count
+// traffic that already crosses the physical interface.
+const VIRTUAL_INTERFACE_PREFIXES = [
+    'lo', 'tun', 'tap', 'wg', 'tailscale', 'zt', 'docker', 'podman',
+    'veth', 'br-', 'virbr', 'vnet', 'cni', 'flannel', 'cali', 'kube',
+    'lxc', 'lxd', 'dummy', 'ifb', 'vxlan', 'geneve', 'gre', 'gretap',
+    'erspan', 'sit', 'ip6tnl',
+];
+
+export function isVirtualInterface(name) {
+    const lower = String(name).trim().toLowerCase();
+    return VIRTUAL_INTERFACE_PREFIXES.some(prefix => lower.startsWith(prefix));
+}
+
 export function parseNetwork(text) {
     let received = 0;
     let transmitted = 0;
     for (const line of (text || '').split('\n').slice(2)) {
         const colon = line.indexOf(':');
-        if (colon < 0 || line.slice(0, colon).trim() === 'lo')
+        if (colon < 0 || isVirtualInterface(line.slice(0, colon)))
             continue;
         const fields = line.slice(colon + 1).trim().split(/\s+/);
         if (fields.length >= 9) {

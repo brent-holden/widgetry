@@ -20,6 +20,9 @@ export const WIDGET_TYPES = {
     note: ['Note', 'A short note kept on your desktop', 'document-edit-symbolic'],
     fact: ['Daily Discovery', 'A small Linux or Fedora fact that changes daily', 'starred-symbolic'],
     weather: ['Weather', 'Current conditions and a three-day forecast', 'weather-few-clouds-symbolic'],
+    wind: ['Wind', 'Current wind and an hourly forecast', 'weather-windy-symbolic'],
+    template: ['Template', 'Conky-style text with live values', 'text-x-generic-symbolic'],
+    command: ['Command', 'Output from an approved command', 'utilities-terminal-symbolic'],
     netperf: ['Network Performance', 'Latency, jitter, and packet loss to your router or a host',
         'network-wireless-signal-excellent-symbolic'],
     now_playing: ['Now Playing', 'The song or video playing in any media app', 'audio-x-generic-symbolic'],
@@ -66,6 +69,11 @@ export const OPTION_SPEC = {
         {key: 'align', kind: 'choice', label: 'Alignment',
             choices: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]},
     ]},
+    template: {rows: [
+        {key: 'template', kind: 'multiline', label: 'Template'},
+        {key: 'align', kind: 'choice', label: 'Alignment',
+            choices: [['left', 'Left'], ['center', 'Center'], ['right', 'Right']]},
+    ]},
     fact: {rows: [
         {key: 'category', kind: 'choice', label: 'Topics',
             choices: [['mixed', 'Fedora and Linux'], ['fedora', 'Fedora'], ['linux', 'Linux']]},
@@ -78,6 +86,17 @@ export const OPTION_SPEC = {
             {key: 'units', kind: 'choice', label: 'Units',
                 choices: [['auto', 'Automatic'], ['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']]},
             {key: 'show_forecast', kind: 'switch', label: 'Three-day forecast'},
+        ],
+    },
+    wind: {
+        description: 'Wind comes from Open-Meteo. Only the coordinates of the city you choose are sent; ' +
+            'no account or key is needed.',
+        rows: [
+            place,
+            {key: 'units', kind: 'choice', label: 'Units',
+                choices: [['auto', 'Automatic'], ['celsius', 'km/h'], ['fahrenheit', 'mph']]},
+            {key: 'show_hourly', kind: 'switch', label: 'Hourly forecast'},
+            {key: 'hours', kind: 'int', label: 'Hours to show', min: 3, max: 12},
         ],
     },
     sky: {
@@ -134,9 +153,24 @@ export const OPTION_SPEC = {
             {key: 'flatpak', kind: 'switch', label: 'Flatpak apps'},
         ],
     },
+    command: {
+        description: 'Runs only after you approve the exact argument list. No shell is used.',
+        rows: [
+            {key: 'argv', kind: 'argv', label: 'Command (one argument per line)'},
+            {key: 'timeout', kind: 'int', label: 'Time limit (seconds)', min: 1, max: 30},
+            {key: 'parse', kind: 'choice', label: 'Output',
+                choices: [['text', 'Text'], ['number', 'Number'], ['lines', 'Lines']]},
+            {key: 'max_lines', kind: 'int', label: 'Lines to show', min: 1, max: 12},
+            {key: 'unit', kind: 'text', label: 'Unit suffix'},
+            {key: 'approval', kind: 'approval', label: 'Approval'},
+        ],
+    },
 };
 
-// Every option key a row sets.
+// Every option key a row sets. Non-option rows (like the approval button)
+// contribute none.
 export function rowKeys(row) {
+    if (row.kind === 'approval')
+        return [];
     return row.keys ?? [row.key];
 }
