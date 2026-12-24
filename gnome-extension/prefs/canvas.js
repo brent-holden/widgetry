@@ -9,9 +9,12 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import {drawCard, rounded} from '../lib/render.js';
 import {cardOrigin, marginsFor, nearestAnchor, placeCard} from '../lib/scene.js';
+import {roundHalfEven} from '../lib/stats.js';
 
 export const PANEL_HEIGHT = 32; // GNOME's top bar (an assumption, as in the Python editor)
 const FRAME_MARGIN = 12;
+const SNAP = 4; // grid, as in widgetry/canvas.py
+const MOVE_THRESHOLD = 2; // widget pixels of |dx|+|dy| before a press becomes a drag
 const DEFAULT_MONITOR = {x: 0, y: 0, width: 1920, height: 1080};
 
 // The displays as {x, y, width, height} in logical pixels.
@@ -118,18 +121,34 @@ export class DesktopCanvas {
             return;
         }
         const card = this.cards().find(item => item.entry.widget.id === id);
-        this._drag = {id, x: card.x, y: card.y, width: card.width, height: card.height};
+        this._drag = {
+            id, x: card.x, y: card.y, width: card.width, height: card.height,
+            anchor: card.entry.widget.anchor, moved: false,
+        };
         this.select(id);
         this._ctx.onSelect?.(id);
     }
 
-    // The new placement for a drag offset (widget pixels), clamped on screen.
-    placementFor(dx, dy) {
+    // Where the card lands for a drag offset (widget pixels), like canvas.py
+    // move_by: snapped to the 4 px grid first, then clamped on screen.
+    // Returns the card origin in monitor pixels.
+    originFor(dx, dy) {
         const {area, scale} = this.frame();
         const drag = this._drag;
-        const x = Math.max(area.x, Math.min(area.x + area.width - drag.width, drag.x + dx / scale));
-        const y = Math.max(area.y, Math.min(area.y + area.height - drag.height, drag.y + dy / scale));
-        const anchor = nearestAnchor(x, y, drag.width, drag.height, area);
+        let x = roundHalfEven((drag.x + dx / scale) / SNAP) * SNAP;
+        let y = roundHalfEven((drag.y + dy / scale) / SNAP) * SNAP;
+        x = Math.min(Math.max(x, area.x), area.x + area.width - drag.width);
+        y = Math.min(Math.max(y, area.y), area.y + area.height - drag.height);
+        return [x, y];
+    }
+
+    // The placement for an origin: margins from `anchor` (the widget's own
+    // while dragging), or from the nearest corner when `reanchor` (release).
+    placementFor(dx, dy, reanchor = false) {
+        const {area} = this.frame();
+        const drag = this._drag;
+        const [x, y] = this.originFor(dx, dy);
+        const anchor = reanchor ? nearestAnchor(x, y, drag.width, drag.height, area) : drag.anchor;
         const [marginX, marginY] = marginsFor(anchor, x, y, drag.width, drag.height, area);
         return {anchor, x: marginX, y: marginY};
     }
@@ -137,18 +156,33 @@ export class DesktopCanvas {
     dragUpdate(dx, dy) {
         if (!this._drag)
             return;
-        this._ctx.store.drag(this._drag.id, this.placementFor(dx, dy));
+        if (Math.abs(dx) + Math.abs(dy) > MOVE_THRESHOLD)
+            this._drag.moved = true;
+        if (!this._drag.moved)
+            return; // a click, or a twitch: select only
+        this._place(this.placementFor(dx, dy));
+    }
+
+    // Re-anchors to the nearest corner on release and saves. A click (no
+    // movement past the threshold) changes nothing.
+    dragEnd(dx, dy) {
+        const drag = this._drag;
+        if (!drag)
+            return;
+        if (Math.abs(dx) + Math.abs(dy) > MOVE_THRESHOLD)
+            drag.moved = true;
+        if (drag.moved)
+            this._place(this.placementFor(dx, dy, true));
+        this._drag = null;
+        if (drag.moved)
+            this._ctx.store.flush();
+    }
+
+    _place(placement) {
+        this._ctx.store.drag(this._drag.id, placement);
         this._ctx.scene.moveWidgets(this._ctx.store.config);
         this._ctx.onMoved?.(this._drag.id);
         this.queueDraw();
-    }
-
-    dragEnd(dx, dy) {
-        if (!this._drag)
-            return;
-        this.dragUpdate(dx, dy);
-        this._drag = null;
-        this._ctx.store.flush();
     }
 
     _draw(cr, width, height) {

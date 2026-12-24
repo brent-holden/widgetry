@@ -255,10 +255,23 @@ async function canvasDrag(dialog, editor) {
     const y = frame.oy + (card.y + card.height / 2) * frame.scale;
     check(editor.canvas.hitTest(x, y) === cpu.id, 'the hit test missed the CPU card');
     const gesture = editor.canvas.gesture;
+    // A click (and a 1 px twitch) only selects: the file stays byte-identical.
+    const before = readText();
+    const writes = editor.store.stats.writes;
+    gesture.emit('drag-begin', x, y);
+    gesture.emit('drag-end', 0, 0);
+    gesture.emit('drag-begin', x, y);
+    gesture.emit('drag-update', 1, 0);
+    gesture.emit('drag-end', 1, 0);
+    await sleep(300);
+    check(readText() === before && editor.store.stats.writes === writes, 'a click on a card changed the file');
+    check(editor.canvas.selectedId === cpu.id, 'a click did not select the card');
     gesture.emit('drag-begin', x, y);
     check(editor.canvas.selectedId === cpu.id, 'dragging did not select the card');
     for (let step = 1; step <= 10; step++)
         gesture.emit('drag-update', -400 * step, 300 * step);
+    await sleep(200);
+    check(onDisk(cpu.id)?.anchor === 'top-right', 'the anchor changed before the release');
     gesture.emit('drag-end', -4000, 3000);
     await landed('drag to the bottom-left', config => {
         const widget = config.widgets.find(item => item.id === cpu.id);
