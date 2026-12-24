@@ -297,6 +297,8 @@ export class Online {
         this._piholeSids = new Map();
         this._imap = imap ?? ((...args) => imapStatus(...args, this._cancellable));
         this._throttle = new Throttle();
+        this._keys = new Map(); // widget id -> its last cache key, for refresh()
+        this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
         this._fetch = fetch ?? ((url, options = {}) => {
@@ -313,10 +315,23 @@ export class Online {
         this._onUpdate = null;
     }
 
+    // Multiplies fetch intervals (lib/power.js: on battery).
+    setPace(factor) {
+        this._factor = Math.max(1, factor);
+    }
+
+    // Fetches a widget's data again at its next update.
+    refresh(widget) {
+        const key = this._keys.get(widget.id);
+        if (key !== undefined)
+            this._throttle.expire(key);
+    }
+
     _get(key, widget, producer, minimum = MIN_INTERVAL) {
         if (offline())
             return null;
-        return this._throttle.get(key, Math.max(minimum, widget.refresh), producer,
+        this._keys.set(widget.id, key);
+        return this._throttle.get(key, Math.max(minimum, widget.refresh) * this._factor, producer,
             () => this._onUpdate?.(widget.type)) ?? null;
     }
 
@@ -607,7 +622,8 @@ export class Online {
     _localGet(key, widget, producer, minimum = 30) {
         if (GLib.getenv('WIDGETRY_NO_HOST_ACCESS'))
             return null;
-        return this._throttle.get(key, Math.max(minimum, widget.refresh), producer,
+        this._keys.set(widget.id, key);
+        return this._throttle.get(key, Math.max(minimum, widget.refresh) * this._factor, producer,
             () => this._onUpdate?.(widget.type)) ?? null;
     }
 

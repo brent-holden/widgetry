@@ -23,12 +23,14 @@ import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Online} from '../lib/online.js';
 import {PhotoFolders} from '../lib/photos.js';
 import {PomodoroTimers} from '../lib/pomodoro.js';
+import {allCovered, pace} from '../lib/power.js';
 import {Providers} from '../lib/providers.js';
 import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
 import {Scene, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
+import {PowerWatch} from './power.js';
 
 const TICK_MS = 250;
 const RELOAD_DELAY_MS = 120;
@@ -103,6 +105,8 @@ export class Desktop {
             photoArt: path => this._photoArt.surface(path),
             onUpdate: entry => this._entryUpdated(entry),
         });
+        this._paused = false;
+        this._power = new PowerWatch(() => this._applyPace());
         this._config = null;
         this._configText = null;
         this._configStamp = null;
@@ -213,6 +217,8 @@ export class Desktop {
         global.display.disconnect(this._workAreasId);
         Main.overview.disconnect(this._overviewShowingId);
         Main.overview.disconnect(this._overviewHiddenId);
+        this._power.destroy();
+        this._power = null;
         this._destroyActors();
         this._actors = null;
         this._scene.destroy();
@@ -390,6 +396,7 @@ export class Desktop {
         // Edit mode lays out every stack member so each one can be dragged.
         this._reposition();
         this._repaintAll();
+        this._applyPace(); // never paused while the configurator is open
     }
 
     _setActorEditMode(entry) {
@@ -581,6 +588,7 @@ export class Desktop {
             this._actors.set(entry.widget.id, entry);
         }
         this._layoutStacks();
+        this._applyPace();
         // Copied text is watched only while a clipboard card is on the desktop.
         this._clipboard.setActive(this._scene.entries().some(entry => entry.widget.type === 'clipboard'));
         // Within the tick budget; cards left over are due at the next tick.
@@ -707,6 +715,10 @@ export class Desktop {
             break;
         case 'button':
             this._pressButton(entry, action.id);
+            break;
+        case 'refresh':
+            this._online.refresh(entry.widget);
+            this._scene.update(entry);
             break;
         }
         return true;
@@ -937,7 +949,26 @@ export class Desktop {
 
     // -- Rendering ------------------------------------------------------
     _tick() {
-        if (!this._hidden)
+        if (!this._hidden && !this._paused)
             this._scene.tick(GLib.get_monotonic_time() / 1000);
+    }
+
+    // Battery, idle and fullscreen windows set how hard the desktop works.
+    _applyPace() {
+        if (this._destroyed || !this._config)
+            return;
+        const monitors = new Set(this._scene.entries().map(entry =>
+            Math.min(entry.widget.monitor, Math.max(0, global.display.get_n_monitors() - 1))));
+        const {paused, factor} = pace({
+            enabled: this._config.appearance.power_saving !== false && !this._editMode,
+            onBattery: this._power.onBattery, idle: this._power.idle,
+            covered: allCovered(monitors, this._power.fullscreenMonitors()),
+        });
+        this._scene.setPace(factor);
+        this._online.setPace(factor);
+        const resumed = this._paused && !paused;
+        this._paused = paused;
+        if (resumed && !this._hidden)
+            this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
     }
 }

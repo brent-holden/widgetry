@@ -368,6 +368,11 @@ export class Throttle {
         this._started.clear();
     }
 
+    // The next get() for `key` fetches again (a manual refresh).
+    expire(key) {
+        this._started.delete(key);
+    }
+
     get(key, interval, producer, onDone) {
         if (this._destroyed)
             return undefined;

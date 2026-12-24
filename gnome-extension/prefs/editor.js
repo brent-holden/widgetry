@@ -279,8 +279,13 @@ export class Editor {
         };
         const blur = new Adw.SwitchRow({title: 'Frosted glass', active: appearance.blur});
         blur.connect('notify::active', () => set('blur', blur.get_active()));
+        const power = new Adw.SwitchRow({
+            title: 'Save power', active: appearance.power_saving !== false,
+            subtitle: 'Update less often on battery; pause while idle or under a fullscreen app',
+        });
+        power.connect('notify::active', () => set('power_saving', power.get_active()));
         this.appearanceRows = {theme, accent, scale: spin('Scale', 0.75, 2, appearance.scale, 'scale'),
-            opacity: spin('Opacity', 0.25, 1, appearance.opacity, 'opacity'), blur};
+            opacity: spin('Opacity', 0.25, 1, appearance.opacity, 'opacity'), blur, power};
         for (const row of Object.values(this.appearanceRows))
             group.add(row);
         this.appearanceGroup = group;

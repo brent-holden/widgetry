@@ -49,7 +49,7 @@ describe('module layout', () => {
         assert(sources('').includes('extension.js'));
         assert(sources('').every(file => ['extension.js', 'prefs.js'].includes(file)), sources('').join());
         assert(sources('lib').includes('lib/config.js') && sources('lib').includes('lib/render.js'));
-        assertEqual(sources('shell'), ['shell/calendar.js', 'shell/desktop.js']);
+        assertEqual(sources('shell'), ['shell/calendar.js', 'shell/desktop.js', 'shell/power.js']);
     });
 
     it('keeps lib/ free of GNOME Shell and toolkit imports', () => {

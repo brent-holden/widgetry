@@ -7,6 +7,7 @@ import GLib from 'gi://GLib';
 import {dailyFact} from './facts.js';
 import {History, SHADOW, measure, viewModel} from './render.js';
 import {LIVE_TYPES, photoPath} from './livecards.js';
+import {effectiveRefresh} from './power.js';
 import {needsFor, roundHalfEven} from './stats.js';
 
 export const TICK_BUDGET_US = 4000;
@@ -174,6 +175,13 @@ export class Scene {
         this._sampling = false;
         this._lastSample = -Infinity;
         this._destroyed = false;
+        this._factor = 1;
+    }
+
+    // Slows refreshes and sampling by `factor` (lib/power.js); time-critical
+    // cards keep their pace.
+    setPace(factor) {
+        this._factor = Math.max(1, factor);
     }
 
     get needs() {
@@ -215,7 +223,8 @@ export class Scene {
     updateDue(nowMs = this._monotonicMs(), force = false) {
         const deadline = GLib.get_monotonic_time() + this._budgetUs;
         const due = this.entries()
-            .filter(entry => force || nowMs - entry.lastUpdate >= entry.widget.refresh * 1000)
+            .filter(entry => force ||
+                nowMs - entry.lastUpdate >= effectiveRefresh(entry.widget, this._factor) * 1000)
             .sort((a, b) => a.lastUpdate - b.lastUpdate);
         for (const entry of due) {
             this.update(entry);
@@ -228,7 +237,7 @@ export class Scene {
     // Samples statistics once a second (only what enabled widgets need) and
     // updates due cards within the budget.
     tick(nowMs = this._monotonicMs()) {
-        if (this._needs.size && !this._sampling && nowMs - this._lastSample >= SAMPLE_MS) {
+        if (this._needs.size && !this._sampling && nowMs - this._lastSample >= SAMPLE_MS * this._factor) {
             this._sampling = true;
             this._lastSample = nowMs;
             const needs = this._needs;

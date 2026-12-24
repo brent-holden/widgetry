@@ -65,11 +65,29 @@ const isoDay = date => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad
 const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
 // -- View models --------------------------------------------------------
+// Online cards whose data a click on the title fetches again.
+export const REFRESHABLE = new Set([...LIVE_TYPES].filter(type =>
+    !['pomodoro', 'clipboard', 'photo', 'next_meeting'].includes(type)));
+
+// Data older than this many refresh intervals (and at least 15 minutes) is
+// shown as out of date.
+export function isStale(widget, data, now) {
+    const updated = data && typeof data === 'object' ? data.updated_at : null;
+    return typeof updated === 'number' &&
+        now.getTime() / 1000 - updated > Math.max(3 * widget.refresh, 900);
+}
+
 export function cardModel(widget, snapshot, history, now, data, clockFormat) {
+    let model;
     if (LIVE_TYPES.has(widget.type))
-        return liveModel(widget.type, widget.options, now, data, clockFormat);
-    const builder = BUILDERS[widget.type];
-    return builder(widget.options, snapshot, history, now, data, clockFormat);
+        model = liveModel(widget.type, widget.options, now, data, clockFormat);
+    else
+        model = BUILDERS[widget.type](widget.options, snapshot, history, now, data, clockFormat);
+    if (REFRESHABLE.has(widget.type))
+        model.refreshable = true;
+    if (isStale(widget, data, now))
+        model.stale = true;
+    return model;
 }
 
 const BUILDERS = {
@@ -428,6 +446,8 @@ function photoHeight(width) {
 export function actionTargets(model, width, height) {
     const targets = [];
     const inner = width - PAD * 2;
+    if (model.refreshable)
+        targets.push({x: 0, y: 0, width, height: PAD + 20, action: {kind: 'refresh'}});
     if (model.layout === 'media' && model.actions) {
         for (const rect of mediaActionRects(width))
             targets.push({...rect, action: {kind: 'media', id: rect.id}});

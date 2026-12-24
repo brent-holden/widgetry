@@ -16,6 +16,7 @@ import {EXTENDED, cardHeight as extendedHeight, cardModel, drawExtended} from '.
 
 export const FONT = 'Adwaita Sans, Cantarell, Inter, sans-serif';
 export const PAD = 18;
+const STALE = [0.929, 0.588, 0.0];
 export const RADIUS = 22;
 export const SHADOW = 14;
 export const HISTORY = 60;
@@ -826,10 +827,12 @@ export function drawCard(cr, model, width, colors, backdrop = null) {
     const inner = width - PAD * 2;
     const color = levelColor(model.kind, model.fraction, accent);
 
-    cr.setSourceRGBA(...color, 1);
+    // Out-of-date data: an amber dot and a note after the title.
+    cr.setSourceRGBA(...(model.stale ? STALE : color), 1);
     cr.arc(PAD + 3.5, PAD + 6.5, 3.5, 0, 2 * Math.PI);
     cr.fill();
-    show(cr, makeLayout(cr, model.title.toUpperCase(), 10.5, 700, {spacing: 1.1}),
+    const title = model.title.toUpperCase() + (model.stale ? ' · OUT OF DATE' : '');
+    show(cr, makeLayout(cr, title, 10.5, 700, {spacing: 1.1, width: inner - 13, ellipsize: true}),
         PAD + 13, PAD - 0.5, dim, shadow);
     const top = PAD + 22;
 

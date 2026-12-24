@@ -69,9 +69,26 @@ def model(widget: Any, snapshot: dict[str, Any], history: Any, now: datetime,
     kind = widget.type
     options = widget.options
     if kind in livecards.TYPES:
-        return livecards.model(kind, options, snapshot, history, now, data, clock_format)
-    builder = globals()[f"_model_{kind}"]
-    return builder(widget, options, snapshot, history, now, data, clock_format)
+        result = livecards.model(kind, options, snapshot, history, now, data, clock_format)
+    else:
+        result = globals()[f"_model_{kind}"](widget, options, snapshot, history, now, data, clock_format)
+    if kind in REFRESHABLE:
+        result["refreshable"] = True
+    if is_stale(widget, data, now):
+        result["stale"] = True
+    return result
+
+
+# Online cards whose data a click on the title fetches again (on the desktop).
+REFRESHABLE = livecards.TYPES - {"pomodoro", "clipboard", "photo", "next_meeting"}
+
+
+def is_stale(widget: Any, data: Any, now: datetime) -> bool:
+    """Data older than three refresh intervals (and at least 15 minutes) is out of date."""
+
+    updated = data.get("updated_at") if isinstance(data, dict) else None
+    return isinstance(updated, (int, float)) and not isinstance(updated, bool) and \
+        now.timestamp() - updated > max(3 * widget.refresh, 900)
 
 
 def _model_netperf(widget, options, snapshot, history, now, data, clock_format):

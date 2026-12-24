@@ -7,6 +7,7 @@
   "headline_good": true,
   "kind": "air_quality",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "label": "Fine particles (PM2.5)",
@@ -45,6 +46,7 @@
   "headline_detail": "loading…",
   "kind": "air_quality",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Air Quality"
  },
@@ -53,6 +55,7 @@
   "kind": "air_quality",
   "layout": "big",
   "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
   "title": "Air Quality",
   "value": "Pick a city"
  },
@@ -64,6 +67,7 @@
   "headline_good": false,
   "kind": "air_quality",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "label": "Fine particles (PM2.5)",
@@ -84,6 +88,7 @@
   "headline_good": false,
   "kind": "air_quality",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "label": "Fine particles (PM2.5)",
@@ -109,6 +114,7 @@
   "kind": "backup",
   "layout": "list",
   "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -138,6 +144,7 @@
   "kind": "backup",
   "layout": "list",
   "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -156,6 +163,7 @@
   "fraction": null,
   "kind": "backup",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Backup"
  },
@@ -164,6 +172,7 @@
   "kind": "backup",
   "layout": "big",
   "primary": "Check the file in Widgetry",
+  "refreshable": true,
   "title": "Backup",
   "value": "File not found"
  },
@@ -176,6 +185,7 @@
   "kind": "backup",
   "layout": "list",
   "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -201,6 +211,7 @@
   "kind": "backup",
   "layout": "big",
   "primary": "Set up Déjà Dup, or choose a stamp file in Widgetry",
+  "refreshable": true,
   "title": "Backup",
   "value": "No backups"
  },
@@ -212,6 +223,7 @@
   "headline_good": true,
   "kind": "backup",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "done",
@@ -230,6 +242,7 @@
   "kind": "backup",
   "layout": "list",
   "link": "app:org.gnome.DejaDup",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Déjà Dup",
@@ -829,6 +842,7 @@
   "kind": "email",
   "layout": "big",
   "primary": "imap.example.com did not accept the password",
+  "refreshable": true,
   "title": "Email",
   "value": "Sign-in failed"
  },
@@ -837,6 +851,7 @@
   "fraction": null,
   "kind": "email",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Email"
  },
@@ -845,6 +860,7 @@
   "kind": "email",
   "layout": "big",
   "primary": "Enter your imap.example.com password in Widgetry",
+  "refreshable": true,
   "title": "Email",
   "value": "Add a password"
  },
@@ -856,6 +872,7 @@
   "headline_good": false,
   "kind": "email",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "imap.example.com · checked 7 min ago",
@@ -870,6 +887,7 @@
   "kind": "email",
   "layout": "big",
   "primary": "Enter your IMAP server in Widgetry",
+  "refreshable": true,
   "title": "Email",
   "value": "Set up email"
  },
@@ -881,6 +899,7 @@
   "headline_good": true,
   "kind": "email",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "imap.example.com · checked just now",
@@ -922,6 +941,7 @@
   "kind": "github",
   "layout": "big",
   "primary": "GitHub did not accept the token",
+  "refreshable": true,
   "title": "Github",
   "value": "Sign-in failed"
  },
@@ -934,6 +954,7 @@
   "kind": "github",
   "layout": "list",
   "link": "https://github.com/notifications",
+  "refreshable": true,
   "rows": [],
   "title": "Github"
  },
@@ -946,6 +967,7 @@
   "kind": "github",
   "layout": "list",
   "link": "https://github.com/notifications",
+  "refreshable": true,
   "rows": [
    {
     "detail": "brent-holden/widgetry · review requested · 17 min ago",
@@ -964,6 +986,7 @@
   "fraction": null,
   "kind": "github",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Github"
  },
@@ -972,6 +995,7 @@
   "kind": "github",
   "layout": "big",
   "primary": "Enter your GitHub token in Widgetry",
+  "refreshable": true,
   "title": "Github",
   "value": "Add a token"
  },
@@ -1044,6 +1068,7 @@
   "fraction": null,
   "kind": "home_assistant",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Home Assistant"
  },
@@ -1052,6 +1077,7 @@
   "fraction": null,
   "kind": "home_assistant",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Home Assistant"
  },
@@ -1061,6 +1087,7 @@
   "kind": "home_assistant",
   "layout": "list",
   "link": "http://homeassistant.local:8123",
+  "refreshable": true,
   "rows": [
    {
     "label": "Living room",
@@ -1097,6 +1124,7 @@
   "kind": "home_assistant",
   "layout": "big",
   "primary": "Can't reach Home Assistant",
+  "refreshable": true,
   "title": "Home Assistant",
   "value": "Offline"
  },
@@ -1105,6 +1133,7 @@
   "fraction": null,
   "kind": "iss",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "over 44.0°N 63.5°W · 27,570 km/h",
@@ -1126,6 +1155,7 @@
   "fraction": null,
   "kind": "iss",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Iss"
  },
@@ -1134,6 +1164,7 @@
   "fraction": null,
   "kind": "iss",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Position unavailable",
@@ -1155,6 +1186,7 @@
   "kind": "iss",
   "layout": "big",
   "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
   "title": "Iss",
   "value": "Pick a city"
  },
@@ -1482,6 +1514,7 @@
   "fraction": null,
   "kind": "packages",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Packages"
  },
@@ -1490,6 +1523,7 @@
   "fraction": null,
   "kind": "packages",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "arrives today · Boston, MA · 2 h ago",
@@ -1523,6 +1557,7 @@
   "fraction": null,
   "kind": "packages",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Packages"
  },
@@ -1531,6 +1566,7 @@
   "kind": "packages",
   "layout": "big",
   "primary": "Enter your Ship24 API key in Widgetry",
+  "refreshable": true,
   "title": "Packages",
   "value": "Add a API key"
  },
@@ -1539,6 +1575,7 @@
   "fraction": null,
   "kind": "packages",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "arrives Sat",
@@ -1614,6 +1651,7 @@
   "kind": "pihole",
   "layout": "list",
   "link": "http://pi.hole/admin/",
+  "refreshable": true,
   "rows": [
    {
     "label": "Blocking",
@@ -1648,6 +1686,7 @@
   "kind": "pihole",
   "layout": "list",
   "link": "http://pi.hole/admin/",
+  "refreshable": true,
   "rows": [
    {
     "label": "Blocking",
@@ -1678,6 +1717,7 @@
   "fraction": null,
   "kind": "pihole",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Pihole"
  },
@@ -1686,6 +1726,7 @@
   "kind": "pihole",
   "layout": "big",
   "primary": "Enter your Pi-hole app password in Widgetry",
+  "refreshable": true,
   "title": "Pihole",
   "value": "Add an app password"
  },
@@ -1945,6 +1986,7 @@
   "fraction": null,
   "kind": "rss",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Rss"
  },
@@ -1953,6 +1995,7 @@
   "fraction": null,
   "kind": "rss",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "GNOME Blogs · 7 min ago",
@@ -1980,6 +2023,7 @@
   "fraction": null,
   "kind": "rss",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Rss"
  },
@@ -1988,6 +2032,7 @@
   "fraction": null,
   "kind": "rss",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Rss"
  },
@@ -1999,6 +2044,7 @@
   "headline_good": true,
   "kind": "server_status",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "HTTP 301",
@@ -2017,6 +2063,7 @@
   "headline_detail": "checking…",
   "kind": "server_status",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Server Status"
  },
@@ -2028,6 +2075,7 @@
   "headline_good": false,
   "kind": "server_status",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "HTTP 200",
@@ -2063,6 +2111,7 @@
   "fraction": null,
   "kind": "server_status",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Server Status"
  },
@@ -2135,6 +2184,7 @@
   "fraction": null,
   "kind": "sports",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Q3 4:12",
@@ -2169,6 +2219,7 @@
   "fraction": null,
   "kind": "sports",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Sports"
  },
@@ -2177,6 +2228,7 @@
   "fraction": null,
   "kind": "sports",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Sports"
  },
@@ -2185,6 +2237,7 @@
   "fraction": null,
   "kind": "sports",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "",
@@ -2207,6 +2260,7 @@
   "headline_good": false,
   "kind": "stargazing",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "average while dark",
@@ -2233,6 +2287,7 @@
   "headline_detail": "tonight",
   "kind": "stargazing",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "loading forecast…",
@@ -2257,6 +2312,7 @@
   "kind": "stargazing",
   "layout": "big",
   "primary": "Open Widgetry to choose a location",
+  "refreshable": true,
   "title": "Stargazing",
   "value": "Pick a city"
  },
@@ -2267,6 +2323,7 @@
   "headline_detail": "No darkness tonight (midnight sun)",
   "kind": "stargazing",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Stargazing"
  },
@@ -2277,6 +2334,7 @@
   "headline_detail": "tonight",
   "kind": "stargazing",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "average while dark",
@@ -2304,6 +2362,7 @@
   "headline_good": false,
   "kind": "stargazing",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "average while dark",
@@ -2328,6 +2387,7 @@
   "fraction": null,
   "kind": "stocks",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Stocks"
  },
@@ -2336,6 +2396,7 @@
   "fraction": null,
   "kind": "stocks",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "+3.31 (+1.32%) · Apple Inc.",
@@ -2370,6 +2431,7 @@
   "fraction": null,
   "kind": "stocks",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Stocks"
  },
@@ -2382,6 +2444,7 @@
   "kind": "syncthing",
   "layout": "list",
   "link": "http://127.0.0.1:8384",
+  "refreshable": true,
   "rows": [
    {
     "detail": "999 B",
@@ -2397,6 +2460,7 @@
   "fraction": null,
   "kind": "syncthing",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Syncthing"
  },
@@ -2409,6 +2473,7 @@
   "kind": "syncthing",
   "layout": "list",
   "link": "http://127.0.0.1:8384",
+  "refreshable": true,
   "rows": [
    {
     "detail": "syncing · 1.1 GB to go",
@@ -2450,6 +2515,7 @@
   "kind": "syncthing",
   "layout": "big",
   "primary": "Enter your Syncthing API key in Widgetry",
+  "refreshable": true,
   "title": "Syncthing",
   "value": "Add a API key"
  },
@@ -2489,6 +2555,7 @@
   "kind": "tasks",
   "layout": "list",
   "link": "file:///home/me/todo.txt",
+  "refreshable": true,
   "rows": [
    {
     "detail": "Priority A",
@@ -2545,6 +2612,7 @@
   "fraction": null,
   "kind": "tasks",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Tasks"
  },
@@ -2553,6 +2621,7 @@
   "kind": "tasks",
   "layout": "big",
   "primary": "Check the file in Widgetry",
+  "refreshable": true,
   "title": "Tasks",
   "value": "File not found"
  },
@@ -2561,6 +2630,7 @@
   "kind": "tasks",
   "layout": "big",
   "primary": "Pick a todo.txt file in Widgetry",
+  "refreshable": true,
   "title": "Tasks",
   "value": "Choose a file"
  },
@@ -2573,6 +2643,7 @@
   "kind": "tasks",
   "layout": "list",
   "link": "file:///t",
+  "refreshable": true,
   "rows": [],
   "title": "Tasks"
  },
@@ -2581,6 +2652,7 @@
   "kind": "tasks",
   "layout": "big",
   "primary": "The Flatpak preview can't read your files; the desktop card can",
+  "refreshable": true,
   "title": "Tasks",
   "value": "On the desktop"
  },
@@ -2593,6 +2665,7 @@
   "kind": "tasks",
   "layout": "list",
   "link": "file:///t",
+  "refreshable": true,
   "rows": [
    {
     "detail": "",
@@ -2673,6 +2746,7 @@
   "fraction": null,
   "kind": "transit",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Transit"
  },
@@ -2681,6 +2755,7 @@
   "fraction": null,
   "kind": "transit",
   "layout": "list",
+  "refreshable": true,
   "rows": [
    {
     "detail": "14:36",
@@ -2721,6 +2796,7 @@
   "fraction": null,
   "kind": "transit",
   "layout": "list",
+  "refreshable": true,
   "rows": [],
   "title": "Transit"
  },
@@ -2729,6 +2805,7 @@
   "kind": "transit",
   "layout": "big",
   "primary": "Enter a MBTA (Boston) stop ID in Widgetry",
+  "refreshable": true,
   "title": "Transit",
   "value": "Choose a stop"
  },

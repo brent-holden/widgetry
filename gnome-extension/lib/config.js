@@ -147,6 +147,7 @@ export function defaultConfig() {
             scale: 1.0,
             opacity: 0.90,
             blur: true,
+            power_saving: true,
         },
         widgets: [
             {
@@ -305,6 +306,7 @@ export function normalizeConfig(raw) {
             scale: clampNumber(appearance.scale, 0.75, 2.0, 1.0),
             opacity: clampNumber(appearance.opacity, 0.25, 1.0, 0.90),
             blur: appearance.blur !== false,
+            power_saving: appearance.power_saving !== false,
         },
         widgets,
     };
@@ -585,6 +587,7 @@ export function validateConfig(raw, zoneExists) {
                 scale: number(field(appearance, 'scale', 1.0), 'scale', 0.75, 2.0),
                 opacity: number(field(appearance, 'opacity', 0.90), 'opacity', 0.25, 1.0),
                 blur: boolean(field(appearance, 'blur', true), 'blur'),
+                power_saving: boolean(field(appearance, 'power_saving', true), 'power_saving'),
             },
             widgets,
         };

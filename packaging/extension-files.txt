@@ -19,6 +19,7 @@ lib/online.js
 lib/optionspec.js
 lib/photos.js
 lib/pomodoro.js
+lib/power.js
 lib/providers.js
 lib/render.js
 lib/scene.js
@@ -39,4 +40,5 @@ prefs/registry.js
 prefs/testhooks.js
 shell/calendar.js
 shell/desktop.js
+shell/power.js
 stylesheet.css

@@ -139,9 +139,11 @@ export class PomodoroTimers {
             return;
         const text = JSON.stringify({version: 1, timers: Object.fromEntries(this._states)});
         const directory = GLib.path_get_dirname(this._path);
-        ensurePrivateDir(directory, this._cancellable)
-            .then(() => this._writer.write(this._path, text, this._cancellable))
+        // Saves queue in order, so an older state never lands after a newer one.
+        this._dirReady ??= ensurePrivateDir(directory, this._cancellable);
+        this._dirReady.then(() => this._writer.write(this._path, text, this._cancellable))
             .catch(error => {
+                this._dirReady = null; // try the directory again next time
                 if (!this._cancellable.is_cancelled())
                     console.warn(`Widgetry: could not save the focus timers: ${error}`);
             });

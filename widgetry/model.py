@@ -791,6 +791,7 @@ class Appearance:
     scale: float = 1.0
     opacity: float = 0.90
     blur: bool = True
+    power_saving: bool = True
 
     @classmethod
     def from_dict(cls, raw: Any) -> "Appearance":
@@ -803,6 +804,7 @@ class Appearance:
                 scale=_number(raw.get("scale", 1.0), "scale", 0.75, 2.0),
                 opacity=_number(raw.get("opacity", 0.90), "opacity", 0.25, 1.0),
                 blur=_boolean(raw.get("blur", True), "blur"),
+                power_saving=_boolean(raw.get("power_saving", True), "power_saving"),
             )
             appearance.validate()
             return appearance
@@ -817,6 +819,7 @@ class Appearance:
         self.scale = _number(self.scale, "scale", 0.75, 2.0)
         self.opacity = _number(self.opacity, "opacity", 0.25, 1.0)
         self.blur = _boolean(self.blur, "blur")
+        self.power_saving = _boolean(self.power_saving, "power_saving")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -825,6 +828,7 @@ class Appearance:
             "scale": self.scale,
             "opacity": self.opacity,
             "blur": self.blur,
+            "power_saving": self.power_saving,
         }
 
 

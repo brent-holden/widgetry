@@ -128,7 +128,17 @@ Cards you can act on take clicks on the desktop: rows open their page
 (headlines, servers, pull requests, quotes, parcels), and cards like
 Calendar, Updates, Backup Status and Tasks open the matching app or file.
 Only `http(s)` and `file://` links and installed apps are opened. Cards
-without anything to click let clicks through to the desktop.
+without anything to click let clicks through to the desktop. Clicking the
+title of an online card fetches its data again right away; when data has not
+been refreshed for three refresh intervals (and at least 15 minutes), the
+title gets an amber dot and "OUT OF DATE".
+
+With **Save power** on (Appearance, the default), the desktop stops updating
+while the session is idle for five minutes or while fullscreen windows cover
+every display with cards, and on battery it refreshes and samples three times
+less often. Clocks, the focus timer, templates and the next-meeting countdown
+keep their pace, and focus-timer alerts always fire. The editor keeps
+everything live while it is open.
 
 Widgets support drag-to-place, per-display placement, corner anchoring,
 margins, width, refresh interval, enable/disable, and type-specific options. Global appearance

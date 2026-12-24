@@ -27,6 +27,7 @@ from .template import render_template
 
 FONT = "Adwaita Sans, Cantarell, Inter, sans-serif"
 PAD = 18
+STALE = (0.929, 0.588, 0.0)
 RADIUS = 22
 SHADOW = 14
 HISTORY = 60
@@ -801,10 +802,14 @@ def draw_card(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
     color = level_color(model["kind"], model["fraction"], accent)
 
     # Header: accent dot + spaced uppercase title.
-    cr.set_source_rgba(*color, 1.0)
+    # Out-of-date data: an amber dot and a note after the title.
+    stale = bool(model.get("stale"))
+    cr.set_source_rgba(*(STALE if stale else color), 1.0)
     cr.arc(PAD + 3.5, PAD + 6.5, 3.5, 0, 2 * math.pi)
     cr.fill()
-    header = _layout(cr, model["title"].upper(), 10.5, 700, spacing=1.1)
+    title = model["title"].upper() + (" · OUT OF DATE" if stale else "")
+    header = _layout(cr, title, 10.5, 700, width=inner - 13, spacing=1.1)
+    header.set_ellipsize(Pango.EllipsizeMode.END)
     _show(cr, header, PAD + 13, PAD - 0.5, dim, shadow)
     top = PAD + 22
 

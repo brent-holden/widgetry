@@ -1700,6 +1700,12 @@ class WidgetryWindow(Adw.ApplicationWindow):
                 lambda value: self._set_appearance("blur", value),
             )
         )
+        power = self._switch_row(
+            "Save power", appearance.power_saving,
+            lambda value: self._set_appearance("power_saving", value),
+        )
+        power.set_subtitle("Update less often on battery; pause while idle or under a fullscreen app")
+        group.add(power)
         box.append(group)
         dialog.set_extra_child(box)
         dialog.connect("response", lambda d, _r: d.destroy())
