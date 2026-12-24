@@ -99,6 +99,7 @@ CALLS = [
     ("dejaDupState", "deja_dup_state", ["2026-12-23T02:37:33.052323-05", "", True, 7], None),
     ("dejaDupState", "deja_dup_state", ["", "2026-12-23T02:13:23-05", False, 7], None),
     ("forecastUrl", "forecast_url", [42.3601, -71.0589], None),
+    ("windMapUrl", "wind_map_url", [42.3601, -71.0589], None),
     ("radarPageUrl", "radar_page_url", [52.52, 13.405, "regional"], None),
     ("parseRadarMaps", "parse_radar_maps", [], "radar-maps.json"),
     ("parseRadarMaps", "parse_radar_maps", ['{"host": "http://evil", "radar": {"past": []}}'], None),

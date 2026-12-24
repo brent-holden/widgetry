@@ -351,6 +351,7 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
         "units": "auto",
         "show_hourly": True,
         "hours": 6,
+        "show_peak": True,
     },
     "template": {
         "template": "${time %H:%M}\nCPU ${cpu}%",
@@ -421,7 +422,7 @@ _BOOLEAN_OPTIONS = (
     "show_date", "show_seconds", "show_bar", "show_os", "show_host", "show_forecast",
     "show_graph", "show_art", "show_month", "group", "show_moon", "include_system",
     "show_hourly", "system", "flatpak", "show_pollen", "participating", "show_done",
-    "notify", "shuffle", "show_caption",
+    "notify", "shuffle", "show_caption", "show_peak",
 )
 _INTEGER_OPTIONS = {
     "count": (1, 10), "days": (1, 31), "max_events": (1, 8), "hours": (3, 12),

@@ -1,5 +1,6 @@
 // View models and drawing for the extended widget set (mirrors widgetry/cards.py).
 
+import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
@@ -436,6 +437,52 @@ export function buttonRects(width, y, buttons) {
     }));
 }
 
+const COMPASS_RADIUS = 25;
+
+// An arrow centred on (cx, cy) pointing the way a wind *from* `degrees` blows.
+function drawArrow(cr, cx, cy, length, degrees, color) {
+    cr.save();
+    cr.translate(cx, cy);
+    cr.rotate((degrees + 180) * Math.PI / 180);
+    const half = length / 2;
+    cr.newPath();
+    cr.setSourceRGBA(...color);
+    cr.setLineWidth(Math.max(1.5, length / 9));
+    cr.setLineCap(Cairo.LineCap.ROUND);
+    cr.moveTo(0, half);
+    cr.lineTo(0, -half + length * 0.3);
+    cr.stroke();
+    cr.moveTo(0, -half);
+    cr.lineTo(length * 0.3, -half + length * 0.4);
+    cr.lineTo(-length * 0.3, -half + length * 0.4);
+    cr.closePath();
+    cr.fill();
+    cr.restore();
+}
+
+// A compass dial with N/E/S/W ticks and the wind arrow.
+function drawCompass(cr, cx, cy, degrees, colors) {
+    const [red, green, blue] = colors.fg;
+    cr.newPath();
+    cr.setSourceRGBA(red, green, blue, 0.08);
+    cr.arc(cx, cy, COMPASS_RADIUS, 0, 2 * Math.PI);
+    cr.fill();
+    cr.setSourceRGBA(red, green, blue, 0.35);
+    cr.setLineWidth(1.2);
+    cr.arc(cx, cy, COMPASS_RADIUS - 0.6, 0, 2 * Math.PI);
+    cr.stroke();
+    for (let index = 0; index < 4; index++) {
+        const angle = index * Math.PI / 2;
+        const innerR = COMPASS_RADIUS - (index === 0 ? 6 : 4);
+        cr.moveTo(cx + Math.sin(angle) * innerR, cy - Math.cos(angle) * innerR);
+        cr.lineTo(cx + Math.sin(angle) * (COMPASS_RADIUS - 1), cy - Math.cos(angle) * (COMPASS_RADIUS - 1));
+        cr.stroke();
+    }
+    const north = makeLayout(cr, 'N', 8.5, 700);
+    show(cr, north, cx - logicalExtent(north).width / 2, cy - COMPASS_RADIUS + 6, colors.dim, false);
+    drawArrow(cr, cx, cy + 2, COMPASS_RADIUS * 1.15, degrees, [...colors.accent, 1]);
+}
+
 // The place marker and image credit drawn over a radar picture.
 function photoOverlay(cr, model, top, inner, height, colors) {
     if (model.marker) {
@@ -592,7 +639,11 @@ const DRAWERS = {
         if (model.headline !== undefined && model.headline !== null) {
             show(cr, makeLayout(cr, model.headline, 40, 300, {tabular: true}), PAD - 1, y - 8,
                 model.headlineGood ? [...GOOD, 1] : fg, shadow);
-            show(cr, ellipsized(cr, model.headlineDetail || '', 12.5, 500, inner), PAD, y + 36, dim, shadow);
+            const hasCompass = model.compass !== null && model.compass !== undefined;
+            if (hasCompass)
+                drawCompass(cr, PAD + inner - COMPASS_RADIUS, y + 20, model.compass, colors);
+            show(cr, ellipsized(cr, model.headlineDetail || '', 12.5, 500,
+                inner - (hasCompass ? COMPASS_RADIUS * 2 + 10 : 0)), PAD, y + 36, dim, shadow);
             y += 62;
         }
         const rows = model.rows || [];
@@ -608,6 +659,10 @@ const DRAWERS = {
                 cr.arc(x + 4, y + 9.5, 4, 0, 2 * Math.PI);
                 cr.fill();
                 x += 16;
+            }
+            if (row.arrow !== null && row.arrow !== undefined) {
+                drawArrow(cr, x + 6, y + 10, 12, row.arrow, [...colors.accent, 1]);
+                x += 18;
             }
             const value = makeLayout(cr, row.value || '', 14.5, 600, {tabular: true});
             const valueWidth = logicalExtent(value).width;

@@ -92,7 +92,7 @@ export function forecastUrl(latitude, longitude, units) {
         longitude: longitude.toFixed(4),
         current: 'temperature_2m,apparent_temperature,relative_humidity_2m,' +
             'weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-        hourly: 'wind_speed_10m,wind_direction_10m',
+        hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
         daily: 'weather_code,temperature_2m_max,temperature_2m_min',
         timezone: 'auto',
         forecast_days: '4',
@@ -149,7 +149,8 @@ export function parseForecast(payload, units, fetchedAt) {
         const direction = number(hourly.wind_direction_10m?.[index]);
         if (speed === null || direction === null)
             break;
-        windHourly.push({time: String(times[index]), speed, direction});
+        const gusts = number(hourly.wind_gusts_10m?.[index]);
+        windHourly.push({time: String(times[index]), speed, direction, gusts});
     }
     return {
         temperature,

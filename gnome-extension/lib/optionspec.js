@@ -119,11 +119,12 @@ export const OPTION_SPEC = {
     },
     wind: {
         description: 'Wind comes from Open-Meteo. Only the coordinates of the city you choose are sent; ' +
-            'no account or key is needed.',
+            'no account or key is needed. Click the card to open a live wind map.',
         rows: [
             place,
             {key: 'units', kind: 'choice', label: 'Units',
                 choices: [['auto', 'Automatic'], ['celsius', 'km/h'], ['fahrenheit', 'mph']]},
+            {key: 'show_peak', kind: 'switch', label: 'Peak wind in the next 24 hours'},
             {key: 'show_hourly', kind: 'switch', label: 'Hourly forecast'},
             {key: 'hours', kind: 'int', label: 'Hours to show', min: 3, max: 12},
         ],
