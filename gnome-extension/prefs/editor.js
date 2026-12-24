@@ -139,7 +139,10 @@ export class Editor {
         this.gpu = registry.own(new GpuReader());
         this.places = registry.own(new PlaceSearch());
         this.art = registry.own(new ArtLoader(() => this.scene?.refreshType('now_playing')));
-        this.photoArt = registry.own(new ArtLoader(() => this.scene?.refreshType('photo'), {size: 720, maxCached: 8}));
+        this.photoArt = registry.own(new ArtLoader(() => {
+            this.scene?.refreshType('photo');
+            this.scene?.refreshType('radar');
+        }, {size: 720, maxCached: 8}));
         this.photos = registry.own(new PhotoFolders(() => this.scene?.refreshType('photo')));
         // The desktop's timers, read from $XDG_RUNTIME_DIR; the card's buttons work on the desktop.
         this.timers = registry.own(new PomodoroTimers({

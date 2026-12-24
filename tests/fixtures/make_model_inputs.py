@@ -538,6 +538,14 @@ case("photo-shuffle", "photo", data=PHOTOS)
 case("photo-ordered-caption", "photo", options={"shuffle": False, "show_caption": True, "interval": 60},
      data={**PHOTOS, "offset": 3})
 case("photo-narrow", "photo", width=180, options={"shuffle": False, "interval": 86400}, data=PHOTOS)
+# radar
+RADAR = {"path": "/home/me/.cache/widgetry/radar/abc-1798125600.png", "time": ts("2026-12-23T14:20:00"),
+         "updated_at": ts("2026-12-23T14:30:00")}
+case("radar-no-city", "radar")
+case("radar-loading", "radar", options=BOS, data=None)
+case("radar-offline", "radar", options={**BOS, "area": "wide"}, data={"error": "unreachable"})
+case("radar-image", "radar", options={**BOS, "basemap": "light"}, data=RADAR)
+case("radar-no-name", "radar", width=180, options={**BOS, "location": "", "area": "regional"}, data=RADAR)
 # plugin (manifests from plugins/, checked by widgetry.plugins)
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from widgetry.plugins import validate_manifest  # noqa: E402
@@ -572,7 +580,7 @@ case("plugin-text-file", "plugin", options={"plugin": "status-file", "settings":
            ["backup ok", "build green", "more"]}, "updated_at": ts("2026-12-23T14:30:00")})
 
 types = {c["type"] for c in CASES}
-assert len(types) == 47, sorted(types)
+assert len(types) == 48, sorted(types)
 ids = [c["id"] for c in CASES]; assert len(ids) == len(set(ids))
 json.dump({"comment": "Inputs for tests/test_golden.py. Times are naive local times in "
            "America/New_York; data uses the Python provider shapes (snake_case).",

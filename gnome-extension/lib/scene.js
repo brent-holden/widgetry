@@ -332,6 +332,8 @@ export class Scene {
             const path = photoPath(options, extras.data, GLib.get_real_time() / 1e6);
             extras.artSurface = path ? this._photoArt(path) : null;
         }
+        if (widget.type === 'radar' && this._photoArt)
+            extras.artSurface = extras.data?.path ? this._photoArt(extras.data.path) : null;
         try {
             const model = viewModel(widget, this._stats.snapshot, this.history, extras);
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)

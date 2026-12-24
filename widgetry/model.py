@@ -317,6 +317,12 @@ WIDGET_TYPES: dict[str, dict[str, Any]] = {
         "icon": "application-x-addon-symbolic",
         "refresh": 600.0,
     },
+    "radar": {
+        "name": "Rain Radar",
+        "description": "Live rain and snow radar around your city",
+        "icon": "weather-showers-scattered-symbolic",
+        "refresh": 600.0,
+    },
 }
 
 OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -393,6 +399,7 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "clipboard": {"count": 5},
     "photo": {"directory": "", "interval": 300, "shuffle": True, "show_caption": False},
     "plugin": {"plugin": "", "settings": {}},
+    "radar": {"location": "", "latitude": None, "longitude": None, "area": "local", "basemap": "dark"},
 }
 
 _OPTION_CHOICES = {
@@ -406,6 +413,8 @@ _OPTION_CHOICES = {
     "index": ("us", "european"),
     "league": ("nfl", "ncaaf", "nba", "wnba", "ncaab", "mlb", "nhl", "mls", "epl"),
     "provider": ("mbta", "tfl", "transitous"),
+    "area": ("local", "regional", "wide"),
+    "basemap": ("dark", "light"),
 }
 
 _BOOLEAN_OPTIONS = (

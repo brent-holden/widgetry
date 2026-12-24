@@ -19,8 +19,8 @@ from typing import Any
 from .astro import moon_phase, sun_times
 from .sources import (
     LEAGUES, TRANSIT, aqi_category, aurora_outlook, distance_km, format_coordinate,
-    MILESTONES, file_uri, group_digits, host_of, parse_parcel, pick_photo, pollen_level,
-    stargazing_label,
+    MILESTONES, RADAR_CREDIT, file_uri, group_digits, host_of, parse_parcel, pick_photo, pollen_level,
+    radar_page_url, stargazing_label,
 )
 from .stats import format_bytes
 
@@ -28,6 +28,7 @@ TYPES = {
     "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
     "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
     "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin",
+    "radar",
 }
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MINUS = "−"
@@ -790,6 +791,25 @@ def _model_photo(options, now, data, clock_format):
     stem = name.rsplit(".", 1)[0] if "." in name else name
     return {"layout": "photo", "art_path": path, "value": name,
             "caption": stem if options["show_caption"] else "", "next": True}
+
+
+# -- Rain radar ------------------------------------------------------------------------
+def _model_radar(options, now, data, clock_format):
+    missing = _pick_city(options)
+    if missing:
+        return missing
+    location = options["location"] or "Rain radar"
+    link = radar_page_url(options["latitude"], options["longitude"], options["area"])
+    if data is None:
+        return {"layout": "photo", "art_path": None, "value": "Loading radar…", "caption": location,
+                "link": link}
+    problem = _problem(data, "RainViewer")
+    if problem:
+        return {**problem, "link": link}
+    moment = now.timestamp()
+    return {"layout": "photo", "art_path": data.get("path"), "value": "Radar unavailable",
+            "caption": f"{location} · {ago(moment - data.get('time', moment))}",
+            "marker": True, "credit": RADAR_CREDIT, "link": link}
 
 
 # -- Community widgets -------------------------------------------------------

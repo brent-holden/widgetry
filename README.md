@@ -61,7 +61,7 @@ mockup.
 
 ## What it can show
 
-Forty-seven widgets, plus community plugins:
+Forty-eight widgets, plus community plugins:
 
 ![Eleven more widgets on GNOME Shell 51](docs/more-widgets-dark.jpg)
 
@@ -71,8 +71,11 @@ Forty-seven widgets, plus community plugins:
 - World clock: several cities with day/night markers and offsets
 - Calendar: a month view with event markers, plus your upcoming events
 - Sun & Moon: sunrise, sunset, daylight, and the moon phase, calculated offline
-- Weather: current conditions, today's high and low, and a three-day forecast
+- Weather: current conditions, today's high and low, and a three-day forecast;
+  click it to open the full forecast for your city on [yr.no](https://www.yr.no)
 - Wind: current speed, direction, gusts, and an hourly forecast
+- Rain radar: live rain and snow radar around your city over a city-lights or
+  satellite map; click it to open the full radar map
 - Air quality: the US or European AQI, particles, ozone, and (in Europe) pollen
 - Stargazing: tonight's cloud cover, moonlight, and hours of darkness, as a score
 - ISS & Aurora: how far away the space station is, and the Kp index with your
@@ -376,6 +379,7 @@ the online and account widgets below is read on this computer.
 | News Feeds | Each feed address you entered | A request to each feed's site |
 | Server Status | An HTTP request to each address you entered | A request to each address |
 | Air Quality | [Open-Meteo](https://open-meteo.com)'s air-quality API | The chosen city's coordinates |
+| Rain Radar | [RainViewer](https://www.rainviewer.com)'s public radar tiles over [NASA GIBS](https://earthdata.nasa.gov/gibs) imagery. Map tiles are cached in `~/.cache/widgetry/tiles`; the composed picture in `~/.cache/widgetry/radar` | The map tiles around the chosen city (which reveal its area) |
 | Stargazing | Open-Meteo's cloud-cover forecast; darkness and the moon are calculated locally | The chosen city's coordinates |
 | Sports Scores | ESPN's public scoreboard for the league | Which league you follow |
 | ISS & Aurora | [wheretheiss.at](https://wheretheiss.at) and NOAA's planetary Kp index | Nothing about you; distance is calculated locally |
@@ -424,6 +428,8 @@ non-commercial use and needs no account or API key.
   says how old it is.
 - **Automatic** units follow your locale (Fahrenheit for US-style regions,
   Celsius elsewhere).
+- Clicking the Weather card on the desktop opens yr.no's forecast for the
+  city's coordinates in your browser. Nothing is sent to yr.no until you click.
 
 ## Command line
 

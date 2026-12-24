@@ -184,13 +184,18 @@ weather_widget = ConfigStore(config_path).load().config.get(weather_id)
 assert (weather_widget.options["location"], weather_widget.options["latitude"]) == ("Berlin", 52.52)
 model = window.canvas._model(window.config.get(weather_id))
 assert (model["layout"], model["value"], model["primary"]) == ("weather", "5°", "Partly cloudy")
+assert model["link"] == "https://www.yr.no/en/forecast/daily-table/52.520,13.405"
+# Make room: the loop below adds every extended type and the config holds at most 40.
+window.config.remove(weather_id)
+window.selected_id = None
+window._save_store()
 
 # Every extended widget: add it, open its settings, and render the preview.
 EXTENDED = ["netperf", "now_playing", "calendar", "processes", "gpu", "world_clock",
             "cores", "disk_io", "sky", "devices", "updates", "wind", "template", "command",
             "stocks", "rss", "server_status", "air_quality", "sports", "iss", "stargazing",
             "transit", "next_meeting", "github", "home_assistant", "pihole", "syncthing", "email",
-            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin"]
+            "packages", "tasks", "backup", "pomodoro", "clipboard", "photo", "plugin", "radar"]
 for kind in EXTENDED:
     window.add_widget(kind)
     pump(0.05)

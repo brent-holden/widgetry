@@ -7,7 +7,7 @@ import {WIDGET_TYPES} from './optionspec.js';
 export const CATEGORIES = [
     ['time', 'Time & Planning', ['clock', 'world_clock', 'calendar', 'next_meeting', 'tasks', 'pomodoro']],
     ['system', 'System', ['cpu', 'cores', 'memory', 'disk', 'disk_io', 'network', 'netperf', 'battery', 'devices', 'temperature', 'gpu', 'processes', 'uptime', 'system', 'updates', 'backup']],
-    ['outdoors', 'Weather & Sky', ['weather', 'wind', 'air_quality', 'sky', 'stargazing', 'iss']],
+    ['outdoors', 'Weather & Sky', ['weather', 'wind', 'air_quality', 'radar', 'sky', 'stargazing', 'iss']],
     ['online', 'News & Accounts', ['rss', 'stocks', 'sports', 'transit', 'github', 'email', 'packages']],
     ['home', 'Home & Servers', ['server_status', 'home_assistant', 'pihole', 'syncthing']],
     ['desk', 'On Your Desk', ['note', 'fact', 'now_playing', 'photo', 'clipboard', 'template', 'command', 'plugin']],
@@ -40,6 +40,7 @@ export const KEYWORDS = {
     weather: 'forecast rain temperature',
     wind: 'gusts breeze forecast',
     air_quality: 'aqi pollution pollen',
+    radar: 'rain snow storm precipitation map',
     sky: 'sunrise sunset moon',
     stargazing: 'astronomy telescope night',
     iss: 'space station aurora northern lights',

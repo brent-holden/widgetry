@@ -842,3 +842,88 @@ def file_uri(path: str) -> str:
         return ""
     safe = set(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._~-")
     return "file://" + "".join(chr(byte) if byte in safe else f"%{byte:02X}" for byte in path.encode("utf-8"))
+
+
+# -- Forecast page and rain radar (RainViewer + NASA GIBS basemap, no key) ----------
+RADAR_MAPS_URL = "https://api.rainviewer.com/public/weather-maps.json"
+RADAR_ZOOM = {"local": 7, "regional": 6, "wide": 5}  # RainViewer's free tiles stop at 7
+RADAR_WIDTH = 512
+RADAR_HEIGHT = 320
+TILE = 256
+# NASA GIBS imagery: public, keyless, and fine for apps. (layer, date, format)
+BASEMAPS = {
+    "dark": ("VIIRS_Black_Marble", "2016-01-01", "png"),
+    "light": ("BlueMarble_ShadedRelief_Bathymetry", "2004-08-01", "jpeg"),
+}
+RADAR_CREDIT = "RainViewer · NASA GIBS"
+_RADAR_PATH = re.compile(r"/v2/radar/[A-Za-z0-9_-]{1,64}")
+
+
+def forecast_url(latitude: float, longitude: float) -> str:
+    """The full forecast for a place on yr.no (Norwegian Meteorological Institute)."""
+
+    return f"https://www.yr.no/en/forecast/daily-table/{latitude:.3f},{longitude:.3f}"
+
+
+def radar_page_url(latitude: float, longitude: float, area: str) -> str:
+    zoom = RADAR_ZOOM.get(area, 7)
+    return f"https://www.rainviewer.com/map.html?loc={latitude:.4f},{longitude:.4f},{zoom}"
+
+
+def parse_radar_maps(raw: Any) -> dict[str, Any] | None:
+    """{host, path, time} of RainViewer's newest past radar frame."""
+
+    data = _json(raw)
+    if not isinstance(data, dict):
+        return None
+    host = data.get("host")
+    radar = data.get("radar")
+    frames = radar.get("past") if isinstance(radar, dict) else None
+    if not isinstance(host, str) or not re.fullmatch(r"https://[A-Za-z0-9.-]{1,253}", host):
+        return None
+    if not isinstance(frames, list):
+        return None
+    for frame in reversed(frames):
+        if not isinstance(frame, dict):
+            continue
+        path, moment = frame.get("path"), frame.get("time")
+        if isinstance(path, str) and _RADAR_PATH.fullmatch(path) and isinstance(moment, (int, float)) \
+                and not isinstance(moment, bool):
+            return {"host": host, "path": path, "time": int(moment)}
+    return None
+
+
+def radar_tiles(latitude: float, longitude: float, zoom: int,
+                width: int = RADAR_WIDTH, height: int = RADAR_HEIGHT) -> list[dict[str, int]]:
+    """Web Mercator tiles covering a width x height image centred on a place.
+
+    Each tile is {x, y, left, top}: its tile coordinates (x wraps around the
+    world) and where its top-left corner lands in the image.
+    """
+
+    count = 2 ** zoom
+    latitude = max(-85.0511, min(85.0511, latitude))
+    world = count * TILE
+    centre_x = (longitude + 180) / 360 * world
+    centre_y = (1 - math.asinh(math.tan(math.radians(latitude))) / math.pi) / 2 * world
+    origin_x = math.floor(centre_x - width / 2)
+    origin_y = math.floor(centre_y - height / 2)
+    tiles = []
+    for row in range(origin_y // TILE, (origin_y + height - 1) // TILE + 1):
+        if not 0 <= row < count:
+            continue
+        for column in range(origin_x // TILE, (origin_x + width - 1) // TILE + 1):
+            tiles.append({"x": column % count, "y": row,
+                          "left": column * TILE - origin_x, "top": row * TILE - origin_y})
+    return tiles
+
+
+def basemap_url(style: str, zoom: int, x: int, y: int) -> str:
+    layer, day, extension = BASEMAPS.get(style, BASEMAPS["dark"])
+    return (f"https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{layer}/default/{day}"
+            f"/GoogleMapsCompatible_Level8/{zoom}/{y}/{x}.{extension}")
+
+
+def radar_tile_url(host: str, path: str, zoom: int, x: int, y: int) -> str:
+    # 256 px tiles, colour scheme 2 (the only one RainViewer still serves), smoothed, snow shown.
+    return f"{host}{path}/{TILE}/{zoom}/{x}/{y}/2/1_1.png"

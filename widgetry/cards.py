@@ -582,6 +582,9 @@ def _draw_photo(cr, model, width, colors, top, r):
         cr.scale(scale, scale)
         cr.set_source_surface(surface, 0, 0)
         cr.paint()
+        cr.restore()
+        cr.save()
+        _photo_overlay(cr, model, pad, top, inner, height, colors, r)
     else:
         cr.set_source_rgba(*colors["accent"], 0.18)
         cr.paint()
@@ -592,6 +595,24 @@ def _draw_photo(cr, model, width, colors, top, r):
         caption = r._layout(cr, model["caption"], 12, 500, width=inner)
         caption.set_ellipsize(r.Pango.EllipsizeMode.END)
         r._show(cr, caption, pad, top + height + 8, fg, shadow)
+
+
+def _photo_overlay(cr, model, left, top, inner, height, colors, r):
+    """The place marker and image credit drawn over a radar picture."""
+
+    if model.get("marker"):
+        x, y = left + inner / 2, top + height / 2
+        cr.new_path()
+        cr.arc(x, y, 6, 0, 2 * math.pi)
+        cr.set_source_rgba(1, 1, 1, 0.95)
+        cr.fill()
+        cr.arc(x, y, 4, 0, 2 * math.pi)
+        cr.set_source_rgba(*colors["accent"], 1)
+        cr.fill()
+    if model.get("credit"):
+        credit = r._layout(cr, model["credit"], 9, 500, width=inner - 12, align="right")
+        extent = credit.get_pixel_extents()[1]
+        r._show(cr, credit, left + 6, top + height - extent.height - 5, (1, 1, 1, 0.9), True)
 
 
 def _draw_latency(cr, model, width, colors, top, r):

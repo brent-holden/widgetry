@@ -173,4 +173,13 @@ OPTION_SPEC: dict[str, dict[str, Any]] = {
         "description": "Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch from the hosts and read the files it declares, and cannot run commands.",
         "rows": [{"key": "plugin", "keys": ["plugin", "settings"], "kind": "plugin", "label": "Plugin"}],
     },
+    "radar": {
+        "description": "Radar images come from RainViewer and the map imagery from NASA GIBS. Only the tiles around the city you choose are requested. Click the card to open the full radar map.",
+        "rows": [
+            PLACE,
+            {"key": "area", "kind": "choice", "label": "Area",
+             "choices": [["local", "Local (about 600 km)"], ["regional", "Regional"], ["wide", "Wide"]]},
+            {"key": "basemap", "kind": "choice", "label": "Map", "choices": [["dark", "City lights"], ["light", "Satellite"]]},
+        ],
+    },
 }
