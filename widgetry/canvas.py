@@ -38,6 +38,10 @@ from .weather import WeatherCache
 PANEL_HEIGHT = 32  # GNOME's top bar, in logical pixels.
 SNAP = 4
 GRID = 32  # visible alignment grid while dragging (monitor pixels)
+# Alignment gravity: a dragged card snaps to another card's edges or centre.
+# Vertical alignment (shared x) is easier to hit than horizontal (shared y).
+GRAVITY_X = 12
+GRAVITY_Y = 8
 DEFAULT_MONITOR = (1920, 1080)
 _WORK_AREA_CACHE: dict[str, Any] = {"signature": None, "areas": None}
 
@@ -86,6 +90,59 @@ def nearest_anchor(x: float, y: float, card_w: float, card_h: float,
     vertical = "bottom" if y + card_h / 2 > ay + ah / 2 else "top"
     horizontal = "right" if x + card_w / 2 > ax + aw / 2 else "left"
     return f"{vertical}-{horizontal}"
+
+
+def gravity_snap(x: float, y: float, card_w: float, card_h: float,
+                 others: list[tuple[float, float, float, float]],
+                 area: tuple[float, float, float, float],
+                 threshold_x: float = GRAVITY_X,
+                 threshold_y: float = GRAVITY_Y) -> tuple[float, float, list[tuple[str, float]]]:
+    """Snap a dragged card into alignment with nearby cards.
+
+    ``others`` are ``(x, y, width, height)`` rects in the same coordinate
+    space. Edges and centres are compared on each axis independently, so a
+    card can align vertically with one neighbour and horizontally with
+    another. Returns the snapped top-left and guide lines as
+    ``("x", position)`` / ``("y", position)`` tuples.
+    """
+
+    ax, ay, aw, ah = area
+    max_x = ax + aw - card_w
+    max_y = ay + ah - card_h
+    drag_x = (x, x + card_w / 2, x + card_w)
+    drag_y = (y, y + card_h / 2, y + card_h)
+    other_x = [(ox, ox + ow / 2, ox + ow) for ox, _oy, ow, _oh in others]
+    other_y = [(oy, oy + oh / 2, oy + oh) for _ox, oy, _ow, oh in others]
+
+    best_dx: float | None = None
+    best_dy: float | None = None
+    for lines in other_x:
+        for line in lines:
+            for dragged in drag_x:
+                delta = line - dragged
+                if abs(delta) <= threshold_x and ax <= x + delta <= max_x:
+                    if best_dx is None or abs(delta) < abs(best_dx):
+                        best_dx = delta
+    for lines in other_y:
+        for line in lines:
+            for dragged in drag_y:
+                delta = line - dragged
+                if abs(delta) <= threshold_y and ay <= y + delta <= max_y:
+                    if best_dy is None or abs(delta) < abs(best_dy):
+                        best_dy = delta
+
+    snapped_x = x if best_dx is None else x + best_dx
+    snapped_y = y if best_dy is None else y + best_dy
+    guides: list[tuple[str, float]] = []
+    if best_dx is not None:
+        positions = {line for lines in other_x for line in lines
+                     for dragged in drag_x if abs(dragged + best_dx - line) < 0.01}
+        guides.extend(("x", position) for position in sorted(positions))
+    if best_dy is not None:
+        positions = {line for lines in other_y for line in lines
+                     for dragged in drag_y if abs(dragged + best_dy - line) < 0.01}
+        guides.extend(("y", position) for position in sorted(positions))
+    return snapped_x, snapped_y, guides
 
 
 def published_work_areas() -> list[dict[str, Any]] | None:
@@ -211,6 +268,7 @@ class DesktopCanvas(Gtk.DrawingArea):
         self._placements: list[Placement] = []
         self._frame = (0.0, 0.0, 1.0)  # x offset, y offset, scale
         self._drag: dict[str, Any] | None = None
+        self._guides: list[tuple[str, float]] = []
         self._wallpaper_uri: str | None = None
         self._wallpaper: GdkPixbuf.Pixbuf | None = None
         self._backdrop_key: tuple | None = None
@@ -422,6 +480,26 @@ class DesktopCanvas(Gtk.DrawingArea):
         cr.stroke()
         cr.restore()
 
+    def _draw_guides(self, cr: cairo.Context, ox: float, oy: float,
+                     width: float, height: float, scale: float,
+                     accent: tuple[float, float, float]) -> None:
+        """Alignment lines while a card is snapped to another card."""
+
+        cr.save()
+        cr.set_source_rgba(*accent, 0.9)
+        cr.set_line_width(1)
+        for axis, at in self._guides:
+            if axis == "x":
+                px = ox + at * scale
+                cr.move_to(px, oy)
+                cr.line_to(px, oy + height)
+            else:
+                py = oy + at * scale
+                cr.move_to(ox, py)
+                cr.line_to(ox + width, py)
+        cr.stroke()
+        cr.restore()
+
     def _draw(self, _area: Gtk.DrawingArea, cr: cairo.Context, width: int, height: int) -> None:
         config = self._get_config()
         monitor = self.current_monitor()
@@ -501,6 +579,11 @@ class DesktopCanvas(Gtk.DrawingArea):
                 if backdrop else None,
             )
             cr.restore()
+        if self._drag is not None and self._guides:
+            dragged = self._widget(self._drag["id"])
+            accent = (palette_for(dragged, config.appearance, self._dark())["accent"]
+                      if dragged is not None else (0.2, 0.5, 0.9))
+            self._draw_guides(cr, offset_x, offset_y, w, h, scale, accent)
         cr.restore()
 
     # -- interaction -----------------------------------------------------
@@ -549,8 +632,23 @@ class DesktopCanvas(Gtk.DrawingArea):
         y = round((start_y + dy) / SNAP) * SNAP
         x = min(max(x, ax), ax + aw - card_w)
         y = min(max(y, ay), ay + ah - card_h)
+        x, y, self._guides = gravity_snap(
+            x, y, card_w, card_h, self._gravity_rects(widget), area)
         widget.x, widget.y = margins_for(widget.anchor, x, y, card_w, card_h, area)
         return x, y
+
+    def _gravity_rects(self, widget: Widget) -> list[tuple[float, float, float, float]]:
+        """Other cards' rendered rects on this monitor, for alignment gravity."""
+
+        rects = []
+        for placement in self._placements:
+            other = placement.widget
+            if other.id == widget.id or other.monitor != widget.monitor:
+                continue
+            if widget.stack and other.stack == widget.stack:
+                continue  # the whole stack moves together
+            rects.append((placement.x, placement.y, placement.width, placement.height))
+        return rects
 
     def _on_drag_update(self, _gesture, dx: float, dy: float) -> None:
         if self._drag is None:
@@ -570,6 +668,7 @@ class DesktopCanvas(Gtk.DrawingArea):
         drag, self._drag = self._drag, None
         self.set_cursor_from_name(None)
         if drag is None or not drag["moved"]:
+            self._guides = []
             return
         widget = self._widget(drag["id"])
         if widget is None:
@@ -578,6 +677,7 @@ class DesktopCanvas(Gtk.DrawingArea):
         x, y = self.move_by(widget, drag["x"], drag["y"], drag["w"], drag["h"],
                             dx / scale, dy / scale)
         self.reanchor(widget, x, y, drag["w"], drag["h"])
+        self._guides = []
         self.queue_draw()
         self._on_moved(widget.id, True)
 

@@ -335,8 +335,9 @@ Extensions app (after logging out and back in once).
   nearest screen corner, so it stays in place if your resolution changes.
 - While the Widgetry app or its Settings window is open, the widgets on the
   desktop itself are editable too: drag them directly, then drop them where
-  you want. They snap to a 4-pixel grid and re-attach to the nearest corner.
-  Closing the editor makes the desktop widgets click-through again.
+  you want. They snap to a 4-pixel grid, line up with nearby cards (guide
+  lines show the alignment), and re-attach to the nearest corner. Closing
+  the editor makes the desktop widgets click-through again.
 - Select a widget to fine-tune its title, display, corner, margins, width,
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
@@ -349,7 +350,9 @@ Extensions app (after logging out and back in once).
   pauses while an editor is open, so every member can be dragged.
 - New widgets stack vertically in the nearest free spot, and changing a
   widget's corner moves it to a free spot there instead of overlapping. While
-  dragging in the preview, a grid appears and cards snap to it.
+  dragging in the preview, a grid appears and cards snap to it. Cards also
+  have alignment gravity: they snap to nearby cards' edges and centres, with
+  guide lines, vertically first and then horizontally.
 - The menu contains Starter, Minimal, and System layout presets, global
   appearance settings, and Export Layout / Import Layout (see
   [Sharing and syncing layouts](#sharing-and-syncing-layouts)).

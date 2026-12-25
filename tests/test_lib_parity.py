@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from widgetry.canvas import gravity_snap
 from widgetry.model import resolve_zone
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,45 @@ def test_zone_resolution_matches_model_py(tmp_path):
     mismatches = [(text, a, b) for text, a, b in zip(ZONE_INPUTS, js, python, strict=True) if a != b]
     assert not mismatches, mismatches
     assert dict(zip(ZONE_INPUTS, js))["indianapolis"] == "America/Indiana/Indianapolis"
+
+
+GRAVITY_CASES = [
+    {"x": 105, "y": 400, "w": 250, "h": 150, "others": [[100, 200, 250, 150]],
+     "area": [0, 32, 1920, 1048]},
+    {"x": 140, "y": 400, "w": 100, "h": 150, "others": [[100, 200, 200, 150]],
+     "area": [0, 32, 1920, 1048]},
+    {"x": 500, "y": 106, "w": 250, "h": 100, "others": [[100, 100, 250, 100]],
+     "area": [0, 32, 1920, 1048]},
+    {"x": 113, "y": 400, "w": 250, "h": 150, "others": [[100, 200, 250, 150]],
+     "area": [0, 32, 1920, 1048]},
+    {"x": 500, "y": 109, "w": 250, "h": 100, "others": [[100, 100, 250, 100]],
+     "area": [0, 32, 1920, 1048]},
+    {"x": 195, "y": 400, "w": 300, "h": 150, "others": [[105, 200, 100, 150]],
+     "area": [0, 32, 500, 1048]},
+    {"x": 104, "y": 304, "w": 250, "h": 100,
+     "others": [[100, 500, 250, 100], [700, 300, 250, 100]], "area": [0, 32, 1920, 1048]},
+    {"x": 10, "y": 20, "w": 250, "h": 150, "others": [], "area": [0, 32, 1920, 1048]},
+]
+
+
+def test_gravity_matches_canvas_py(tmp_path):
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        pytest.skip("gjs is not installed")
+    inputs = tmp_path / "gravity.json"
+    inputs.write_text(json.dumps(GRAVITY_CASES))
+    result = subprocess.run(
+        [gjs, "-m", str(PROJECT / "tests" / "gravity_parity.js"), str(inputs)],
+        cwd=PROJECT, capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    js = json.loads(result.stdout)
+    python = []
+    for case in GRAVITY_CASES:
+        x, y, guides = gravity_snap(
+            case["x"], case["y"], case["w"], case["h"],
+            [tuple(rect) for rect in case["others"]], tuple(case["area"]))
+        python.append([x, y, [list(guide) for guide in guides]])
+    assert js == python
 
 
 GEOCODING_NAMES = ["Portland", "New York", "São Paulo", "St. John's", "a&b=c", "Zürich (CH)", "x*y!"]
