@@ -51,6 +51,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.8.3" date="2026-12-25">
+      <description>
+        <p>Widget placement gains alignment gravity: cards snap to nearby cards' edges and centres with guide lines, vertically first and then horizontally. Also fixes the editor freezing for several seconds after changing a widget's location.</p>
+      </description>
+    </release>
     <release version="0.8.2" date="2026-12-24">
       <description>
         <p>Cards no longer have an outline by default. The accent-colored outline still marks selected cards and desktop cards while Settings is open, and High Contrast keeps its clear border.</p>
