@@ -154,6 +154,24 @@ describe('rotating stacks', () => {
             x: 32, y: 64, width: 250, height: 80, leaderId: 'a', monitor: 0,
         });
     });
+
+    it('turns a member into the leader slot with the leader anchor and width', () => {
+        const leader = {
+            id: 'a', stack: 's', anchor: 'bottom-right', x: 16, y: 24,
+            width: 200, monitor: 0,
+        };
+        const member = {
+            ...leader, id: 'b', anchor: 'top-left', x: 400, y: 400, width: 320,
+        };
+        const placements = stackPlacements(
+            [{widget: member, model: {}, height: 80}], () => AREA, 1, 12,
+            new Map([['s', {widget: leader, model: {}, height: 100}]]));
+        assertEqual(placements.get('b'), {
+            x: AREA.x + AREA.width - 200 - 16,
+            y: AREA.y + AREA.height - 80 - 24,
+            width: 200, height: 80, leaderId: 'a', monitor: 0,
+        });
+    });
 });
 
 describe('Scene', () => {

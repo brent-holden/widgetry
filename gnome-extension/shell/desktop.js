@@ -13,7 +13,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {cardDescription, highContrast, readingOrder, stepFocus, targetLabel} from '../lib/a11y.js';
+import {cardDescription, highContrast, readingOrder, stackTarget, stepFocus, targetLabel} from '../lib/a11y.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {actionAt, actionTargets} from '../lib/cards.js';
@@ -438,8 +438,22 @@ export class Desktop {
         this._updateAccessible(entry);
     }
 
-    // Cards with links or buttons take clicks; the rest let them through.
+    // Rotating stacks take clicks even without links or buttons, so they can be
+    // turned by hand. The leader's stack_rotate decides, matching _layoutStacks.
+    _turnable(entry) {
+        const widget = entry?.widget;
+        if (!widget?.stack)
+            return false;
+        const members = this._stackMembers.get(widget.stack);
+        return Boolean(members && members.length >= 2 &&
+            (members[0].widget.stack_rotate || 0) > 0);
+    }
+
+    // Cards with links or buttons take clicks; turnable stacks do too. The
+    // rest let clicks through to the desktop.
     _interactive(entry) {
+        if (this._turnable(entry))
+            return true;
         return Boolean(entry.model) &&
             actionTargets(entry.model, entry.widget.width, entry.height).length > 0;
     }
@@ -558,6 +572,33 @@ export class Desktop {
         return true;
     }
 
+    // Turning hides the focused member; move focus to the member that takes
+    // its place so repeated PageUp/PageDown (and a click or scroll while the
+    // card has focus) keeps working.
+    _turnStack(entry, step) {
+        const hadFocus = Boolean(entry?.actor?.has_key_focus());
+        const previous = this._focus;
+        if (!this.cycleStack(entry.widget.id, step))
+            return false;
+        if (!hadFocus)
+            return true;
+        const members = this._stackMembers.get(entry.widget.stack) ?? [];
+        const visible = members.find(member => !this._stackHidden.has(member.widget.id));
+        if (!visible?.actor || visible === entry)
+            return true;
+        const wasStackTarget = previous?.id === entry.widget.id &&
+            this._targets(entry)[previous.index]?.action?.kind === 'stack';
+        const count = this._targets(visible).length;
+        if (!count)
+            return true;
+        const index = wasStackTarget ? count - 1 : Math.min(previous?.index ?? 0, count - 1);
+        this._focus = {id: visible.widget.id, index};
+        visible.actor.grab_key_focus();
+        this._updateAccessible(visible);
+        visible.actor.queue_repaint();
+        return true;
+    }
+
     // Tells the GTK editors the real work area, so their previews match panels
     // that are hidden or on another edge.
     _publishWorkAreas() {
@@ -619,6 +660,8 @@ export class Desktop {
                 this._onWidgetButtonPress(entry, actor, event));
             entry.actor.connect('button-release-event', (actor, event) =>
                 this._onWidgetButtonRelease(entry, actor, event));
+            entry.actor.connect('scroll-event', (actor, event) =>
+                this._onWidgetScroll(entry, actor, event));
             entry.actor.connect('key-press-event', (_actor, event) => this._onWidgetKey(entry, event));
             entry.actor.connect('key-focus-out', () => this._focusLeft(entry));
             parent.add_child(entry.actor);
@@ -752,10 +795,38 @@ export class Desktop {
         const localX = (x - (entry.monitor.x + entry.cardX)) / scale;
         const localY = (y - (entry.monitor.y + entry.cardY)) / scale;
         const action = actionAt(entry.model, entry.widget.width, entry.height, localX, localY);
-        if (!action)
-            return false;
-        this._activate(entry, action);
-        return true;
+        if (action) {
+            this._activate(entry, action);
+            return true;
+        }
+        // A click that hits no link/button turns the stack; Shift turns back.
+        if (this._turnable(entry)) {
+            const backwards = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
+            this._turnStack(entry, backwards ? -1 : 1);
+            return true;
+        }
+        return false;
+    }
+
+    _onWidgetScroll(entry, _actor, event) {
+        if (this._editMode || !this._turnable(entry))
+            return Clutter.EVENT_PROPAGATE;
+        const direction = event.get_scroll_direction();
+        let step = 0;
+        if (direction === Clutter.ScrollDirection.UP || direction === Clutter.ScrollDirection.LEFT)
+            step = -1;
+        else if (direction === Clutter.ScrollDirection.DOWN || direction === Clutter.ScrollDirection.RIGHT)
+            step = 1;
+        else if (direction === Clutter.ScrollDirection.SMOOTH &&
+                 typeof event.get_scroll_delta === 'function') {
+            const [dx, dy] = event.get_scroll_delta();
+            const dominant = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+            step = dominant < 0 ? -1 : dominant > 0 ? 1 : 0;
+        }
+        if (!step)
+            return Clutter.EVENT_PROPAGATE;
+        this._turnStack(entry, step);
+        return Clutter.EVENT_STOP;
     }
 
     _activate(entry, action) {
@@ -772,6 +843,9 @@ export class Desktop {
         case 'refresh':
             this._online.refresh(entry.widget);
             this._scene.update(entry);
+            break;
+        case 'stack':
+            this._turnStack(entry, 1);
             break;
         }
     }
@@ -790,7 +864,12 @@ export class Desktop {
     }
 
     _targets(entry) {
-        return entry.model ? actionTargets(entry.model, entry.widget.width, entry.height) : [];
+        const targets = entry.model
+            ? actionTargets(entry.model, entry.widget.width, entry.height) : [];
+        // Last, so real action targets keep priority for clicks and focus.
+        if (this._turnable(entry))
+            targets.push(stackTarget(entry.widget.width, entry.height));
+        return targets;
     }
 
     _focusedTarget(entry) {
@@ -839,6 +918,10 @@ export class Desktop {
             global.stage.set_key_focus(null);
             return Clutter.EVENT_STOP;
         }
+        if (key === Clutter.KEY_Page_Up && this._turnable(entry))
+            return this._turnStack(entry, -1) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+        if (key === Clutter.KEY_Page_Down && this._turnable(entry))
+            return this._turnStack(entry, 1) ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
         if (ACTIVATE_KEYS.has(key)) {
             const target = this._focusedTarget(entry);
             if (target) {

@@ -25,6 +25,60 @@
    }
   },
   {
+   "id": "h-stack-a",
+   "type": "note",
+   "title": "Stack A",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 1136,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "stack": "demo",
+   "stack_rotate": 5,
+   "options": {
+    "text": "Stack A",
+    "align": "left"
+   }
+  },
+  {
+   "id": "h-stack-b",
+   "type": "note",
+   "title": "Stack B",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 1136,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "stack": "demo",
+   "stack_rotate": 5,
+   "options": {
+    "text": "Stack B",
+    "align": "left"
+   }
+  },
+  {
+   "id": "h-stack-c",
+   "type": "note",
+   "title": "Stack C",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 1136,
+   "y": 8,
+   "width": 140,
+   "refresh": 2,
+   "enabled": true,
+   "stack": "demo",
+   "stack_rotate": 5,
+   "options": {
+    "text": "Stack C",
+    "align": "left"
+   }
+  },
+  {
    "id": "h-clock",
    "type": "clock",
    "title": "Clock",
@@ -446,23 +500,6 @@
    }
   },
   {
-   "id": "h-server-status",
-   "type": "server_status",
-   "title": "Server Status",
-   "monitor": 0,
-   "anchor": "top-left",
-   "x": 804,
-   "y": 400,
-   "width": 250,
-   "refresh": 300.0,
-   "enabled": true,
-   "options": {
-    "urls": [
-     "https://fedoraproject.org"
-    ]
-   }
-  },
-  {
    "id": "h-github",
    "type": "github",
    "title": "GitHub",
@@ -476,36 +513,6 @@
    "options": {
     "count": 5,
     "participating": false
-   }
-  },
-  {
-   "id": "h-pihole",
-   "type": "pihole",
-   "title": "Pi-hole",
-   "monitor": 0,
-   "anchor": "top-left",
-   "x": 284,
-   "y": 440,
-   "width": 250,
-   "refresh": 300.0,
-   "enabled": true,
-   "options": {
-    "url": "http://pi.hole"
-   }
-  },
-  {
-   "id": "h-syncthing",
-   "type": "syncthing",
-   "title": "Syncthing",
-   "monitor": 0,
-   "anchor": "top-left",
-   "x": 544,
-   "y": 440,
-   "width": 250,
-   "refresh": 120.0,
-   "enabled": true,
-   "options": {
-    "url": "http://127.0.0.1:8384"
    }
   },
   {

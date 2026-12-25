@@ -1,4 +1,4 @@
-import {cardDescription, highContrast, readingOrder, stepFocus, targetLabel} from '../../gnome-extension/lib/a11y.js';
+import {cardDescription, highContrast, readingOrder, stackTarget, stepFocus, targetLabel} from '../../gnome-extension/lib/a11y.js';
 import {palette} from '../../gnome-extension/lib/render.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 
@@ -27,6 +27,29 @@ describe('screen reader text', () => {
         assertEqual(targetLabel(model, {action: {kind: 'button', id: 'clear'}}), 'Clear history');
         assertEqual(targetLabel(model, {action: {kind: 'button', id: 'copy:1'}}), 'Copy Copied');
         assertEqual(targetLabel(model, {action: {kind: 'media', id: 'playpause'}}), 'Play or pause');
+        assertEqual(targetLabel(model, stackTarget(250, 120)), 'Show next widget in stack');
+    });
+
+    it('gives the synthetic stack target a real whole-card rect', () => {
+        const target = stackTarget(250, 120);
+        assertEqual(target, {x: 0, y: 0, width: 250, height: 120, action: {kind: 'stack'}});
+        for (const key of ['x', 'y', 'width', 'height'])
+            assert(Number.isFinite(target[key]), `${key} is not finite`);
+    });
+
+    it('keeps the stack label independent of the card title', () => {
+        assertEqual(targetLabel(null, stackTarget(100, 80)), 'Show next widget in stack');
+        assertEqual(targetLabel({}, stackTarget(100, 80)), 'Show next widget in stack');
+        assertEqual(targetLabel({title: '   '}, stackTarget(100, 80)), 'Show next widget in stack');
+    });
+
+    it('preserves fractional geometry and never shares target state', () => {
+        const first = stackTarget(250.5, 120.25);
+        assertEqual(first, {x: 0, y: 0, width: 250.5, height: 120.25, action: {kind: 'stack'}});
+        assertEqual(Object.keys(first).sort(), ['action', 'height', 'width', 'x', 'y']);
+        const second = stackTarget(250.5, 120.25);
+        assert(first !== second, 'stackTarget returned the same object twice');
+        assert(first.action !== second.action, 'stack targets share their action object');
     });
 });
 

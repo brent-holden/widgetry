@@ -32,11 +32,19 @@ export function cardDescription(model) {
     return parts.join('. ');
 }
 
+// A whole-card keyboard target for a rotating stack. The rect is real (not
+// just an action) so the focus ring in shell/desktop.js has finite geometry.
+export function stackTarget(width, height) {
+    return {x: 0, y: 0, width, height, action: {kind: 'stack'}};
+}
+
 // What activating a target (lib/cards.js actionTargets) does, in words.
 export function targetLabel(model, target) {
     const title = text(model?.title) ?? 'card';
     const action = target?.action ?? {};
     switch (action.kind) {
+    case 'stack':
+        return 'Show next widget in stack';
     case 'refresh':
         return `Refresh ${title}`;
     case 'media':

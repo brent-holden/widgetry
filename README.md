@@ -164,10 +164,14 @@ Cards you can act on take clicks on the desktop: rows open their page
 (headlines, servers, pull requests, quotes, parcels), and cards like
 Calendar, Updates, Backup Status and Tasks open the matching app or file.
 Only `http(s)` and `file://` links and installed apps are opened. Cards
-without anything to click let clicks through to the desktop. Clicking the
-title of an online card fetches its data again right away; when data has not
-been refreshed for three refresh intervals (and at least 15 minutes), the
-title gets an amber dot and "OUT OF DATE".
+without anything to click let clicks through to the desktop. Rotating stacks
+are the exception: they take clicks even when their cards have no links, so
+they can be turned by hand. Click an empty part of the card for the next
+widget, Shift+click for the previous one, or scroll over it; a click on a
+link, button or row still does that action instead. Clicking the title of an
+online card fetches its data again right away; when data has not been
+refreshed for three refresh intervals (and at least 15 minutes), the title
+gets an amber dot and "OUT OF DATE".
 
 With **Save power** on (Appearance, the default), the desktop stops updating
 while the session is idle for five minutes or while fullscreen windows cover
@@ -182,7 +186,10 @@ or the arrow keys step through rows and buttons (a focus ring shows where),
 Enter or Space activates, and Escape leaves. With High Contrast on, cards are
 opaque with full-strength text and clear borders and are not frosted, on the
 desktop and in the editor. With animations off (or Reduced Motion), stacks no
-longer turn by themselves; each stack keeps showing its current card.
+longer turn by themselves; each stack keeps showing its current card. Manual
+turning still works: click the card, scroll over it, or focus it and press
+PageUp/PageDown; Enter or Space on the "Show next widget in stack" target
+also advances it.
 
 Widgets support drag-to-place, per-display placement, corner anchoring,
 margins, width, refresh interval, enable/disable, and type-specific options. Global appearance
@@ -347,7 +354,9 @@ Extensions app (after logging out and back in once).
 - Widgets that share a **Stack** name flow below the first member. Give the
   first member a **Rotate stack** interval (in seconds) and the stack shows
   one member at a time in that slot, advancing on the interval. Rotation
-  pauses while an editor is open, so every member can be dragged.
+  pauses while an editor is open, so every member can be dragged. Turn a
+  rotating stack by hand with a click (Shift+click backwards), the scroll
+  wheel, or PageUp/PageDown while it has keyboard focus.
 - New widgets stack vertically in the nearest free spot, and changing a
   widget's corner moves it to a free spot there instead of overlapping. While
   dragging in the preview, a grid appears and cards snap to it. Cards also

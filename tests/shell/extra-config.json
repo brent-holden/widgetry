@@ -1,0 +1,59 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "h-server-status",
+   "type": "server_status",
+   "title": "Server Status",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 804,
+   "y": 400,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "urls": [
+     "https://fedoraproject.org"
+    ]
+   }
+  },
+  {
+   "id": "h-pihole",
+   "type": "pihole",
+   "title": "Pi-hole",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 284,
+   "y": 440,
+   "width": 250,
+   "refresh": 300.0,
+   "enabled": true,
+   "options": {
+    "url": "http://pi.hole"
+   }
+  },
+  {
+   "id": "h-syncthing",
+   "type": "syncthing",
+   "title": "Syncthing",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 544,
+   "y": 440,
+   "width": 250,
+   "refresh": 120.0,
+   "enabled": true,
+   "options": {
+    "url": "http://127.0.0.1:8384"
+   }
+  }
+ ]
+}
