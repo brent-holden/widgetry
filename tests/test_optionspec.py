@@ -31,6 +31,17 @@ def test_python_rows_match_the_prefs_rows():
         assert js["spec"][kind] == spec, kind
 
 
+def test_network_interface_row_matches_the_plan():
+    js = _js()
+    assert OPTION_DEFAULTS["network"]["interfaces"] == []
+    row = next(row for row in js["spec"]["network"]["rows"] if row["key"] == "interfaces")
+    assert row == {
+        "key": "interfaces",
+        "kind": "list",
+        "label": "Interfaces, one per line (empty = automatic)",
+    }
+
+
 def test_every_option_has_a_row_and_every_type_a_catalog_entry():
     js = _js()
     for kind, info in WIDGET_TYPES.items():

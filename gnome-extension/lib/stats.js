@@ -105,6 +105,7 @@ export function emptySnapshot() {
         cpu: {percent: 0, cores: GLib.get_num_processors(), load: [0, 0, 0]},
         memory: {total: 0, available: 0, used: 0, percent: 0},
         network: {received: 0, transmitted: 0, received_per_second: 0, transmitted_per_second: 0},
+        networkInterfaces: Object.create(null),
         battery: undefined,
         temperature: undefined,
         uptime: 0,
@@ -164,6 +165,40 @@ const VIRTUAL_INTERFACE_PREFIXES = [
 export function isVirtualInterface(name) {
     const lower = String(name).trim().toLowerCase();
     return VIRTUAL_INTERFACE_PREFIXES.some(prefix => lower.startsWith(prefix));
+}
+
+// Every interface name in /proc/net/dev, in file order.
+export function parseNetworkInterfaces(text) {
+    const names = [];
+    for (const line of (text || '').split('\n').slice(2)) {
+        const colon = line.indexOf(':');
+        if (colon < 0)
+            continue;
+        const name = line.slice(0, colon).trim();
+        if (name)
+            names.push(name);
+    }
+    return names;
+}
+
+// All counters by interface name, including virtual ones, so an explicit
+// selection can measure exactly what it names.
+export function parseNetworkCounters(text) {
+    const counters = new Map();
+    for (const line of (text || '').split('\n').slice(2)) {
+        const colon = line.indexOf(':');
+        if (colon < 0)
+            continue;
+        const name = line.slice(0, colon).trim();
+        const fields = line.slice(colon + 1).trim().split(/\s+/);
+        if (name && fields.length >= 9) {
+            counters.set(name, {
+                received: Number.parseInt(fields[0], 10) || 0,
+                transmitted: Number.parseInt(fields[8], 10) || 0,
+            });
+        }
+    }
+    return counters;
 }
 
 export function parseNetwork(text) {
@@ -495,15 +530,16 @@ export class StatsProvider {
     }
 
     // Resolves the updated snapshot. Fields not in `needs` keep their last
-    // value. Overlapping calls share one sample.
-    sample(needs) {
-        this._sampling ??= this._sample(needs).finally(() => {
+    // value. `interfaces` names the network interfaces whose counters and
+    // rates this sample should include. Overlapping calls share one sample.
+    sample(needs, {interfaces = []} = {}) {
+        this._sampling ??= this._sample(needs, interfaces).finally(() => {
             this._sampling = null;
         });
         return this._sampling;
     }
 
-    async _sample(needs) {
+    async _sample(needs, interfaces = []) {
         const {read} = this._io;
         const want = field => needs.has(field);
         const none = Promise.resolve(null);
@@ -524,6 +560,8 @@ export class StatsProvider {
         return this._timer('sample', () => {
             const now = monotonicSeconds();
             const snapshot = {...this._snapshot};
+            if (!want('network'))
+                snapshot.networkInterfaces = Object.create(null);
             if (want('cpu')) {
                 const cpu = parseCpuTimes(stat);
                 const last = this._last.cpu;
@@ -560,6 +598,30 @@ export class StatsProvider {
                         ? Math.max(0, counters.transmitted - last.transmitted) / elapsed : 0,
                 };
                 this._last.network = {...counters, time: now};
+
+                // Per-interface counters use the same single read. The
+                // physical aggregate above stays unchanged; a widget that
+                // named interfaces gets exactly those, virtual or not.
+                const byName = parseNetworkCounters(netdev);
+                const lastInterfaces = this._last.interfaceCounters;
+                const interfaceElapsed = lastInterfaces ? now - lastInterfaces.time : 0;
+                const networkInterfaces = Object.create(null);
+                for (const name of interfaces) {
+                    // A selected name that is absent still gets a zero sample
+                    // every tick, so its history keeps the same length and
+                    // chronology as the interfaces that are present.
+                    const current = byName.get(name) ?? {received: 0, transmitted: 0};
+                    const previous = lastInterfaces?.counters.get(name);
+                    networkInterfaces[name] = {
+                        ...current,
+                        received_per_second: previous && interfaceElapsed > 0
+                            ? Math.max(0, current.received - previous.received) / interfaceElapsed : 0,
+                        transmitted_per_second: previous && interfaceElapsed > 0
+                            ? Math.max(0, current.transmitted - previous.transmitted) / interfaceElapsed : 0,
+                    };
+                }
+                snapshot.networkInterfaces = networkInterfaces;
+                this._last.interfaceCounters = {time: now, counters: byName};
             }
             if (want('disk_io')) {
                 const last = this._last.disks;

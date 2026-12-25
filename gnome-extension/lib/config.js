@@ -23,7 +23,7 @@ export const WIDGET_DEFAULTS = {
         title: 'Disk', refresh: 30, options: {path: '/', show_bar: true},
     },
     network: {
-        title: 'Network', refresh: 2, options: {show_bar: false},
+        title: 'Network', refresh: 2, options: {show_bar: false, interfaces: []},
     },
     battery: {
         title: 'Battery', refresh: 30, options: {show_bar: true},
@@ -131,6 +131,7 @@ export const LIST_OPTIONS = {
     teams: [/^[A-Za-z0-9]{1,6}$/, 'a team abbreviation such as BOS'],
     entities: [/^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/, 'an entity ID such as sensor.outside_temperature'],
     parcels: [/^(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}$/u, 'a tracking number, optionally label=NUMBER'],
+    interfaces: [/^[A-Za-z0-9_.-]{1,32}$/, 'an interface name'],
 };
 export const TEXT_PATTERNS = {
     plugin: [/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/, 'a plugin id'],

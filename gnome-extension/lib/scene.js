@@ -243,9 +243,11 @@ export class Scene {
         this.history = new History();
         this._entries = new Map();
         this._needs = new Set();
+        this._networkInterfaces = [];
         this._freshNeeds = false;
         this._sampling = false;
         this._lastSample = -Infinity;
+        this._generation = 0;
         this._destroyed = false;
         this._factor = 1;
     }
@@ -272,11 +274,29 @@ export class Scene {
     // lastUpdate}; owners may attach their own fields). Cards are updated
     // within the tick budget; the rest are due at the next tick.
     setConfig(config) {
+        this._generation++;
         const enabled = config.widgets.filter(widget => widget.enabled);
         const needs = needsFor(enabled.map(widget => widget.type));
         if ([...needs].some(field => !this._needs.has(field)))
             this._freshNeeds = true;
         this._needs = needs;
+        // One sample serves every network card, so ask for the union of the
+        // interfaces the enabled network widgets selected. Each card later
+        // sums its own selection from snapshot.networkInterfaces.
+        const interfaces = new Set();
+        for (const widget of enabled) {
+            if (widget.type !== 'network')
+                continue;
+            for (const name of widget.options.interfaces ?? [])
+                interfaces.add(name);
+        }
+        // A removed interface must not keep its old graph if it is selected
+        // again later. Unchanged selections keep their history.
+        for (const name of this._networkInterfaces) {
+            if (!interfaces.has(name))
+                this.history.clearInterface(name);
+        }
+        this._networkInterfaces = [...interfaces].sort();
         this._entries = new Map(enabled.map(widget =>
             [widget.id, {widget, model: null, height: 0, lastUpdate: -Infinity}]));
         return this.entries();
@@ -313,14 +333,23 @@ export class Scene {
             this._sampling = true;
             this._lastSample = nowMs;
             const needs = this._needs;
-            this._stats.sample(needs).then(snapshot => {
+            const generation = this._generation;
+            this._stats.sample(needs, {interfaces: this._networkInterfaces}).then(snapshot => {
                 if (this._destroyed)
                     return;
-                this.history.record(snapshot, needs);
-                if (this._freshNeeds) { // show the first real values at once
-                    this._freshNeeds = false;
-                    for (const entry of this._entries.values())
-                        this.update(entry);
+                // A config change while the read was in flight may have
+                // cleared history or selected different interfaces. Do not
+                // let the stale sample repopulate it; the next tick records
+                // against the current configuration.
+                if (generation === this._generation) {
+                    this.history.record(snapshot, needs);
+                    if (needs.has('network'))
+                        this.history.recordInterfaces(snapshot.networkInterfaces);
+                    if (this._freshNeeds) { // show the first real values at once
+                        this._freshNeeds = false;
+                        for (const entry of this._entries.values())
+                            this.update(entry);
+                    }
                 }
             }).catch(error => {
                 this._onError(`Widgetry: could not sample statistics: ${error}`);
@@ -385,6 +414,25 @@ export class Scene {
         }
     }
 
+    // Sums same-named per-interface series. Series can have different lengths
+    // when an interface was selected later; missing samples count as zero.
+    _sumInterfaceHistory(prefix, names) {
+        const series = names.map(name => this.history.get(`${prefix}:${name}`));
+        const length = Math.max(0, ...series.map(values => values.length));
+        // Align the newest samples: an interface selected later has fewer
+        // points, and its missing history belongs at the oldest end.
+        const offsets = series.map(values => length - values.length);
+        const sums = [];
+        for (let index = 0; index < length; index++) {
+            let sum = 0;
+            series.forEach((values, seriesIndex) => {
+                sum += values[index - offsets[seriesIndex]] ?? 0;
+            });
+            sums.push(sum);
+        }
+        return sums;
+    }
+
     // Rebuilds one entry's model and height. Returns true when something the
     // renderer draws changed, so callers can skip a repaint.
     _build(entry) {
@@ -395,6 +443,23 @@ export class Scene {
             extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
         if (widget.type === 'fact')
             extras.fact = dailyFact(options.category);
+        if (widget.type === 'network' && options.interfaces?.length) {
+            const selected = [...new Set(options.interfaces)];
+            const network = {received: 0, transmitted: 0,
+                received_per_second: 0, transmitted_per_second: 0};
+            for (const name of selected) {
+                const counters = this._stats.snapshot.networkInterfaces?.[name];
+                if (!counters)
+                    continue;
+                for (const key of Object.keys(network))
+                    network[key] += counters[key] ?? 0;
+            }
+            extras.network = network;
+            extras.networkHistory = {
+                down: this._sumInterfaceHistory('net_down', selected),
+                up: this._sumInterfaceHistory('net_up', selected),
+            };
+        }
         if (widget.type === 'weather' || widget.type === 'wind')
             extras.weather = this._weather?.get(widget) ?? null;
         extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));

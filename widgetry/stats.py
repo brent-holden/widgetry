@@ -86,19 +86,52 @@ def is_virtual_interface(name: str) -> bool:
     return name.strip().lower().startswith(VIRTUAL_INTERFACE_PREFIXES)
 
 
-def read_network(proc_root: Path | str = "/proc") -> NetworkCounters:
-    received = 0
-    transmitted = 0
+def _network_counters(proc_root: Path | str) -> dict[str, NetworkCounters]:
+    counters: dict[str, NetworkCounters] = {}
     for line in _read_text(Path(proc_root) / "net" / "dev").splitlines()[2:]:
         if ":" not in line:
             continue
         interface, remainder = line.split(":", 1)
+        name = interface.strip()
+        fields = remainder.split()
+        if name and len(fields) >= 9:
+            counters[name] = NetworkCounters(
+                received=int(fields[0]), transmitted=int(fields[8])
+            )
+    return counters
+
+
+def read_network_interfaces(
+    proc_root: Path | str = "/proc", interfaces: tuple[str, ...] | list[str] = ()
+) -> dict[str, NetworkCounters]:
+    """Counters by interface name, including virtual ones.
+
+    With no names, every interface is returned. With names, exactly those
+    that exist are returned, in the requested order.
+    """
+
+    counters = _network_counters(proc_root)
+    if not interfaces:
+        return counters
+    return {name: counters[name] for name in interfaces if name in counters}
+
+
+def read_network(
+    proc_root: Path | str = "/proc", interfaces: tuple[str, ...] | list[str] = ()
+) -> NetworkCounters:
+    if interfaces:
+        selected = read_network_interfaces(proc_root, interfaces).values()
+        return NetworkCounters(
+            received=sum(counter.received for counter in selected),
+            transmitted=sum(counter.transmitted for counter in selected),
+        )
+    received = 0
+    transmitted = 0
+    for interface, counters in _network_counters(proc_root).items():
         if is_virtual_interface(interface):
             continue
-        fields = remainder.split()
-        if len(fields) >= 9:
-            received += int(fields[0])
-            transmitted += int(fields[8])
+        received += counters.received
+        transmitted += counters.transmitted
     return NetworkCounters(received=received, transmitted=transmitted)
 
 

@@ -1,7 +1,9 @@
 // Statistics sampling with an in-memory filesystem (PARITY_PLAN.md 4.6).
+import GLib from 'gi://GLib';
+
 import {
-    GpuReader, SNAPSHOT_FIELDS, StatsProvider, emptySnapshot, needsFor, parseNetwork, parseProcessStat,
-    topProcesses,
+    GpuReader, SNAPSHOT_FIELDS, StatsProvider, emptySnapshot, needsFor, parseNetwork,
+    parseNetworkCounters, parseNetworkInterfaces, parseProcessStat, topProcesses,
 } from '../../gnome-extension/lib/stats.js';
 import {WIDGET_DEFAULTS} from '../../gnome-extension/lib/config.js';
 import {History, viewModel} from '../../gnome-extension/lib/render.js';
@@ -148,6 +150,146 @@ describe('StatsProvider.sample', () => {
         assertEqual(parseNetwork(text), {received: 1000, transmitted: 2000});
     });
 
+    it('lists and parses per-interface counters, including virtual ones', () => {
+        const text = [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            '    lo: 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0',
+            '  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0',
+            '   wg0: 5000 0 0 0 0 0 0 0 6000 0 0 0 0 0 0 0',
+            'docker0: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+        ].join('\n');
+        assertEqual(parseNetworkInterfaces(text), ['lo', 'eth0', 'wg0', 'docker0']);
+        const counters = parseNetworkCounters(text);
+        assertEqual(counters.get('eth0'), {received: 1000, transmitted: 2000});
+        assertEqual(counters.get('wg0'), {received: 5000, transmitted: 6000});
+        assertEqual(counters.get('docker0'), {received: 10, transmitted: 10});
+    });
+
+    it('samples exactly the requested interfaces, including virtual ones', async () => {
+        const netdev = (eth0, wlan0, wg0) => [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            '    lo: 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0',
+            `  eth0: ${eth0} 0 0 0 0 0 0 0 ${eth0 * 2} 0 0 0 0 0 0 0`,
+            ` wlan0: ${wlan0} 0 0 0 0 0 0 0 ${wlan0 * 2} 0 0 0 0 0 0 0`,
+            `   wg0: ${wg0} 0 0 0 0 0 0 0 ${wg0 * 2} 0 0 0 0 0 0 0`,
+        ].join('\n');
+        const fs = new FakeFs(system({'/proc/net/dev': netdev(1000, 3000, 5000)}));
+        const provider = new StatsProvider(fs.io);
+        const needs = needsFor(['network']);
+        const first = await provider.sample(needs, {interfaces: ['eth0', 'wg0']});
+        // The aggregate still excludes wg0.
+        assertEqual(first.network, {
+            received: 4000, transmitted: 8000,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        assertEqual(Object.keys(first.networkInterfaces).sort(), ['eth0', 'wg0']);
+        assertEqual(first.networkInterfaces.eth0, {
+            received: 1000, transmitted: 2000,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        assertEqual(first.networkInterfaces.wg0, {
+            received: 5000, transmitted: 10000,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+
+        fs.files['/proc/net/dev'] = netdev(3000, 4000, 9000);
+        const previousAt = GLib.get_monotonic_time() / 1e6 - 2;
+        provider._last.interfaceCounters.time = previousAt;
+        const second = await provider.sample(needs, {interfaces: ['eth0', 'wg0']});
+        const elapsed = provider._last.interfaceCounters.time - previousAt;
+        assert(Math.abs(second.networkInterfaces.eth0.received_per_second - 2000 / elapsed) < 1e-9);
+        assert(Math.abs(second.networkInterfaces.wg0.received_per_second - 4000 / elapsed) < 1e-9);
+        assert(Math.abs(second.networkInterfaces.wg0.transmitted_per_second - 8000 / elapsed) < 1e-9);
+        // wlan0 stayed out of the explicit selection.
+        assert(!Object.hasOwn(second.networkInterfaces, 'wlan0'));
+        assertEqual(second.network.received, 7000);
+
+        // A selected-but-absent name still gets a zero sample, so its
+        // history keeps the same length and chronology as present names.
+        const missing = await provider.sample(needs, {interfaces: ['eth0', 'missing0']});
+        assertEqual(Object.keys(missing.networkInterfaces).sort(), ['eth0', 'missing0']);
+        assertEqual(missing.networkInterfaces.missing0, {
+            received: 0, transmitted: 0,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        const missingHistory = new History();
+        missingHistory.recordInterfaces(missing.networkInterfaces);
+        assertEqual(missingHistory.get('net_down:missing0'), [0]);
+        assertEqual(missingHistory.get('net_up:missing0'), [0]);
+    });
+
+    it('keeps the physical aggregate and no per-interface entries for an empty selection', async () => {
+        const text = [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            '    lo: 1 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0',
+            '  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0',
+            ' wlan0: 3000 0 0 0 0 0 0 0 4000 0 0 0 0 0 0 0',
+            '   wg0: 5000 0 0 0 0 0 0 0 6000 0 0 0 0 0 0 0',
+            'docker0: 10 0 0 0 0 0 0 0 10 0 0 0 0 0 0 0',
+        ].join('\n');
+        const fs = new FakeFs(system({'/proc/net/dev': text}));
+        const provider = new StatsProvider(fs.io);
+        const needs = needsFor(['network']);
+
+        const automatic = await provider.sample(needs);
+        assertEqual(automatic.network, {
+            received: 4000, transmitted: 6000,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        assertEqual(Object.keys(automatic.networkInterfaces), []);
+
+        // Explicit names are exact, including loopback and VPN tunnels, and
+        // leave out physical interfaces that were not named.
+        const selected = await provider.sample(needs, {interfaces: ['lo', 'wg0']});
+        assertEqual(Object.keys(selected.networkInterfaces).sort(), ['lo', 'wg0']);
+        assertEqual(selected.networkInterfaces.lo, {
+            received: 1, transmitted: 1,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        assertEqual(selected.networkInterfaces.wg0, {
+            received: 5000, transmitted: 6000,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        // The aggregate stays physical even when a selection is present.
+        assertEqual(selected.network, automatic.network);
+    });
+
+    it('keeps an interface named __proto__ as data, not a prototype', async () => {
+        const text = [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            '  __proto__: 7 0 0 0 0 0 0 0 9 0 0 0 0 0 0 0',
+            '  eth0: 1000 0 0 0 0 0 0 0 2000 0 0 0 0 0 0 0',
+        ].join('\n');
+        const fs = new FakeFs(system({'/proc/net/dev': text}));
+        const counters = parseNetworkCounters(text);
+        assert(counters.has('__proto__'));
+        assertEqual(counters.get('__proto__'), {received: 7, transmitted: 9});
+        const provider = new StatsProvider(fs.io);
+        const snapshot = await provider.sample(needsFor(['network']), {interfaces: ['__proto__']});
+        assert(Object.hasOwn(snapshot.networkInterfaces, '__proto__'));
+        assertEqual(snapshot.networkInterfaces.__proto__, {
+            received: 7, transmitted: 9,
+            received_per_second: 0, transmitted_per_second: 0,
+        });
+        const history = new History();
+        history.recordInterfaces(snapshot.networkInterfaces);
+        assertEqual(history.get('net_down:__proto__'), [0]);
+        assertEqual(history.get('net_up:__proto__'), [0]);
+    });
+
+    it('drops per-interface data from samples that did not need network', async () => {
+        const fs = new FakeFs(system());
+        const provider = new StatsProvider(fs.io);
+        const network = await provider.sample(needsFor(['network']), {interfaces: ['eth0']});
+        assert(Object.hasOwn(network.networkInterfaces, 'eth0'));
+        const cpuOnly = await provider.sample(needsFor(['cpu']));
+        assertEqual(cpuOnly.networkInterfaces, {});
+    });
+
     it('shares one sample between overlapping calls', async () => {
         const fs = new FakeFs(system());
         const provider = new StatsProvider(fs.io);
@@ -230,6 +372,35 @@ describe('StatsProvider.processes', () => {
         const rows = provider.processes({sort: 'cpu', count: 3, group: false});
         assert(rows[0].cpu > 0, 'expected CPU use on the second scan');
         assertEqual(parseProcessStat('1 (kworker/0:1) I 2 0 0 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 1 0 0'), null);
+    });
+});
+
+describe('network history selection', () => {
+    it('accepts the same network_history shapes as render.py', () => {
+        const widget = {id: 'n', type: 'network', title: 'N', options: {interfaces: ['eth0']}};
+        const snapshot = emptySnapshot();
+        const history = new History();
+        history.push('net_down', 9);
+        history.push('net_up', 8);
+        const aggregate = viewModel(widget, snapshot, history);
+        assertEqual([aggregate.history, aggregate.historyUp], [[9], [8]]);
+        const fromHistory = viewModel(widget, snapshot, history, {networkHistory: history});
+        assertEqual([fromHistory.history, fromHistory.historyUp], [[9], [8]]);
+        const nullAliases = viewModel(widget, snapshot, history, {networkHistory: {
+            down: null, net_down: [1], up: null, net_up: [2],
+        }});
+        assertEqual([nullAliases.history, nullAliases.historyUp], [[1], [2]]);
+        for (const extra of [
+            {down: [1], up: [2]}, {net_down: [1], net_up: [2]},
+            {received: [1], transmitted: [2]}, [[1], [2]],
+        ]) {
+            const model = viewModel(widget, snapshot, history, {networkHistory: extra});
+            assertEqual([model.history, model.historyUp], [[1], [2]]);
+        }
+        for (const extra of [{}, [1, 2], 'invalid']) {
+            const model = viewModel(widget, snapshot, history, {networkHistory: extra});
+            assertEqual([model.history, model.historyUp], [[], []]);
+        }
     });
 });
 

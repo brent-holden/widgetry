@@ -35,6 +35,7 @@ from widgetry.render import (
     view_model,
     wind_model,
 )
+from widgetry.stats import format_rate
 
 PROJECT = Path(__file__).resolve().parents[1]
 
@@ -57,6 +58,53 @@ def history() -> History:
     for index in range(70):
         result.record({**SNAPSHOT, "cpu": {**SNAPSHOT["cpu"], "percent": index % 100}})
     return result
+
+
+def test_network_view_model_uses_explicit_selection_and_history():
+    widget = Widget.create("network")
+    model = view_model(
+        widget, SNAPSHOT, history(),
+        network={"received_per_second": 5, "transmitted_per_second": 7},
+        network_history={"down": [1, 2], "up": [3, 4]},
+    )
+    assert model["value"] == format_rate(5)
+    assert model["primary"] == format_rate(7)
+    assert model["history"] == [1, 2]
+    assert model["history_up"] == [3, 4]
+
+    # No override: the aggregate snapshot and ordinary history stay in use.
+    aggregate = view_model(widget, SNAPSHOT, history())
+    assert aggregate["value"] == format_rate(SNAPSHOT["network"]["received_per_second"])
+    assert aggregate["history"] == history().get("net_down")
+
+
+def test_network_history_shapes_match_the_js_renderer():
+    widget = Widget.create("network")
+    hist = history()
+    from_history = view_model(widget, SNAPSHOT, hist, network_history=hist)
+    assert from_history["history"] == hist.get("net_down")
+    assert from_history["history_up"] == hist.get("net_up")
+
+    null_aliases = view_model(
+        widget, SNAPSHOT, hist,
+        network_history={"down": None, "net_down": [1], "up": None, "net_up": [2]},
+    )
+    assert null_aliases["history"] == [1]
+    assert null_aliases["history_up"] == [2]
+
+    for extra in (
+        {"down": [1], "up": [2]},
+        {"net_down": [1], "net_up": [2]},
+        {"received": [1], "transmitted": [2]},
+        ([1], [2]),
+    ):
+        model = view_model(widget, SNAPSHOT, hist, network_history=extra)
+        assert model["history"] == [1]
+        assert model["history_up"] == [2]
+    for extra in ({}, [1, 2], "invalid"):
+        model = view_model(widget, SNAPSHOT, hist, network_history=extra)
+        assert model["history"] == []
+        assert model["history_up"] == []
 
 
 @pytest.mark.parametrize("kind", list(WIDGET_TYPES))

@@ -182,6 +182,40 @@ class History:
             self.push("disk_write", disk["write_per_second"])
 
 
+def _history_series(value: Any) -> list[Any]:
+    return list(value) if isinstance(value, (list, tuple)) else []
+
+
+def _aliased(mapping: dict[str, Any], *keys: str) -> Any:
+    """The first non-None value, so an explicit null falls through to an alias."""
+
+    for key in keys:
+        if key in mapping and mapping[key] is not None:
+            return mapping[key]
+    return None
+
+
+def _network_history(network_history: Any, history: History) -> tuple[list[float], list[float]]:
+    """The down/up series for a selected-interface network card.
+
+    ``network_history`` is ``{"down": [...], "up": [...]}`` (or a pair of
+    lists) when the caller has per-interface history; otherwise the ordinary
+    aggregate series is used.
+    """
+
+    if network_history is None:
+        return history.get("net_down"), history.get("net_up")
+    if isinstance(network_history, History):
+        return network_history.get("net_down"), network_history.get("net_up")
+    if isinstance(network_history, dict):
+        down = _aliased(network_history, "down", "net_down", "received")
+        up = _aliased(network_history, "up", "net_up", "transmitted")
+        return _history_series(down), _history_series(up)
+    if isinstance(network_history, (tuple, list)) and len(network_history) == 2:
+        return _history_series(network_history[0]), _history_series(network_history[1])
+    return [], []
+
+
 def view_model(
     widget: Any,
     snapshot: dict[str, Any],
@@ -191,6 +225,8 @@ def view_model(
     clock_format: str | None = None,
     weather: dict[str, Any] | None = None,
     data: Any = None,
+    network: dict[str, Any] | None = None,
+    network_history: Any = None,
 ) -> dict[str, Any]:
     """Return the text and numbers a card displays (no drawing).
 
@@ -291,13 +327,14 @@ def view_model(
         else:
             model.update(layout="big", value="No sensor", primary="Thermal zones unavailable")
     elif kind == "network":
-        network = snapshot["network"]
+        selected = network if network is not None else snapshot["network"]
+        history_down, history_up = _network_history(network_history, history)
         model.update(
             layout="network",
-            value=format_rate(network["received_per_second"]),
-            primary=format_rate(network["transmitted_per_second"]),
-            history=history.get("net_down"),
-            history_up=history.get("net_up"),
+            value=format_rate(selected.get("received_per_second", 0)),
+            primary=format_rate(selected.get("transmitted_per_second", 0)),
+            history=history_down,
+            history_up=history_up,
         )
     elif kind == "uptime":
         model.update(

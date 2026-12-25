@@ -150,6 +150,11 @@ export class History {
         return (this._values.get(key) || []).slice();
     }
 
+    clearInterface(name) {
+        this._values.delete(`net_down:${name}`);
+        this._values.delete(`net_up:${name}`);
+    }
+
     // Records the series for the snapshot fields in `needs` (all by default).
     record(snapshot, needs = null) {
         const want = field => !needs || needs.has(field);
@@ -166,10 +171,45 @@ export class History {
             this.push('disk_write', snapshot.disk_io.write_per_second);
         }
     }
+
+    // Per-interface network series, keyed like net_down/net_up so a card can
+    // graph exactly the interfaces it selected.
+    recordInterfaces(interfaces) {
+        const entries = interfaces instanceof Map
+            ? [...interfaces]
+            : Object.entries(interfaces ?? {});
+        for (const [name, counters] of entries) {
+            this.push(`net_down:${name}`, counters.received_per_second);
+            this.push(`net_up:${name}`, counters.transmitted_per_second);
+        }
+    }
 }
 
 function pad2(value) {
     return String(value).padStart(2, '0');
+}
+
+function historySeries(value) {
+    return Array.isArray(value) ? value : [];
+}
+
+// The selected-interface history a caller supplied, or the aggregate series
+// when none was supplied. Accepts the same shapes as render.py:
+// {down, up} (plus aliases), or a [down, up] pair. Explicit but malformed
+// values mean empty history, not a fallback to the aggregate.
+function selectedNetworkHistory(extra, history) {
+    if (extra === undefined || extra === null || extra instanceof History)
+        return {down: history.get('net_down'), up: history.get('net_up')};
+    let down;
+    let up;
+    if (Array.isArray(extra)) {
+        if (extra.length === 2)
+            [down, up] = extra;
+    } else if (typeof extra === 'object') {
+        down = extra.down ?? extra.net_down ?? extra.received;
+        up = extra.up ?? extra.net_up ?? extra.transmitted;
+    }
+    return {down: historySeries(down), up: historySeries(up)};
 }
 
 export function viewModel(widget, snapshot, history, extras = {}) {
@@ -295,15 +335,19 @@ export function viewModel(widget, snapshot, history, extras = {}) {
         }
         break;
     }
-    case 'network':
+    case 'network': {
+        const network = extras.network ?? snapshot.network;
+        const {down: historyDown, up: historyUp} = selectedNetworkHistory(
+            extras.networkHistory, history);
         Object.assign(model, {
             layout: 'network',
-            value: formatRate(snapshot.network.received_per_second),
-            primary: formatRate(snapshot.network.transmitted_per_second),
-            history: history.get('net_down'),
-            historyUp: history.get('net_up'),
+            value: formatRate(network.received_per_second),
+            primary: formatRate(network.transmitted_per_second),
+            history: historyDown,
+            historyUp,
         });
         break;
+    }
     case 'uptime':
         Object.assign(model, {
             value: formatDuration(snapshot.uptime),
