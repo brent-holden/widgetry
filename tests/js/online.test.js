@@ -297,6 +297,73 @@ describe('imapStatus', () => {
     }));
 });
 
+describe('weather provider', () => {
+    const fakeProvider = {
+        id: 'fake',
+        name: 'Fake',
+        forecastUrl: () => 'https://fake.invalid/forecast',
+        parseForecast: () => ({}),
+        geocodingUrl: () => 'https://fake.invalid/geocode',
+        parseGeocoding: () => [],
+        airQualityUrl: (latitude, longitude) =>
+            `https://fake.invalid/air?lat=${latitude}&lon=${longitude}`,
+        parseAirQuality: raw => ({
+            fake: JSON.parse(new TextDecoder().decode(raw)).marker === 'fake-air' ? 'air' : 'wrong',
+        }),
+        cloudsUrl: (latitude, longitude) =>
+            `https://fake.invalid/clouds?lat=${latitude}&lon=${longitude}`,
+        parseClouds: raw => (
+            JSON.parse(new TextDecoder().decode(raw)).marker === 'fake-clouds' ? [[123, 4]] : []),
+    };
+
+    it('uses the injected provider for air quality and stargazing', networked(async () => {
+        const {fetch, calls} = fakeFetch({
+            [`GET ${fakeProvider.airQualityUrl(1, 2)}`]: [[200, new TextEncoder().encode(
+                '{"marker":"fake-air"}')]],
+            [`GET ${fakeProvider.cloudsUrl(1, 2)}`]: [[200, new TextEncoder().encode(
+                '{"marker":"fake-clouds"}')]],
+        });
+        const online = new Online(() => {}, {fetch, weatherProvider: fakeProvider});
+        const air = await settle(online, card('air_quality', {latitude: 1, longitude: 2}));
+        assertEqual(air, {fake: 'air'});
+        const clouds = await settle(online, card('stargazing', {latitude: 1, longitude: 2}));
+        assertEqual(clouds, [[123, 4]]);
+        assertEqual(calls.map(call => call.url), [
+            fakeProvider.airQualityUrl(1, 2), fakeProvider.cloudsUrl(1, 2),
+        ]);
+        online.destroy();
+    }));
+
+    it('uses Open-Meteo for air quality and stargazing by default', networked(async () => {
+        const {fetch, calls} = fakeFetch({
+            [`GET ${sources.airQualityUrl(1, 2)}`]: [[200, new TextEncoder().encode(
+                '{"current":{"us_aqi":7}}')]],
+            [`GET ${sources.cloudsUrl(1, 2)}`]: [[200, new TextEncoder().encode(
+                '{"hourly":{"time":[1],"cloud_cover":[20]}}')]],
+        });
+        const online = new Online(() => {}, {fetch});
+        const air = await settle(online, card('air_quality', {latitude: 1, longitude: 2}));
+        assertEqual(air.us_aqi, 7);
+        const clouds = await settle(online, card('stargazing', {latitude: 1, longitude: 2}));
+        assertEqual(clouds, [[1, 20]]);
+        assertEqual(calls.map(call => call.url), [
+            sources.airQualityUrl(1, 2), sources.cloudsUrl(1, 2),
+        ]);
+        online.destroy();
+    }));
+
+    it('treats a null weather provider as Open-Meteo', networked(async () => {
+        const {fetch} = fakeFetch({
+            [`GET ${sources.airQualityUrl(1, 2)}`]: [[200, new TextEncoder().encode(
+                '{"current":{"us_aqi":7}}')]],
+        });
+        const online = new Online(() => {}, {fetch, weatherProvider: null});
+        const air = await settle(online, card('air_quality', {latitude: 1, longitude: 2}));
+        assertEqual(air.us_aqi, 7);
+        online.destroy();
+    }));
+});
+
 describe('pinned redirects', () => {
     it('follows allow-listed hops only and leaves other callers automatic', networked(async () => {
         const server = httpServer();

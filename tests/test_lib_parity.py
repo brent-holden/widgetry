@@ -102,3 +102,64 @@ def test_geocoding_matches_weather_py(tmp_path):
     python = [parse_geocoding(json.loads(path.read_text())) for path in fixtures]
     assert js["places"] == python
     assert [len(places) for places in python] == [1, 3, 3]  # malformed, portland, unicode
+
+
+WEATHER_URL_CASES = {
+    "forecast": [
+        [52.52, 13.405, "celsius"],
+        [52.52, -13.405, "fahrenheit"],
+        [0, 0, "celsius"],
+    ],
+    "geocoding": GEOCODING_NAMES,
+    "coordinates": [[45.52345, -122.67621], [52.52, 13.405], [-33.86, 151.21]],
+    "keys": [
+        [52.52, -13.405, "celsius", None],
+        [52.52, -13.405, "celsius", "fake"],
+        [1, 2, "fahrenheit", "acme"],
+    ],
+    "payload": {
+        "current": {
+            "temperature_2m": -3.4, "apparent_temperature": -7.0,
+            "relative_humidity_2m": 81, "weather_code": 71, "is_day": 0,
+            "wind_speed_10m": 14.2, "wind_direction_10m": 315, "wind_gusts_10m": 22,
+        },
+        "daily": {
+            "time": ["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"],
+            "weather_code": [71, 3, 0, 61],
+            "temperature_2m_max": [-1.0, 2.5, 4.0, 6.1],
+            "temperature_2m_min": [-6.0, -2.0, -1.5, 1.2],
+        },
+        "hourly": {
+            "time": ["2026-12-24T12:00", "2026-12-24T13:00"],
+            "wind_speed_10m": [12.5, 14],
+            "wind_direction_10m": [315, 320],
+            "wind_gusts_10m": [25, None],
+        },
+    },
+}
+
+
+def test_open_meteo_urls_and_cache_keys_match_weather_py(tmp_path):
+    from widgetry import sources, weather
+
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        pytest.skip("gjs is not installed")
+    cases = tmp_path / "weather_cases.json"
+    cases.write_text(json.dumps(WEATHER_URL_CASES))
+    result = subprocess.run(
+        [gjs, "-m", str(PROJECT / "tests" / "weather_urls.js"), str(cases)],
+        cwd=PROJECT, capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    js = json.loads(result.stdout)
+    python = {
+        "forecast": [weather.forecast_url(*case) for case in WEATHER_URL_CASES["forecast"]],
+        "geocoding": [weather.geocoding_url(name) for name in WEATHER_URL_CASES["geocoding"]],
+        "air": [sources.air_quality_url(*case) for case in WEATHER_URL_CASES["coordinates"]],
+        "clouds": [sources.clouds_url(*case) for case in WEATHER_URL_CASES["coordinates"]],
+        "keys": [weather.cache_key(lat, lon, units, {"id": provider_id} if provider_id else None)
+                 for lat, lon, units, provider_id in WEATHER_URL_CASES["keys"]],
+        "parsedForecast": weather.parse_forecast(
+            WEATHER_URL_CASES["payload"], "celsius", 1234),
+    }
+    assert js == python

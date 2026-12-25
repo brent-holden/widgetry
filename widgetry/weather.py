@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __version__
+from . import __version__, sources
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -98,11 +98,17 @@ def cache_dir() -> Path:
     return (Path(base) if base else Path.home() / ".cache") / "widgetry" / "weather"
 
 
-def cache_key(latitude: float, longitude: float, units: str) -> str:
-    return f"{latitude:.3f}_{longitude:.3f}_{units}".replace("-", "m")
+def cache_key(latitude: float, longitude: float, units: str,
+              provider: dict[str, Any] | None = None) -> str:
+    provider = OPEN_METEO if provider is None else provider
+    key = f"{latitude:.3f}_{longitude:.3f}_{units}".replace("-", "m")
+    provider_id = provider.get("id") if isinstance(provider, dict) else None
+    if not provider_id or provider_id == OPEN_METEO["id"]:
+        return key
+    return f"{key}_{provider_id}"
 
 
-def forecast_url(latitude: float, longitude: float, units: str) -> str:
+def _open_meteo_forecast_url(latitude: float, longitude: float, units: str) -> str:
     query = {
         "latitude": f"{latitude:.4f}",
         "longitude": f"{longitude:.4f}",
@@ -119,7 +125,7 @@ def forecast_url(latitude: float, longitude: float, units: str) -> str:
     return f"{FORECAST_URL}?{urllib.parse.urlencode(query)}"
 
 
-def geocoding_url(name: str, count: int = 6) -> str:
+def _open_meteo_geocoding_url(name: str, count: int = 6) -> str:
     query = {"name": name, "count": str(count), "language": "en", "format": "json"}
     return f"{GEOCODING_URL}?{urllib.parse.urlencode(query)}"
 
@@ -130,7 +136,7 @@ def _number(value: Any) -> float | None:
     return float(value)
 
 
-def parse_forecast(payload: Any, units: str, fetched_at: float | None = None) -> dict[str, Any]:
+def _open_meteo_parse_forecast(payload: Any, units: str, fetched_at: float | None = None) -> dict[str, Any]:
     """Convert an Open-Meteo forecast response into Widgetry's weather dict."""
 
     if not isinstance(payload, dict) or not isinstance(payload.get("current"), dict):
@@ -188,7 +194,7 @@ def parse_forecast(payload: Any, units: str, fetched_at: float | None = None) ->
     }
 
 
-def parse_geocoding(payload: Any) -> list[dict[str, Any]]:
+def _open_meteo_parse_geocoding(payload: Any) -> list[dict[str, Any]]:
     results = payload.get("results") if isinstance(payload, dict) else None
     places = []
     for item in results or []:
@@ -211,6 +217,39 @@ def parse_geocoding(payload: Any) -> list[dict[str, Any]]:
             }
         )
     return places
+
+
+# The provider interface, mirroring lib/weatherproviders.js. Open-Meteo is the
+# only shipped backend and remains the default; the module-level functions
+# below are compatibility wrappers around it.
+OPEN_METEO: dict[str, Any] = {
+    "id": "open-meteo",
+    "name": "Open-Meteo",
+    "forecast_url": _open_meteo_forecast_url,
+    "parse_forecast": _open_meteo_parse_forecast,
+    "geocoding_url": _open_meteo_geocoding_url,
+    "parse_geocoding": _open_meteo_parse_geocoding,
+    "air_quality_url": sources.air_quality_url,
+    "parse_air_quality": sources.parse_air_quality,
+    "clouds_url": sources.clouds_url,
+    "parse_clouds": sources.parse_clouds,
+}
+
+
+def forecast_url(latitude: float, longitude: float, units: str) -> str:
+    return OPEN_METEO["forecast_url"](latitude, longitude, units)
+
+
+def geocoding_url(name: str, count: int = 6) -> str:
+    return OPEN_METEO["geocoding_url"](name, count)
+
+
+def parse_forecast(payload: Any, units: str, fetched_at: float | None = None) -> dict[str, Any]:
+    return OPEN_METEO["parse_forecast"](payload, units, fetched_at)
+
+
+def parse_geocoding(payload: Any) -> list[dict[str, Any]]:
+    return OPEN_METEO["parse_geocoding"](payload)
 
 
 Fetcher = Callable[[str], bytes]
@@ -249,17 +288,26 @@ def _json(fetch: Fetcher | None, url: str) -> Any:
         raise WeatherError("unexpected response from the weather service") from exc
 
 
-def search(name: str, fetch: Fetcher | None = None) -> list[dict[str, Any]]:
+def search(name: str, fetch: Fetcher | None = None, *args,
+           provider: dict[str, Any] = OPEN_METEO) -> list[dict[str, Any]]:
+    # ``provider`` may also be passed positionally after ``fetch``.
+    if args:
+        if len(args) > 1:
+            raise TypeError(f"search() takes at most 3 arguments ({len(args) + 2} given)")
+        provider = args[0]
+    provider = OPEN_METEO if provider is None else provider
     name = name.strip()
     if not name:
         raise WeatherError("enter a city name")
     if len(name) > 120:
         raise WeatherError("the city name is too long")
-    return parse_geocoding(_json(fetch, geocoding_url(name)))
+    return provider["parse_geocoding"](_json(fetch, provider["geocoding_url"](name, 6)))
 
 
-def read_cache(latitude: float, longitude: float, units: str) -> dict[str, Any] | None:
-    path = cache_dir() / f"{cache_key(latitude, longitude, units)}.json"
+def read_cache(latitude: float, longitude: float, units: str,
+               provider: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    provider = OPEN_METEO if provider is None else provider
+    path = cache_dir() / f"{cache_key(latitude, longitude, units, provider)}.json"
     try:
         if path.stat().st_size > MAX_RESPONSE_BYTES:
             return None
@@ -271,35 +319,65 @@ def read_cache(latitude: float, longitude: float, units: str) -> dict[str, Any] 
     return data
 
 
-def write_cache(latitude: float, longitude: float, units: str, data: dict[str, Any]) -> None:
+def write_cache(latitude: float, longitude: float, units: str, data: dict[str, Any],
+                provider: dict[str, Any] | None = None) -> None:
     from .model import atomic_write
 
-    path = cache_dir() / f"{cache_key(latitude, longitude, units)}.json"
+    provider = OPEN_METEO if provider is None else provider
+    path = cache_dir() / f"{cache_key(latitude, longitude, units, provider)}.json"
     try:
         atomic_write(path, (json.dumps(data) + "\n").encode("utf-8"), mode=0o644)
     except OSError:
         pass  # The cache is an optimisation only.
 
 
-def current(latitude: float, longitude: float, units: str, *,
+def _is_default_provider(provider: dict[str, Any] | None) -> bool:
+    return provider is None or (
+        isinstance(provider, dict) and provider.get("id") == OPEN_METEO["id"]
+    )
+
+
+def _read_cache(latitude: float, longitude: float, units: str,
+                provider: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    # Keep the historical three-argument call for Open-Meteo (tests replace it).
+    if _is_default_provider(provider):
+        return read_cache(latitude, longitude, units)
+    return read_cache(latitude, longitude, units, provider)
+
+
+def _write_cache(latitude: float, longitude: float, units: str, data: dict[str, Any],
+                 provider: dict[str, Any] | None = None) -> None:
+    if _is_default_provider(provider):
+        write_cache(latitude, longitude, units, data)
+    else:
+        write_cache(latitude, longitude, units, data, provider)
+
+
+def current(latitude: float, longitude: float, units: str, *args,
             fetch: Fetcher | None = None, now: float | None = None,
-            force: bool = False) -> dict[str, Any]:
+            force: bool = False,
+            provider: dict[str, Any] = OPEN_METEO) -> dict[str, Any]:
     """Fresh cached weather, or a new lookup. Raises WeatherError."""
 
+    if args:
+        if len(args) > 1:
+            raise TypeError(f"current() takes at most 4 arguments ({len(args) + 3} given)")
+        provider = args[0]
+    provider = OPEN_METEO if provider is None else provider
     moment = time.time() if now is None else now
-    cached = read_cache(latitude, longitude, units)
+    cached = _read_cache(latitude, longitude, units, provider)
     if not force and cached and moment - cached.get("fetched_at", 0) < FRESH_SECONDS:
         return cached
     try:
-        data = parse_forecast(
-            _json(fetch, forecast_url(latitude, longitude, units)), units, moment
+        data = provider["parse_forecast"](
+            _json(fetch, provider["forecast_url"](latitude, longitude, units)), units, moment
         )
     except WeatherError:
         if cached:
             cached["stale"] = True
             return cached
         raise
-    write_cache(latitude, longitude, units, data)
+    _write_cache(latitude, longitude, units, data, provider)
     return data
 
 
@@ -323,10 +401,12 @@ class WeatherCache:
 
     def __init__(self, on_update: Callable[[], None],
                  dispatch: Callable[..., Any] | None = None,
-                 fetch: Fetcher | None = None):
+                 fetch: Fetcher | None = None,
+                 provider: dict[str, Any] = OPEN_METEO):
         self._on_update = on_update
         self._dispatch = dispatch or (lambda function, *args: function(*args))
         self._fetch = fetch
+        self._provider = OPEN_METEO if provider is None else provider
         self._data: dict[str, dict[str, Any]] = {}
         self._inflight: set[str] = set()
         self._cache_loading: set[str] = set()
@@ -345,7 +425,7 @@ class WeatherCache:
         if latitude is None or longitude is None:
             return None
         units = resolve_units(options.get("units", "auto"))
-        key = cache_key(latitude, longitude, units)
+        key = cache_key(latitude, longitude, units, self._provider)
         self._refresh_after[key] = max(
             FRESH_SECONDS, float(getattr(widget, "refresh", FRESH_SECONDS)))
         data = self._data.get(key)
@@ -363,7 +443,7 @@ class WeatherCache:
         def worker() -> None:
             self._dispatch(
                 self._finish_cache, key, latitude, longitude, units,
-                read_cache(latitude, longitude, units),
+                _read_cache(latitude, longitude, units, self._provider),
             )
 
         threading.Thread(target=worker, name="widgetry-weather-cache", daemon=True).start()
@@ -393,7 +473,8 @@ class WeatherCache:
 
         def worker() -> None:
             try:
-                data = current(latitude, longitude, units, fetch=self._fetch, force=True)
+                data = current(latitude, longitude, units, fetch=self._fetch, force=True,
+                               provider=self._provider)
             except WeatherError:
                 data = None
             self._dispatch(self._finish, key, data)

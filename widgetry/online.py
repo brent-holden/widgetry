@@ -25,7 +25,7 @@ import urllib.request
 from typing import Any, Callable
 
 from . import credentials, sources
-from .weather import USER_AGENT
+from .weather import OPEN_METEO, USER_AGENT
 
 TIMEOUT = 15
 MAX_REPLY = 2 * 1024 * 1024
@@ -317,10 +317,13 @@ def _ok(status: int | None) -> bool:
 class Online:
     """Data for every type in livecards.TYPES except next_meeting."""
 
-    def __init__(self, background: Any, fetch: Fetcher = http, imap: Callable[..., Any] | None = None):
+    def __init__(self, background: Any, fetch: Fetcher = http,
+                 imap: Callable[..., Any] | None = None,
+                 provider: dict[str, Any] = OPEN_METEO):
         self._background = background
         self._fetch = fetch
         self._imap = imap or imap_status
+        self._weather_provider = OPEN_METEO if provider is None else provider
         self._pihole_sids: dict[str, str] = {}
         self._plugin_refresh: dict[str, int] = {}
 
@@ -386,9 +389,10 @@ class Online:
     def _air_quality(self, widget, options):
         if options["latitude"] is None:
             return None
-        url = sources.air_quality_url(options["latitude"], options["longitude"])
+        provider = self._weather_provider
+        url = provider["air_quality_url"](options["latitude"], options["longitude"])
         return self._get(f"air_quality:{url}", widget,
-                         lambda: sources.parse_air_quality(self._body(url)), minimum=600.0)
+                         lambda: provider["parse_air_quality"](self._body(url)), minimum=600.0)
 
     def _radar(self, widget, options):
         if options["latitude"] is None:
@@ -431,8 +435,10 @@ class Online:
     def _stargazing(self, widget, options):
         if options["latitude"] is None:
             return None
-        url = sources.clouds_url(options["latitude"], options["longitude"])
-        return self._get(f"clouds:{url}", widget, lambda: sources.parse_clouds(self._body(url)), minimum=900.0)
+        provider = self._weather_provider
+        url = provider["clouds_url"](options["latitude"], options["longitude"])
+        return self._get(f"clouds:{url}", widget,
+                         lambda: provider["parse_clouds"](self._body(url)), minimum=900.0)
 
     def _transit(self, widget, options):
         provider, stop = options["provider"], options["stop"]
