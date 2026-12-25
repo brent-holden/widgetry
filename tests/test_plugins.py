@@ -5,9 +5,12 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import http.server
 import json
 import shutil
+import socket
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -136,13 +139,204 @@ def test_cli_install_list_update_remove(capsys, monkeypatch):
     assert cli.main(["plugin", "remove", "status-file"]) == 1
 
 
+class _PluginHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        parsed = urlsplit(self.path)
+        self.server.hits.append(parsed.path)
+        if parsed.path == "/index.json":
+            body = json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": [
+                {"id": "demo", "name": "Demo",
+                 "manifest": f"http://127.0.0.1:{self.server.server_address[1]}/manifest.json",
+                 "sha256": ""}]}).encode()
+            self._reply(200, body)
+        elif parsed.path == "/cross-entry-index":
+            # The index itself is same-host, but its entry points at a manifest
+            # URL that redirects off the declared host.
+            body = json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": [
+                {"id": "demo", "name": "Demo",
+                 "manifest": f"http://127.0.0.1:{self.server.server_address[1]}/cross-manifest",
+                 "sha256": ""}]}).encode()
+            self._reply(200, body)
+        elif parsed.path == "/manifest.json":
+            self._reply(200, b'{"api": 1}')
+        elif parsed.path == "/ok":
+            self._reply(200, b'{"hits": []}')
+        elif parsed.path == "/redirect":
+            self._reply(302, location=parse_qs(parsed.query).get("to", ["/ok"])[0])
+        elif parsed.path == "/same-index":
+            self._reply(302, location="/index.json")
+        elif parsed.path == "/cross-index":
+            self._reply(302, location=f"http://localhost:{self.server.server_address[1]}/index.json")
+        elif parsed.path == "/same-manifest":
+            self._reply(302, location="/manifest.json")
+        elif parsed.path == "/cross-manifest":
+            self._reply(302, location=f"http://localhost:{self.server.server_address[1]}/manifest.json")
+        elif parsed.path == "/userinfo-manifest":
+            # Multi-"@" authority: the check and urllib must not disagree
+            # about which host this names.
+            self._reply(302, location=(
+                f"http://127.0.0.1:{self.server.server_address[1]}"
+                f"@localhost:{self.server.server_address[1]}/manifest.json"))
+        else:
+            self._reply(404)
+
+    def _reply(self, status, body=b"", location=None):
+        self.send_response(status)
+        if location is not None:
+            self.send_header("Location", location)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+def _plugin_server():
+    server = http.server.HTTPServer(("127.0.0.1", 0), _PluginHandler)
+    server.hits = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _loopback_works(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def test_fetch_and_index_redirects_are_pinned(monkeypatch):
+    monkeypatch.delenv("WIDGETRY_WEATHER_OFFLINE", raising=False)
+    monkeypatch.delenv("WIDGETRY_NO_HOST_ACCESS", raising=False)
+    server = _plugin_server()
+    try:
+        port = server.server_address[1]
+        if not _loopback_works(port):
+            pytest.skip("no loopback network here")
+        base = f"http://127.0.0.1:{port}"
+        assert [entry["id"] for entry in plugins.read_index(f"{base}/same-index")] == ["demo"]
+        before = server.hits.count("/index.json")
+        with pytest.raises(plugins.PluginError, match="redirected to an undeclared host"):
+            plugins.read_index(f"{base}/cross-index")
+        assert server.hits.count("/index.json") == before
+
+        payload, origin = plugins.fetch(f"{base}/same-manifest")
+        assert payload == b'{"api": 1}' and origin == f"{base}/same-manifest"
+        before = server.hits.count("/manifest.json")
+        with pytest.raises(plugins.PluginError, match="redirected to an undeclared host"):
+            plugins.fetch(f"{base}/cross-manifest")
+        assert server.hits.count("/manifest.json") == before
+
+        # Installing by id pins the manifest to the index entry's host.
+        payload, origin = plugins.fetch("demo", index_url=f"{base}/index.json")
+        assert payload == b'{"api": 1}' and origin == "index:demo"
+
+        # An index entry whose manifest URL redirects off its own host is
+        # refused too; the target is never requested.
+        before = server.hits.count("/manifest.json")
+        with pytest.raises(plugins.PluginError, match="redirected to an undeclared host"):
+            plugins.fetch("demo", index_url=f"{base}/cross-entry-index")
+        assert server.hits.count("/manifest.json") == before
+
+        with pytest.raises(plugins.PluginError, match="redirected to an undeclared host"):
+            plugins.fetch(f"{base}/userinfo-manifest")
+        assert server.hits.count("/manifest.json") == before
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_cli_install_reports_a_blocked_redirect_cleanly(capsys, monkeypatch):
+    for name in ("WIDGETRY_WEATHER_OFFLINE", "WIDGETRY_NO_HOST_ACCESS"):
+        monkeypatch.delenv(name, raising=False)
+    server = _plugin_server()
+    try:
+        port = server.server_address[1]
+        if not _loopback_works(port):
+            pytest.skip("no loopback network here")
+        assert cli.main(["plugin", "install", f"http://127.0.0.1:{port}/cross-manifest"]) == 1
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err.strip() == "widgetry: redirected to an undeclared host"
+        assert "Traceback" not in captured.err
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_plugin_runtime_follows_only_declared_hosts(monkeypatch):
+    for name in ("WIDGETRY_WEATHER_OFFLINE", "WIDGETRY_NO_HOST_ACCESS"):
+        monkeypatch.delenv(name, raising=False)
+    server = _plugin_server()
+    try:
+        port = server.server_address[1]
+        if not _loopback_works(port):
+            pytest.skip("no loopback network here")
+        host = f"127.0.0.1:{port}"
+        manifest = example("hacker-news")
+        manifest.update(id="loopback", name="Loopback")
+        manifest["permissions"] = {"hosts": [host]}
+        manifest["source"] = {"type": "http-json", "url": f"http://{host}/redirect?to=/ok"}
+        plugins.install(json.dumps(manifest).encode(), "test")
+        fetcher = Online(None)
+        widget = Widget.create("plugin", options={"plugin": "loopback", "settings": {}})
+        assert _fetch_now(fetcher, widget)["json"] == {"hits": []}
+
+        # A redirect to another name for the same machine is still a
+        # different host, so it is refused and never requested.
+        manifest["source"]["url"] = (
+            f"http://{host}/redirect?to=http://localhost:{port}/ok")
+        plugins.install(json.dumps(manifest).encode(), "test")
+        before = server.hits.count("/ok")
+        data = _fetch_now(fetcher, widget)
+        assert data["error"] == "blocked"
+        assert server.hits.count("/ok") == before
+        from widgetry import livecards
+
+        model = livecards.model("plugin", widget.options, {}, None, None, data, None)
+        assert model["value"] == "Redirect blocked"
+        plugins.remove("loopback")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_direct_manifest_fetch_uses_idna_2008(monkeypatch):
+    for name in ("WIDGETRY_WEATHER_OFFLINE", "WIDGETRY_NO_HOST_ACCESS"):
+        monkeypatch.delenv(name, raising=False)
+    server = _plugin_server()
+    try:
+        port = server.server_address[1]
+        if not _loopback_works(port):
+            pytest.skip("no loopback network here")
+        real_getaddrinfo = socket.getaddrinfo
+
+        def fake_getaddrinfo(host, port_, *args, **kwargs):
+            return real_getaddrinfo("127.0.0.1" if host == "xn--bcher-kva.example" else host,
+                                   port_, *args, **kwargs)
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+        payload, _origin = plugins.fetch(f"http://bücher.example:{port}/manifest.json")
+        assert payload == b'{"api": 1}'
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_editor_side_fetches_only_reviewed_plugins(tmp_path, monkeypatch):
     for name in ("WIDGETRY_WEATHER_OFFLINE", "WIDGETRY_NO_HOST_ACCESS"):
         monkeypatch.delenv(name, raising=False)
     calls = []
+    allowed = []
 
-    def fetch(url, headers=None):
+    def fetch(url, headers=None, allowed_hosts=None):
         calls.append(url)
+        allowed.append(allowed_hosts)
         return 200, json.dumps({"hits": [{"title": "A", "points": 3, "num_comments": 1, "author": "x",
                                           "objectID": "9"}]}).encode()
 
@@ -154,10 +348,32 @@ def test_editor_side_fetches_only_reviewed_plugins(tmp_path, monkeypatch):
 
     data = _fetch_now(online, widget)
     assert calls == ["https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"]
+    assert allowed == [["hn.algolia.com"]]  # the fetch is pinned to the reviewed hosts
     model = livecards.model("plugin", widget.options, {}, None, None, data, None)
     assert model["rows"][0]["label"] == "A" and model["rows"][0]["link"].endswith("id=9")
     plugins.remove("hacker-news")
     assert _fetch_now(online, widget) == {"error": "no-plugin", "updated_at": pytest.approx(_now(), abs=60)}
+
+
+def test_plugin_redirect_refusal_is_a_clean_failure(tmp_path, monkeypatch):
+    for name in ("WIDGETRY_WEATHER_OFFLINE", "WIDGETRY_NO_HOST_ACCESS"):
+        monkeypatch.delenv(name, raising=False)
+    from widgetry import online as online_module
+
+    def fetch(url, headers=None, allowed_hosts=None):
+        raise online_module.RedirectBlocked(url)
+
+    online = Online(None, fetch=fetch)
+    widget = Widget.create("plugin", options={"plugin": "hacker-news", "settings": {}})
+    payload = (PROJECT / "plugins" / "hacker-news" / "manifest.json").read_bytes()
+    plugins.install(payload, "test")
+    from widgetry import livecards
+
+    data = _fetch_now(online, widget)
+    assert data["error"] == "blocked"
+    model = livecards.model("plugin", widget.options, {}, None, None, data, None)
+    assert model["value"] == "Redirect blocked"
+    plugins.remove("hacker-news")
 
 
 def _now():

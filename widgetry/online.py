@@ -17,6 +17,7 @@ import json
 import os
 import socket
 import ssl
+import string
 import time
 import urllib.error
 import urllib.parse
@@ -40,22 +41,226 @@ class Offline(Exception):
     """Network access is disabled (tests)."""
 
 
+class RedirectBlocked(Exception):
+    """A redirect left the hosts a plugin declared (redirect pinning)."""
+
+
+_glib = None
+
+
+def _idna_ascii(host: str) -> str | None:
+    """IDNA 2008 ASCII for a host, matching GLib/libsoup (the JS runtime).
+
+    Python's built-in ``idna`` codec is IDNA 2003 (``faß`` -> ``fass``),
+    while GLib uses IDNA 2008 (``faß`` -> ``xn--fa-hia``). Use GLib so both
+    runtimes accept and request the same name; fall back to the stdlib only
+    where PyGObject is unavailable.
+    """
+
+    global _glib
+    if _glib is None:
+        try:
+            import gi
+
+            gi.require_version("GLib", "2.0")
+            from gi.repository import GLib
+
+            _glib = GLib
+        except (ImportError, ValueError):
+            _glib = False
+    if _glib:
+        try:
+            return _glib.hostname_to_ascii(host) or None
+        except Exception:
+            return None
+    try:
+        return host.encode("idna").decode("ascii")
+    except (UnicodeError, ValueError):
+        return None
+
+
+def _host_port(host: str, port: int | None) -> str | None:
+    """Normalized host[:port]: IDNA 2008 ASCII, lower-case, numeric port.
+
+    An absent port stays distinct from an explicit one, so a declared
+    ``example.com`` does not implicitly allow ``example.com:443``.
+    """
+
+    ascii_host = _idna_ascii(host)
+    if not ascii_host:
+        return None
+    ascii_host = ascii_host.lower()
+    if ":" in ascii_host:  # IPv6 literal
+        ascii_host = f"[{ascii_host}]"
+    return f"{ascii_host}:{port}" if port is not None else ascii_host
+
+
+def _allowed_host(entry) -> str | None:
+    """Normalize a host[:port] allow-list entry, or None if it is not one."""
+
+    try:
+        parts = urllib.parse.urlsplit(f"//{entry}")
+        if parts.username is not None or parts.password is not None:
+            return None
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            return None
+        if parts.hostname is None:
+            return None
+        return _host_port(parts.hostname, parts.port)
+    except (TypeError, ValueError):
+        return None
+
+
+def _raw_host(parts) -> str:
+    """The authority's host as written, without userinfo or port."""
+
+    netloc = parts.netloc.rsplit("@", 1)[-1]
+    if netloc.startswith("["):
+        end = netloc.find("]")
+        return netloc[1:end] if end >= 0 else netloc
+    return netloc.rsplit(":", 1)[0] if ":" in netloc else netloc
+
+
+def _request_target(target: str) -> str | None:
+    """The URL to hand to urllib for a validated redirect target.
+
+    The host is IDNA 2008 ASCII (the form the allow-list uses), the port is
+    numeric, and the path/query are UTF-8 percent-encoded like GLib's URI
+    serializer. This avoids urllib's iso-8859-1 re-quoting of the Location,
+    which used to turn a Unicode IDN into ``b%FCcher...`` before validation.
+    """
+
+    try:
+        parts = urllib.parse.urlsplit(target)
+        if parts.username is not None or parts.password is not None:
+            return None
+        raw_host = _raw_host(parts)
+        # GLib preserves case for plain ASCII host names but lower-cases
+        # IDN/punycode; mirror that in the request URL.
+        host = raw_host if raw_host.isascii() and not raw_host.lower().startswith("xn--") \
+            else _idna_ascii(raw_host)
+        if not host:
+            return None
+        if ":" in host:  # IPv6 literal
+            host = f"[{host}]"
+        port = parts.port
+        netloc = f"{host}:{port}" if port is not None else host
+        path = urllib.parse.quote(parts.path, encoding="utf-8", safe=string.punctuation)
+        query = urllib.parse.quote(parts.query, encoding="utf-8", safe=string.punctuation)
+        fragment = urllib.parse.quote(parts.fragment, encoding="utf-8", safe=string.punctuation)
+    except (TypeError, ValueError, UnicodeError):
+        return None
+    return urllib.parse.urlunsplit((parts.scheme, netloc, path, query, fragment))
+
+
+def redirect_target(current: str, location: str, allowed_hosts) -> str | None:
+    """The URL a redirect may follow, or None when policy refuses it.
+
+    Relative locations resolve against ``current``. The candidate is compared
+    as a normalized host[:port] (IDNA 2008 ASCII, lower-case, numeric port),
+    so a declared ``example.com`` does not implicitly allow ``example.com:443``.
+    Userinfo is refused outright: urllib's ``Request.host`` keeps the whole
+    authority, so a multi-``@`` URL must not pass the allow-list while the
+    HTTP stack uses a different host. https -> http downgrades are refused.
+    The returned URL is the normalized request target (IDNA ASCII host,
+    numeric port, UTF-8 quoted path).
+    """
+
+    if not isinstance(location, str) or not location.strip():
+        return None
+    try:
+        target = urllib.parse.urljoin(current, location)
+        parts = urllib.parse.urlsplit(target)
+        base = urllib.parse.urlsplit(current)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https"):
+        return None
+    if base.scheme == "https" and parts.scheme == "http":
+        return None
+    if parts.username is not None or parts.password is not None:
+        return None
+    if parts.hostname is None:
+        return None
+    candidate = _host_port(parts.hostname, port)
+    if candidate is None:
+        return None
+    allowed = {_allowed_host(item) for item in allowed_hosts or []}
+    if candidate not in allowed:
+        return None
+    return _request_target(target)
+
+
+class _PinnedRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only while every hop stays in ``allowed_hosts``.
+
+    The raw ``Location`` is validated before urllib can quote it, and the
+    request uses that validated, normalized target. This keeps the policy
+    check and the URL handed to the HTTP stack identical, including for
+    Unicode IDNs.
+    """
+
+    def __init__(self, allowed_hosts):
+        super().__init__()
+        self.allowed_hosts = tuple(allowed_hosts)
+        self.hops = 0
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        location = headers.get("location")
+        if location is None:
+            location = headers.get("uri")
+        if location is None or not location.strip():
+            # No redirect: let the default handler surface the 3xx response.
+            return None
+        target = redirect_target(req.full_url, location, self.allowed_hosts)
+        if target is None:
+            raise RedirectBlocked(location)
+        self.hops += 1
+        if self.hops > 5:
+            raise RedirectBlocked(target)
+        request = super().redirect_request(req, fp, code, msg, headers, target)
+        fp.read()
+        fp.close()
+        return self.parent.open(request, timeout=req.timeout)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
 def offline() -> bool:
     return bool(os.environ.get("WIDGETRY_WEATHER_OFFLINE") or os.environ.get("WIDGETRY_NO_HOST_ACCESS"))
 
 
 def http(url: str, *, method: str = "GET", headers: dict[str, str] | None = None,
-         body: bytes | None = None, timeout: float = TIMEOUT) -> tuple[int | None, bytes]:
-    """(HTTP status, body) for an http(s) URL; status None when unreachable."""
+         body: bytes | None = None, timeout: float = TIMEOUT,
+         allowed_hosts=None) -> tuple[int | None, bytes]:
+    """(HTTP status, body) for an http(s) URL; status None when unreachable.
+
+    With ``allowed_hosts``, redirects are followed manually (at most five
+    hops) and only while every hop stays on one of those hosts; a refused
+    hop raises :class:`RedirectBlocked`.
+    """
 
     if offline():
         raise Offline(url)
     if not sources.is_http_url(url):
         return None, b""
+    if allowed_hosts is not None:
+        # Use the same IDNA 2008/normalized target for the request as for the
+        # policy check (urllib would otherwise use IDNA 2003 for the socket).
+        target = _request_target(url)
+        if target is None:
+            return None, b""
+        url = target
     request = urllib.request.Request(url, data=body, method=method,
                                      headers={"User-Agent": USER_AGENT, **(headers or {})})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - http(s) only
+        if allowed_hosts is None:
+            response = urllib.request.urlopen(request, timeout=timeout)  # noqa: S310 - http(s) only
+        else:
+            response = urllib.request.build_opener(_PinnedRedirect(allowed_hosts)).open(
+                request, timeout=timeout)
+        with response:
             return response.status, response.read(MAX_REPLY)
     except urllib.error.HTTPError as error:
         try:
@@ -440,7 +645,11 @@ class Online:
                     url = plugins.source_url(manifest, settings)
                 except plugins.PluginError:
                     return _error("bad-reply")
-                status, body = self._fetch(url, headers={"Accept": "application/json"})
+                try:
+                    status, body = self._fetch(url, headers={"Accept": "application/json"},
+                                               allowed_hosts=manifest["permissions"]["hosts"])
+                except RedirectBlocked:
+                    return _error("blocked")
                 if not _ok(status):
                     return _status_error(status)
                 text = body.decode("utf-8", errors="replace") if isinstance(body, bytes) else body

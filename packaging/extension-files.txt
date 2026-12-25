@@ -15,6 +15,7 @@ lib/credentials.js
 lib/editorlink.js
 lib/facts.js
 lib/gallery.js
+lib/http.js
 lib/io.js
 lib/livecards.js
 lib/online.js

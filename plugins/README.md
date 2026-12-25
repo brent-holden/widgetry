@@ -57,7 +57,10 @@ widgetry plugin install hacker-news         # a name from index.json
 
 - `{"type": "http-json", "url": "…"}`: a GET request expecting JSON.
   `{settings.KEY}` in the address is URL-encoded and may only appear after
-  the host. Redirects are followed, so list only hosts you trust.
+  the host. Redirects are followed for at most 5 hops and only while every
+  hop stays on a host in `permissions.hosts`; a redirect anywhere else is
+  blocked and the card shows "Redirect blocked", so list only hosts you
+  trust.
 - `{"type": "file", "path": "~/…", "format": "json"}`: a local JSON file
   (at most 1 MB). With `"format": "text"`, `data.text` is the text and
   `data.lines` its non-blank lines (up to 50).

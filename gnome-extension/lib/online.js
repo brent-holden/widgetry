@@ -11,6 +11,7 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 import {getSecret} from './credentials.js';
+import {BLOCKED, offline, soupFetch} from './http.js';
 import {decodeText} from './io.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
 import {Throttle} from './providers.js';
@@ -19,8 +20,10 @@ import {formatFixed} from './stats.js';
 import * as sources from './sources.js';
 import {USER_AGENT} from './weather.js';
 
-const MAX_REPLY = 2 * 1024 * 1024;
-const CHUNK = 65536;
+// The HTTP helpers live in lib/http.js; re-export them so existing imports
+// (and tests) keep working.
+export {BLOCKED, offline, redirectTarget, soupFetch} from './http.js';
+
 const MIN_INTERVAL = 60;
 const MAX_FILE = 1024 * 1024;
 const SYNCTHING_CONFIGS = ['.local/state/syncthing/config.xml', '.config/syncthing/config.xml'];
@@ -207,89 +210,7 @@ export async function imapStatus(host, port, username, password, folder, cancell
     }
 }
 
-export function offline() {
-    return Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE') || GLib.getenv('WIDGETRY_NO_HOST_ACCESS'));
-}
-
 const ok = status => status !== null && status >= 200 && status < 300;
-
-// Resolves [status, Uint8Array]; status is null when the host is unreachable.
-// Rejects only when `cancellable` is cancelled.
-export function soupFetch(session, url, {method = 'GET', headers = {}, body = null, cancellable = null} = {}) {
-    if (offline() || !sources.isHttpUrl(url))
-        return Promise.resolve([null, new Uint8Array()]);
-    let message;
-    try {
-        message = Soup.Message.new(method, url);
-    } catch (_error) {
-        message = null;
-    }
-    if (!message)
-        return Promise.resolve([null, new Uint8Array()]);
-    const requestHeaders = message.get_request_headers();
-    for (const [name, value] of Object.entries(headers))
-        requestHeaders.replace(name, value);
-    if (body !== null)
-        message.set_request_body_from_bytes('application/json', new GLib.Bytes(new TextEncoder().encode(body)));
-    return new Promise((resolve, reject) => {
-        session.send_async(message, GLib.PRIORITY_LOW, cancellable, (source, result) => {
-            let stream;
-            try {
-                stream = source.send_finish(result);
-            } catch (error) {
-                if (cancellable?.is_cancelled())
-                    reject(error);
-                else
-                    resolve([null, new Uint8Array()]);
-                return;
-            }
-            const chunks = [];
-            let size = 0;
-            const finish = () => {
-                stream.close_async(GLib.PRIORITY_LOW, null, (closing, closed) => {
-                    try {
-                        closing.close_finish(closed);
-                    } catch (_error) {
-                        // Nothing more to read either way.
-                    }
-                });
-                const all = new Uint8Array(size);
-                let offset = 0;
-                for (const chunk of chunks) {
-                    all.set(chunk, offset);
-                    offset += chunk.length;
-                }
-                resolve([message.get_status(), all]);
-            };
-            const readNext = () => {
-                stream.read_bytes_async(CHUNK, GLib.PRIORITY_LOW, cancellable, (input, read) => {
-                    let data;
-                    try {
-                        data = input.read_bytes_finish(read).toArray();
-                    } catch (error) {
-                        if (cancellable?.is_cancelled())
-                            reject(error);
-                        else
-                            finish();
-                        return;
-                    }
-                    if (!data.length) {
-                        finish();
-                        return;
-                    }
-                    const room = MAX_REPLY - size;
-                    chunks.push(data.length > room ? data.subarray(0, room) : data);
-                    size += Math.min(room, data.length);
-                    if (size >= MAX_REPLY)
-                        finish();
-                    else
-                        readNext();
-                });
-            };
-            readNext();
-        });
-    });
-}
 
 // Data for every type in livecards.js LIVE_TYPES except next_meeting.
 // `fetch(url, options)`, `imap(...)` and `secret(id, name, bound)` are
@@ -692,10 +613,18 @@ export class Online {
                 } catch (_error) {
                     return failure('bad-reply');
                 }
-                const [status, body] = await this._fetch(url, {headers: {Accept: 'application/json'}});
+                const [status, body] = await this._fetch(url, {
+                    headers: {Accept: 'application/json'},
+                    allowedHosts: manifest.permissions.hosts,
+                });
+                if (status === BLOCKED)
+                    return failure('blocked');
                 if (!ok(status))
                     return statusError(status);
-                json = body;
+                const text = decodeText(body);
+                if (manifest.source.format === 'text')
+                    return {manifest, json: textData(text), updated_at: now()};
+                json = text;
             }
             try {
                 return {manifest, json: JSON.parse(json), updated_at: now()};

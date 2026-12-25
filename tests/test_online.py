@@ -6,8 +6,11 @@ written to a temporary XDG_STATE_HOME.
 
 from __future__ import annotations
 
+import http.server
 import json
 import os
+import socket
+import threading
 import types
 
 import pytest
@@ -55,6 +58,216 @@ def private_state(tmp_path, monkeypatch):
     credentials._cache["data"] = None
     yield
     credentials._cache["data"] = None
+
+
+def test_redirect_target_pins_host_port_and_scheme():
+    target = online.redirect_target
+    assert target("https://Example.com/a/b", "../c", ["example.com"]) == "https://Example.com/c"
+    assert target("https://example.com/a", "//evil.example/x", ["example.com"]) is None
+    assert target("https://example.com/a", "https://example.com:443/x", ["example.com"]) is None
+    assert target("https://example.com/a", "https://user@example.com/x", ["example.com"]) is None
+    # urllib keeps the whole authority in Request.host, so userinfo must not
+    # pass the check while the HTTP stack uses a different host.
+    assert target("https://example.com/a", "https://user@evil.example@example.com/x", ["example.com"]) is None
+    assert target("https://example.com/a", "https://example.com@evil.example/x", ["example.com"]) is None
+    assert target("https://example.com/a", "http://example.com/x", ["example.com"]) is None
+    assert target("http://example.com/a", "https://example.com/x", ["example.com"]) == \
+        "https://example.com/x"
+    assert target("https://example.com/a", "file:///etc/passwd", ["example.com"]) is None
+    # Ports and IDNs normalize on both sides of the comparison, and the
+    # returned target is the normalized request URL (like GLib's serializer).
+    assert target("https://example.com/a", "https://example.com:0443/x", ["example.com:0443"]) == \
+        "https://example.com:443/x"
+    assert target("https://example.com/a", "https://bücher.example/x", ["xn--bcher-kva.example"]) == \
+        "https://xn--bcher-kva.example/x"
+    assert target("https://example.com/a", "https://bücher.example/x", ["bücher.example"]) == \
+        "https://xn--bcher-kva.example/x"
+    assert target("https://example.com/a", "https://xn--bcher-kva.example/x", ["bücher.example"]) == \
+        "https://xn--bcher-kva.example/x"
+    assert target("https://example.com/a", "https://faß.example/x", ["xn--fa-hia.example"]) == \
+        "https://xn--fa-hia.example/x"
+    assert target("https://example.com/a", "https://faß.example/x", ["fass.example"]) is None
+    assert target("https://example.com/a", "https://βόλος.example/x", ["xn--nxasmm1c.example"]) == \
+        "https://xn--nxasmm1c.example/x"
+    assert target("https://example.com/a", "https://example.com:/x", ["example.com"]) == \
+        "https://example.com/x"
+    assert target("https://example.com/a", "", ["example.com"]) is None
+    assert target("https://example.com/a", "   ", ["example.com"]) is None
+
+
+def test_redirect_target_rejects_entries_that_are_not_bare_hosts():
+    target = online.redirect_target
+    current, location = "https://example.com/a", "https://example.com/x"
+    for entry in ("user@example.com", "user:pass@example.com", "example.com/path",
+                  "example.com?query", "example.com#fragment", "example.com:bad", "",
+                  "example.com:443:444"):
+        assert target(current, location, [entry]) is None
+    # The allow-list is normalized too: case, empty port and IPv6 brackets.
+    assert target(current, location, ["EXAMPLE.COM"]) == location
+    assert target(current, location, ["example.com:"]) == location
+    assert target("http://[::1]:8080/a", "http://[::1]:8080/x", ["[::1]:8080"]) == \
+        "http://[::1]:8080/x"
+    # Missing/non-string locations are not redirects; malformed URLs fail closed.
+    assert target(current, None, ["example.com"]) is None
+    assert target(current, 42, ["example.com"]) is None
+    assert target(current, "http://[::1", ["example.com"]) is None
+
+
+class _RedirectHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        parsed = urlsplit(self.path)
+        self.server.hits.append(parsed.path)
+        if parsed.path == "/ok":
+            body = b'{"ok":true}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif parsed.path == "/redirect":
+            to = parse_qs(parsed.query).get("to", ["/ok"])[0]
+            self.send_response(302)
+            self.send_header("Location", to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif parsed.path == "/empty":
+            self.send_response(302)
+            self.send_header("Location", "")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif parsed.path == "/loop":
+            self.send_response(302)
+            self.send_header("Location", "/loop")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif parsed.path == "/status":
+            query = parse_qs(parsed.query)
+            self.send_response(int(query.get("code", ["302"])[0]))
+            self.send_header("Location", query.get("to", ["/ok"])[0])
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif parsed.path == "/file":
+            self.send_response(302)
+            self.send_header("Location", "file:///etc/passwd")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def _loopback_server():
+    server = http.server.HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+    server.hits = []
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _loopback_works(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def test_http_redirect_pinning_loopback(monkeypatch):
+    server = _loopback_server()
+    try:
+        port = server.server_address[1]
+        if not _loopback_works(port):
+            pytest.skip("no loopback network here")
+        base = f"http://127.0.0.1:{port}"
+        host = f"127.0.0.1:{port}"
+
+        # The IDN redirect targets are real host names in the URL, but resolve
+        # them to this loopback server so the actual request path is exercised.
+        real_getaddrinfo = socket.getaddrinfo
+        idn_hosts = {"xn--bcher-kva.example", "xn--fa-hia.example"}
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            return real_getaddrinfo("127.0.0.1" if host in idn_hosts else host, port, *args, **kwargs)
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+        other = _loopback_server()
+        try:
+            assert online.http(f"{base}/ok", allowed_hosts=[host])[0] == 200
+            status, body = online.http(f"{base}/redirect?to=/ok", allowed_hosts=[host])
+            assert (status, json.loads(body)) == (200, {"ok": True})
+
+            before = server.hits.count("/ok")
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/redirect?to=http://localhost:{port}/ok", allowed_hosts=[host])
+            assert server.hits.count("/ok") == before  # no request was made to the target
+
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/redirect?to=http://127.0.0.1:{other.server_address[1]}/ok",
+                            allowed_hosts=[host])
+            assert other.hits == []
+
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/loop", allowed_hosts=[host])
+            assert server.hits.count("/loop") == 6  # initial request + 5 hops
+
+            assert online.http(f"{base}/empty", allowed_hosts=[host])[0] == 302
+
+            # Every redirect status used by the manual handler is followed.
+            for code in (301, 302, 303, 307, 308):
+                status, body = online.http(f"{base}/status?code={code}&to=/ok", allowed_hosts=[host])
+                assert (status, json.loads(body)) == (200, {"ok": True})
+
+            # Non-http(s) targets are refused before any local/file access.
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/file", allowed_hosts=[host])
+
+            # An empty allow-list still permits direct requests, but no hops.
+            assert online.http(f"{base}/ok", allowed_hosts=[])[0] == 200
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/status?code=302&to=/ok", allowed_hosts=[])
+
+            with pytest.raises(online.RedirectBlocked):
+                online.http(f"{base}/redirect?to=http://user@{host}/ok", allowed_hosts=[host])
+
+            # Unicode IDNs must survive urllib's redirect handling: validate
+            # the raw Location, then request the IDNA 2008 (GLib) host.
+            from urllib.parse import quote
+
+            status, body = online.http(
+                f"{base}/redirect?to={quote(f'http://bücher.example:{port}/ok')}",
+                allowed_hosts=[f"xn--bcher-kva.example:{port}"])
+            assert (status, json.loads(body)) == (200, {"ok": True})
+            status, body = online.http(
+                f"{base}/redirect?to={quote(f'http://faß.example:{port}/ok')}",
+                allowed_hosts=[f"xn--fa-hia.example:{port}"])
+            assert (status, json.loads(body)) == (200, {"ok": True})
+            with pytest.raises(online.RedirectBlocked):
+                online.http(
+                    f"{base}/redirect?to={quote(f'http://faß.example:{port}/ok')}",
+                    allowed_hosts=[f"fass.example:{port}"])
+
+            # The initial pinned URL uses the same IDNA 2008 request target,
+            # so the socket cannot fall back to urllib's IDNA 2003.
+            status, body = online.http(f"http://bücher.example:{port}/ok",
+                                       allowed_hosts=[f"xn--bcher-kva.example:{port}"])
+            assert (status, json.loads(body)) == (200, {"ok": True})
+            status, body = online.http(f"http://faß.example:{port}/ok",
+                                       allowed_hosts=[f"faß.example:{port}"])
+            assert (status, json.loads(body)) == (200, {"ok": True})
+
+            # Non-pinned callers keep urllib's automatic redirects.
+            status, body = online.http(f"{base}/redirect?to=http://localhost:{port}/ok")
+            assert (status, json.loads(body)) == (200, {"ok": True})
+        finally:
+            other.shutdown()
+            other.server_close()
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_github_needs_a_token_and_maps_errors():
