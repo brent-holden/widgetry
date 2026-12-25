@@ -47,7 +47,7 @@ gi.require_version("Adw", "1")
 from gi.repository import GLib
 
 from widgetry.application import WidgetryApplication
-from widgetry.model import WIDGET_TYPES, Config, ConfigStore, config_lock, preset_config, save_config
+from widgetry.model import WIDGET_TYPES, Config, ConfigStore, Widget, config_lock, preset_config, save_config
 from widgetry.window import WidgetryWindow
 
 
@@ -83,6 +83,42 @@ x, _y = window.canvas.move_by(
     cpu.widget, clock.x + 5, cpu.y, cpu.width, cpu.height, 0, 0)
 assert x == clock.x
 assert ("x", clock.x) in window.canvas._guides
+
+# Stats sampling and location changes must not block the GTK thread.
+real_snapshot = window.canvas.collector.snapshot
+def slow_snapshot():
+    time.sleep(0.5)
+    return real_snapshot()
+window.canvas.collector.snapshot = slow_snapshot
+started = time.monotonic()
+window.canvas.tick_async()
+assert time.monotonic() - started < 0.2
+pump(1.0)
+window.canvas.collector.snapshot = real_snapshot
+
+weather_widget = Widget.create("weather")
+window.config.add(weather_widget)
+window.selected_id = weather_widget.id
+window._save_store()
+window._refresh_list(weather_widget.id)
+real_tick = window.canvas.tick
+def forbidden_tick():
+    raise AssertionError("synchronous stats sample during location change")
+window.canvas.tick = forbidden_tick
+try:
+    window.set_weather_place(weather_widget.id, {
+        "name": "Testville", "label": "Testville",
+        "latitude": 1.0, "longitude": 2.0,
+    })
+    pump(0.5)
+finally:
+    window.canvas.tick = real_tick
+saved_place = ConfigStore(config_path).load().config.get(weather_widget.id)
+assert saved_place.options["latitude"] == 1.0
+window.config.remove(weather_widget.id)
+window.selected_id = window.config.widgets[0].id
+window._save_store()
+window._refresh_list(window.selected_id)
 
 # Drag the CPU card toward the bottom-left; it must re-anchor to that corner.
 cpu = next(p for p in placements if p.widget.type == "cpu")

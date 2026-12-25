@@ -142,6 +142,19 @@ def test_save_and_load_round_trip(config_file):
     assert store.config.appearance == config.appearance
 
 
+def test_save_snapshot_writes_the_captured_config(config_file):
+    store = ConfigStore(config_file, use_starter=False)
+    store.config.add(Widget.create("clock"))
+    store.save()
+    snapshot = Config.from_dict(store.config.to_dict())
+    store.config.add(Widget.create("cpu"))
+    store.save_snapshot(snapshot)
+    loaded = ConfigStore(config_file).load()
+    assert [w.type for w in loaded.config.widgets] == ["clock"]
+    assert [w.type for w in store.config.widgets] == ["clock", "cpu"]
+    assert store.signature == loaded.signature
+
+
 def test_atomic_save_permissions(config_file):
     save_config(default_config(), config_file)
     mode = stat.S_IMODE(os.stat(config_file).st_mode)

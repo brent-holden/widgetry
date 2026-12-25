@@ -6,9 +6,11 @@ appear on the desktop immediately; there is no separate daemon to manage.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -81,6 +83,10 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._config_reload_source = 0
         # The file this window last loaded or wrote (from the store, never a later stat).
         self._last_disk_signature = store.signature
+        # UI edits save on a worker; explicit operations use _save_store().
+        self._save_lock = threading.Lock()
+        self._save_inflight = False
+        self._save_pending = False
 
         self.set_title(APP_NAME)
         self.set_default_size(1120, 860)
@@ -370,7 +376,10 @@ class WidgetryWindow(Adw.ApplicationWindow):
             self.editor_box.append(status)
             return
         self._build_editor(widget)
-        self._refresh_preview()
+        # The 1 Hz timer refreshes stats; a selection change only needs a
+        # redraw. Sampling /proc and /sys synchronously here froze the editor
+        # for seconds after changing a widget's location.
+        self.canvas.queue_draw()
 
     def _group(self, title: str, description: str = "") -> Adw.PreferencesGroup:
         return Adw.PreferencesGroup(title=title, description=description)
@@ -1235,7 +1244,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
             latitude=round(float(place["latitude"]), 4),
             longitude=round(float(place["longitude"]), 4),
         )
-        self._commit()
+        self._commit_async()
         if widget_id == self.selected_id:
             self._show_selected_widget()
         self.toast(f"Location set to {place.get('label', place['name'])}")
@@ -1404,8 +1413,48 @@ class WidgetryWindow(Adw.ApplicationWindow):
         dialog.present()
 
     def _save_store(self) -> None:
-        self.store.save()
-        self._last_disk_signature = self.store.signature
+        # Serialized with the worker so a synchronous save never races one.
+        with self._save_lock:
+            self.store.save()
+            self._last_disk_signature = self.store.signature
+
+    def _save_store_async(self) -> None:
+        """Save a snapshot off the GTK thread, coalescing rapid edits.
+
+        Lock waits and fsync can stall for seconds on a busy or slow disk;
+        neither belongs on the UI thread.
+        """
+
+        if self._save_inflight:
+            self._save_pending = True
+            return
+        snapshot = copy.deepcopy(self.store.config)
+        self._save_inflight = True
+
+        def worker() -> None:
+            error: ConfigError | None = None
+            try:
+                with self._save_lock:
+                    self.store.save_snapshot(snapshot)
+            except ConfigError as exc:
+                error = exc
+            except Exception as exc:  # noqa: BLE001 - never strand the queue
+                error = ConfigError(f"cannot save {self.store.path}: {exc}")
+            GLib.idle_add(self._save_finished, error)
+
+        threading.Thread(target=worker, name="widgetry-save", daemon=True).start()
+
+    def _save_finished(self, error: ConfigError | None) -> bool:
+        self._save_inflight = False
+        if error is not None:
+            self._save_pending = False
+            self._report_save_error(error)
+        else:
+            self._last_disk_signature = self.store.signature
+            if self._save_pending:
+                self._save_pending = False
+                self._save_store_async()
+        return False  # one-shot when used with GLib.idle_add
 
     def _report_save_error(self, exc: ConfigError) -> None:
         """Toast a failed save. Prefs or the CLI may have written the file
@@ -1429,6 +1478,17 @@ class WidgetryWindow(Adw.ApplicationWindow):
         if refresh_preview:
             self.canvas.queue_draw()
         return True
+
+    def _commit_async(self, *, refresh_preview: bool = True) -> None:
+        """Commit without blocking the GTK thread (location updates).
+
+        Other edits keep the synchronous _commit() semantics their callers
+        expect; location changes are the path that used to freeze.
+        """
+
+        self._save_store_async()
+        if refresh_preview:
+            self.canvas.queue_draw()
 
     # -- External configuration changes ---------------------------------
     def _file_signature(self) -> tuple[int, int, int, int] | None:
@@ -1509,7 +1569,7 @@ class WidgetryWindow(Adw.ApplicationWindow):
 
     # -- Live desktop canvas ---------------------------------------------
     def _refresh_preview(self) -> bool:
-        self.canvas.tick()
+        self.canvas.tick_async()
         return GLib.SOURCE_CONTINUE
 
     def _select_row_for(self, widget_id: str) -> None:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -53,6 +54,7 @@ class Placement:
     y: float
     width: float
     height: float
+    model: dict[str, Any] | None = None
 
 
 def _settings(schema: str) -> Gio.Settings | None:
@@ -263,6 +265,8 @@ class DesktopCanvas(Gtk.DrawingArea):
         self._on_moved = on_moved
         self.selected_id: str | None = None
         self.collector = StatsCollector()
+        self._sample_lock = threading.Lock()
+        self._tick_inflight = False
         self.history = History()
         self.snapshot: dict[str, Any] = self.collector.snapshot()
         self._placements: list[Placement] = []
@@ -298,12 +302,46 @@ class DesktopCanvas(Gtk.DrawingArea):
 
     # -- data ------------------------------------------------------------
     def tick(self) -> None:
-        try:
-            self.snapshot = self.collector.snapshot()
-            self.history.record(self.snapshot)
-        except (OSError, ValueError):
-            pass
+        """Sample system statistics now (synchronous; tests and CLI use)."""
+
+        with self._sample_lock:
+            try:
+                snapshot = self.collector.snapshot()
+            except (OSError, ValueError):
+                snapshot = None
+        if snapshot is not None:
+            self.snapshot = snapshot
+            self.history.record(snapshot)
         self.queue_draw()
+
+    def tick_async(self) -> None:
+        """Sample on a worker thread, coalescing while one is in flight.
+
+        Reading /proc, /sys and thermal zones can stall for seconds on some
+        machines; the editor's timer must never do that on the GTK thread.
+        """
+
+        if self._tick_inflight:
+            return
+        self._tick_inflight = True
+
+        def worker() -> None:
+            with self._sample_lock:
+                try:
+                    snapshot = self.collector.snapshot()
+                except (OSError, ValueError):
+                    snapshot = None
+            GLib.idle_add(self._finish_tick, snapshot)
+
+        threading.Thread(target=worker, name="widgetry-stats", daemon=True).start()
+
+    def _finish_tick(self, snapshot: dict[str, Any] | None) -> bool:
+        self._tick_inflight = False
+        if snapshot is not None:
+            self.snapshot = snapshot
+            self.history.record(snapshot)
+        self.queue_draw()
+        return False  # one-shot when used with GLib.idle_add
 
     def set_selected(self, widget_id: str | None) -> None:
         self.selected_id = widget_id
@@ -376,7 +414,7 @@ class DesktopCanvas(Gtk.DrawingArea):
             card_w = widget.width * scale
             card_h = measure(model, widget.width) * scale
             x, y = card_origin(widget, card_w, card_h, area)
-            result.append(Placement(widget, x, y, card_w, card_h))
+            result.append(Placement(widget, x, y, card_w, card_h, model))
         stacks = stack_placements(result, self.work_area, scale)
         for placement in result:
             stacked = stacks.get(placement.widget.id)
@@ -572,8 +610,10 @@ class DesktopCanvas(Gtk.DrawingArea):
             cr.translate(offset_x + placement.x * scale, offset_y + placement.y * scale)
             factor = scale * config.appearance.scale
             cr.scale(factor, factor)
+            model = (placement.model if placement.model is not None
+                     else self._model(placement.widget))
             draw_card(
-                cr, self._model(placement.widget), placement.widget.width, colors,
+                cr, model, placement.widget.width, colors,
                 selected=placement.widget.id == self.selected_id,
                 backdrop=backdrop.for_card(placement.x, placement.y, config.appearance.scale)
                 if backdrop else None,

@@ -329,25 +329,62 @@ class WeatherCache:
         self._fetch = fetch
         self._data: dict[str, dict[str, Any]] = {}
         self._inflight: set[str] = set()
+        self._cache_loading: set[str] = set()
         self._retry_at: dict[str, float] = {}
+        self._refresh_after: dict[str, float] = {}
 
     def get(self, widget: Any) -> dict[str, Any] | None:
+        """Memory-only lookup: never touches the disk on the UI thread.
+
+        A cache file is read on a worker the first time a place is needed;
+        until it arrives the caller gets None and is redrawn when it lands.
+        """
+
         options = widget.options
         latitude, longitude = options.get("latitude"), options.get("longitude")
         if latitude is None or longitude is None:
             return None
         units = resolve_units(options.get("units", "auto"))
         key = cache_key(latitude, longitude, units)
+        self._refresh_after[key] = max(
+            FRESH_SECONDS, float(getattr(widget, "refresh", FRESH_SECONDS)))
         data = self._data.get(key)
-        cached = read_cache(latitude, longitude, units)
+        if data is None and key not in self._cache_loading:
+            self._load_cached(key, latitude, longitude, units)
+        if data is not None:
+            self._maybe_refresh(key, latitude, longitude, units)
+        return data
+
+    def _load_cached(self, key: str, latitude: float, longitude: float, units: str) -> None:
+        import threading
+
+        self._cache_loading.add(key)
+
+        def worker() -> None:
+            self._dispatch(
+                self._finish_cache, key, latitude, longitude, units,
+                read_cache(latitude, longitude, units),
+            )
+
+        threading.Thread(target=worker, name="widgetry-weather-cache", daemon=True).start()
+
+    def _finish_cache(self, key: str, latitude: float, longitude: float, units: str,
+                      cached: dict[str, Any] | None) -> bool:
+        self._cache_loading.discard(key)
+        data = self._data.get(key)
         if cached and (data is None or cached.get("fetched_at", 0) > data.get("fetched_at", 0)):
-            data = self._data[key] = cached
+            self._data[key] = cached
+            self._on_update()
+        self._maybe_refresh(key, latitude, longitude, units)
+        return False  # one-shot when used with GLib.idle_add
+
+    def _maybe_refresh(self, key: str, latitude: float, longitude: float, units: str) -> None:
+        data = self._data.get(key)
         now = time.time()
-        interval = max(FRESH_SECONDS, float(getattr(widget, "refresh", FRESH_SECONDS)))
+        interval = self._refresh_after.get(key, FRESH_SECONDS)
         stale = data is None or now - data.get("fetched_at", 0) >= interval
         if stale and key not in self._inflight and now >= self._retry_at.get(key, 0):
             self._start(key, latitude, longitude, units)
-        return data
 
     def _start(self, key: str, latitude: float, longitude: float, units: str) -> None:
         import threading
