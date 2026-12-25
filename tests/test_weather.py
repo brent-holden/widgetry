@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -211,6 +212,31 @@ def test_weather_cache_refreshes_in_background():
     assert updates and cache.get(widget)["temperature"] == -3.4
     assert len(service.urls) == 1  # now fresh: no second request
     assert cache.get(Widget.create("weather")) is None  # no city, no request
+
+
+def test_weather_cache_reads_disk_off_the_calling_thread(monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+    threads = []
+
+    def slow_read(latitude, longitude, units):
+        threads.append(threading.current_thread())
+        started.set()
+        release.wait(2)
+        return None
+
+    monkeypatch.setattr(weather, "read_cache", slow_read)
+    cache = WeatherCache(lambda: None, fetch=FakeService())
+    widget = Widget.create("weather", options={
+        "location": "Berlin", "latitude": 52.5, "longitude": 13.4,
+        "units": "celsius", "show_forecast": True,
+    })
+    before = time.monotonic()
+    assert cache.get(widget) is None
+    assert time.monotonic() - before < 0.2  # no disk wait on the caller
+    assert started.wait(1)
+    assert threads[0] is not threading.current_thread()
+    release.set()
 
 
 def test_cli_search_and_add_with_city(tmp_path, monkeypatch, capsys):

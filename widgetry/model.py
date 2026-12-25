@@ -1275,6 +1275,18 @@ class ConfigStore:
         holds it). Raises ConfigConflict, writing nothing, when the file is
         no longer the one this store loaded or last wrote."""
 
+        self._write(self.config, locked=locked, tool=tool)
+
+    def save_snapshot(self, config: Config, *, tool: str = "python-editor") -> None:
+        """Write a previously captured configuration, with save()'s checks.
+
+        The editor uses this from a worker thread so a slow lock or fsync
+        never blocks GTK; the snapshot must not be mutated by the caller.
+        """
+
+        self._write(config, locked=False, tool=tool)
+
+    def _write(self, config: Config, *, locked: bool, tool: str) -> None:
         if self.read_only:
             raise ConfigUnavailable(
                 f"configuration is read-only: {self.load_error or 'load failed'}"
@@ -1286,7 +1298,7 @@ class ConfigStore:
             if path_signature(self.path) != self.signature:
                 raise ConfigConflict("the configuration changed on disk since it was loaded")
             try:
-                self.signature = save_config(self.config, config_target(self.path))
+                self.signature = save_config(config, config_target(self.path))
             except OSError as exc:
                 raise ConfigError(
                     f"cannot save {self.path}: {exc.strerror or exc}"
