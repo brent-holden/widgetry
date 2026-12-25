@@ -39,7 +39,7 @@ from .model import (
     Widget,
 )
 from .canvas import DesktopCanvas, next_open_position
-from .render import measure
+from .render import _font_for, measure
 
 ANCHOR_LABELS = {
     "top-left": "Top left",
@@ -1289,7 +1289,10 @@ class WidgetryWindow(Adw.ApplicationWindow):
         area = self.canvas.work_area(widget.monitor)
 
         def height_of(item: Widget) -> float:
-            return measure(self.canvas._model(item), item.width)
+            frame_scale = getattr(self.canvas, "_frame", (0, 0, 1))[2]
+            font = {**(_font_for(item) or {}),
+                    "output_scale": frame_scale * scale}
+            return measure(self.canvas._model(item), item.width, font)
 
         return next_open_position(
             widget, height_of(widget), self.config.widgets, area, scale, height_of

@@ -78,6 +78,73 @@ def test_widget_appearance_overrides_round_trip_and_validate():
         Widget.create("cpu", opacity=0.1)
 
 
+def test_widget_font_round_trip_and_validate():
+    custom = Widget.create("clock", font_family="Cantarell", font_scale=1.25)
+    restored = Widget.from_dict(json.loads(json.dumps(custom.to_dict())))
+    assert (restored.font_family, restored.font_scale) == ("Cantarell", 1.25)
+    plain = Widget.create("cpu")
+    assert "font_family" not in plain.to_dict()
+    assert "font_scale" not in plain.to_dict()
+    # Empty family means inherit, not an error.
+    assert Widget.from_dict({"id": "f", "type": "clock", "font_family": ""}).font_family is None
+    for changes in (
+        {"font_family": "F" * 101},
+        {"font_family": "Bad\nFamily"},
+        {"font_family": "Bad­Family"},
+        {"font_family": 5},
+        {"font_scale": 0.49},
+        {"font_scale": 2.01},
+        {"font_scale": "1.0"},
+        {"font_scale": True},
+    ):
+        with pytest.raises((ValidationError, SchemaError)):
+            Widget.from_dict({"id": "f", "type": "clock", **changes})
+
+
+def test_widget_font_family_length_counts_code_points():
+    for family in ("F" * 100, "é" * 100, "😀" * 100):
+        restored = Widget.from_dict({"id": "f", "type": "clock", "font_family": family})
+        assert restored.font_family == family
+    for family in ("F" * 101, "é" * 101, "😀" * 101):
+        with pytest.raises((ValidationError, SchemaError)):
+            Widget.from_dict({"id": "f", "type": "clock", "font_family": family})
+
+
+@pytest.mark.parametrize(
+    "char",
+    ["\x00", "\x1f", "\x7f", "\x85", "\xad", "\u061c", "\u180e", "\u200b",
+     "\u202e", "\u2060", "\ufeff"],
+)
+def test_widget_font_family_rejects_control_and_format_characters(char):
+    with pytest.raises((ValidationError, SchemaError)):
+        Widget.from_dict({"id": "f", "type": "clock", "font_family": f"A{char}B"})
+
+
+@pytest.mark.parametrize("family", ["Cantarell", "É", "中文", "😀", "Á", "A B"])
+def test_widget_font_family_accepts_printable_unicode(family):
+    widget = Widget.from_dict({"id": "f", "type": "clock", "font_family": family})
+    assert widget.font_family == family
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf"), True, False])
+def test_widget_font_scale_rejects_non_finite_and_boolean(value):
+    with pytest.raises((ValidationError, SchemaError)):
+        Widget.from_dict({"id": "f", "type": "clock", "font_scale": value})
+    with pytest.raises(ValidationError):
+        Widget.create("clock", font_scale=value)
+
+
+def test_widget_font_nulls_are_omitted():
+    widget = Widget.from_dict(
+        {"id": "f", "type": "clock", "font_family": None, "font_scale": None}
+    )
+    assert widget.font_family is None
+    assert widget.font_scale is None
+    data = widget.to_dict()
+    assert "font_family" not in data
+    assert "font_scale" not in data
+
+
 def test_widget_rejects_unknown_type_and_options():
     with pytest.raises(ValidationError):
         Widget.create("spreadsheet")

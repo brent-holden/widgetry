@@ -111,13 +111,48 @@ def palette(theme: str, accent: str, opacity: float, dark_system: bool = False) 
     }
 
 
+def _zoom_for(width: float, scale: float) -> float:
+    """Whole-card zoom, capped so the logical card stays at least 140px wide."""
+
+    return min(scale, width / 140.0)
+
+
+def _font_for(widget: Any) -> dict[str, Any] | None:
+    """The per-widget font override, or None when it inherits the default."""
+
+    family = getattr(widget, "font_family", None)
+    if not isinstance(family, str) or family == "":
+        family = None
+    scale = getattr(widget, "font_scale", None)
+    if not isinstance(scale, (int, float)) or isinstance(scale, bool):
+        scale = None
+    if family is None and scale is None:
+        return None
+    return {"family": family, "scale": 1.0 if scale is None else float(scale)}
+
+
+_ACTIVE_FONT: dict[str, Any] | None = None
+
+
+def _with_font(font: dict[str, Any] | None, fn):
+    """Run ``fn`` with ``font`` active for every Pango layout it builds."""
+
+    global _ACTIVE_FONT
+    previous = _ACTIVE_FONT
+    _ACTIVE_FONT = font
+    try:
+        return fn()
+    finally:
+        _ACTIVE_FONT = previous
+
+
 def palette_for(widget: Any, appearance: Any, dark_system: bool = False) -> dict[str, Any]:
-    """The global palette, with a widget's optional accent/opacity overrides."""
+    """The global palette, with a widget's optional accent/opacity/font overrides."""
     accent = getattr(widget, "accent", None) or appearance.accent
     opacity = getattr(widget, "opacity", None)
     if opacity is None:
         opacity = appearance.opacity
-    return palette(appearance.theme, accent, opacity, dark_system)
+    return {**palette(appearance.theme, accent, opacity, dark_system), "font": _font_for(widget)}
 
 
 def high_contrast(colors: dict[str, Any]) -> dict[str, Any]:
@@ -683,6 +718,19 @@ def frost(surface, passes: int = 3):
     return current
 
 
+def _zoomed_backdrop(backdrop, scale: float):
+    """The wallpaper tuple in logical coordinates for a zoomed draw."""
+
+    if backdrop is None:
+        return None
+    if len(backdrop) == 5:
+        surface, x, y, scale_x, scale_y = backdrop
+    else:
+        surface, x, y, scale_x = backdrop
+        scale_y = scale_x
+    return (surface, x / scale, y / scale, scale_x / scale, scale_y / scale)
+
+
 def _paint_backdrop(cr, backdrop, width: float, height: float) -> None:
     """Draw the blurred wallpaper inside the card's rounded rectangle.
 
@@ -715,7 +763,10 @@ def _layout(cr, text: str, size: float, weight: int = 400, *, width: float | Non
             markup: bool = False) -> Pango.Layout:
     layout = PangoCairo.create_layout(cr)
     description = Pango.FontDescription.from_string(FONT)
-    description.set_absolute_size(size * Pango.SCALE)
+    if _ACTIVE_FONT and _ACTIVE_FONT.get("family"):
+        description.set_family(_ACTIVE_FONT["family"])
+    scale = _ACTIVE_FONT.get("scale", 1.0) if _ACTIVE_FONT else 1.0
+    description.set_absolute_size(size * scale * Pango.SCALE)
     description.set_weight(Pango.Weight(weight))
     layout.set_font_description(description)
     if width is not None:
@@ -837,21 +888,68 @@ _MEASURE_SURFACE = None
 _MEASURE_CONTEXT = None
 
 
-def measure(model: dict[str, Any], width: float) -> float:
+def measure(model: dict[str, Any], width: float,
+            font: dict[str, Any] | None = None) -> float:
     import cairo
 
     global _MEASURE_SURFACE, _MEASURE_CONTEXT
     if _MEASURE_SURFACE is None:
         _MEASURE_SURFACE = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
         _MEASURE_CONTEXT = cairo.Context(_MEASURE_SURFACE)
-    return card_height(_MEASURE_CONTEXT, model, width)
+    scale = (font or {}).get("scale", 1.0) or 1.0
+    zoom = _zoom_for(width, scale)
+    # The caller applies the global appearance scale on top of the card.
+    # Pango hints at device-pixel resolution, so measure under the same
+    # combined CTM as the real draw; otherwise wrapped text can pick
+    # different line breaks and the measured height is wrong.
+    output_scale = (font or {}).get("output_scale", 1.0) or 1.0
+    ctm_scale = zoom * output_scale
+    if zoom == 1 and scale == 1 and output_scale == 1:
+        return _with_font(font, lambda: card_height(_MEASURE_CONTEXT, model, width))
+    # Whole-card zoom: measure the logical card, then scale its height. The
+    # physical width stays `width`, so placement does not move. _zoom_for caps
+    # the logical width at 140px, so narrow cards cannot overflow sideways.
+    logical_font = {**font, "scale": 1.0}
+
+    def zoomed_height() -> float:
+        _MEASURE_CONTEXT.save()
+        try:
+            _MEASURE_CONTEXT.scale(ctm_scale, ctm_scale)
+            return zoom * card_height(_MEASURE_CONTEXT, model, width / zoom)
+        finally:
+            _MEASURE_CONTEXT.restore()
+
+    return _with_font(logical_font, zoomed_height)
 
 
 # -- Drawing -------------------------------------------------------------
 def draw_card(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
               *, selected: bool = False, backdrop=None) -> float:
-    """Draw a card at the current origin; return its height (unscaled)."""
+    """Draw a card at the current origin; return its height in card pixels."""
 
+    font = colors.get("font")
+    scale = (font or {}).get("scale", 1.0) or 1.0
+    zoom = _zoom_for(width, scale)
+    if zoom == 1 and scale == 1:
+        return _with_font(font, lambda: _draw_card_body(
+            cr, model, width, colors, selected=selected, backdrop=backdrop))
+    # Whole-card zoom: draw the logical card at width/zoom, then scale the
+    # result so fixed-layout cards keep their proportions. _zoom_for caps the
+    # logical width at 140px, so narrow cards cannot overflow sideways.
+    zoomed = {**colors, "font": {**font, "scale": 1.0}}
+    cr.save()
+    try:
+        cr.scale(zoom, zoom)
+        logical_height = _with_font(zoomed["font"], lambda: _draw_card_body(
+            cr, model, width / zoom, zoomed, selected=selected,
+            backdrop=_zoomed_backdrop(backdrop, zoom)))
+    finally:
+        cr.restore()
+    return logical_height * zoom
+
+
+def _draw_card_body(cr, model: dict[str, Any], width: float, colors: dict[str, Any],
+                    *, selected: bool = False, backdrop=None) -> float:
     height = card_height(cr, model, width)
     if colors["bg"] is not None:
         for layer in range(6, 0, -1):

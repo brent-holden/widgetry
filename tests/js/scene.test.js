@@ -92,14 +92,22 @@ describe('per-widget appearance', () => {
     const appearance = {theme: 'dark', accent: 'blue', opacity: 0.9};
 
     it('inherits the global palette by default', () => {
-        assertEqual(paletteFor({}, appearance, true), palette('dark', 'blue', 0.9, true));
+        assertEqual(paletteFor({}, appearance, true),
+            {...palette('dark', 'blue', 0.9, true), font: null});
     });
 
     it('uses accent and opacity overrides', () => {
         assertEqual(
             paletteFor({accent: 'yellow', opacity: 0.5}, appearance, true),
-            palette('dark', 'yellow', 0.5, true),
+            {...palette('dark', 'yellow', 0.5, true), font: null},
         );
+    });
+
+    it('attaches the per-widget font', () => {
+        assertEqual(paletteFor({font_family: 'Cantarell', font_scale: 1.25}, appearance, true).font,
+            {family: 'Cantarell', scale: 1.25});
+        assertEqual(paletteFor({font_scale: 1.5}, appearance, true).font,
+            {family: null, scale: 1.5});
     });
 });
 
@@ -191,6 +199,59 @@ describe('Scene', () => {
         assertEqual([...stats.lastNeeds].sort(), ['cpu', 'memory']);
         assertEqual(scene.history.get('cpu').length, 1);
         scene.destroy();
+    });
+
+    it('builds a card with a per-widget font', () => {
+        const scene = new Scene({stats: fakeStats()});
+        const config = defaultConfig();
+        config.widgets = [{
+            id: 'font', type: 'note', title: 'Note', monitor: 0, anchor: 'top-left', x: 0, y: 0,
+            width: 250, refresh: 3600, enabled: true,
+            options: {text: 'A note that wraps over several lines at a larger size.', align: 'left'},
+            font_family: 'Cantarell', font_scale: 1.5,
+        }];
+        const [entry] = scene.setConfig(config);
+        scene.update(entry);
+        assert(entry.model, 'the font card has no model');
+        assert(entry.height > 0, 'the font card was not measured');
+        const plain = {...config.widgets[0], id: 'plain'};
+        delete plain.font_family;
+        delete plain.font_scale;
+        const plainScene = new Scene({stats: fakeStats()});
+        const [plainEntry] = plainScene.setConfig({...config, widgets: [plain]});
+        plainScene.update(plainEntry);
+        assert(entry.height > plainEntry.height,
+            `scaled font height ${entry.height} should exceed ${plainEntry.height}`);
+        scene.destroy();
+        plainScene.destroy();
+    });
+
+    it('does not leak a card font into the next card in the same scene', () => {
+        const base = {
+            id: 'font', type: 'note', title: 'Note', monitor: 0, anchor: 'top-left',
+            x: 0, y: 0, width: 250, refresh: 3600, enabled: true,
+            options: {text: 'A note that wraps over several lines at a larger size.', align: 'left'},
+            font_family: 'Cantarell', font_scale: 2,
+        };
+        const plain = {...base, id: 'plain'};
+        delete plain.font_family;
+        delete plain.font_scale;
+
+        const plainScene = new Scene({stats: fakeStats()});
+        const [plainEntry] = plainScene.setConfig({...defaultConfig(), widgets: [plain]});
+        plainScene.update(plainEntry);
+
+        for (const widgets of [[base, plain], [plain, base]]) {
+            const scene = new Scene({stats: fakeStats()});
+            const entries = scene.setConfig({...defaultConfig(), widgets});
+            for (const entry of entries)
+                scene.update(entry);
+            const plainResult = entries.find(entry => entry.widget.id === 'plain');
+            assertEqual(plainResult.height, plainEntry.height,
+                `plain card after ${entries[0].widget.id}`);
+            scene.destroy();
+        }
+        plainScene.destroy();
     });
 
     it('skips repaints when a due card\'s model has not changed', () => {

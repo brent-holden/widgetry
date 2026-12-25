@@ -5,7 +5,7 @@
 import GLib from 'gi://GLib';
 
 import {dailyFact} from './facts.js';
-import {History, SHADOW, measure, viewModel} from './render.js';
+import {History, SHADOW, fontFor, measure, viewModel} from './render.js';
 import {LIVE_TYPES, photoPath} from './livecards.js';
 import {effectiveRefresh} from './power.js';
 import {needsFor, roundHalfEven} from './stats.js';
@@ -250,6 +250,7 @@ export class Scene {
         this._generation = 0;
         this._destroyed = false;
         this._factor = 1;
+        this._outputScale = 1;
     }
 
     // Slows refreshes and sampling by `factor` (lib/power.js); time-critical
@@ -275,6 +276,7 @@ export class Scene {
     // within the tick budget; the rest are due at the next tick.
     setConfig(config) {
         this._generation++;
+        this._outputScale = config.appearance?.scale ?? 1;
         const enabled = config.widgets.filter(widget => widget.enabled);
         const needs = needsFor(enabled.map(widget => widget.type));
         if ([...needs].some(field => !this._needs.has(field)))
@@ -475,7 +477,10 @@ export class Scene {
             const model = viewModel(widget, this._stats.snapshot, this.history, extras);
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
                 model.empty = this._calendar.missingHint;
-            const height = measure(model, widget.width);
+            const font = fontFor(widget);
+            const measureFont = this._outputScale === 1
+                ? font : {...font, outputScale: this._outputScale};
+            const height = measure(model, widget.width, measureFont);
             const signature = this._signature(model);
             const art = model.artSurface;
             const changed = entry.signature === undefined || entry.signature !== signature ||

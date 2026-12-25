@@ -591,6 +591,28 @@ def _optional_size(value: Any) -> str | None:
     return value
 
 
+def _optional_font_family(value: Any) -> str | None:
+    """A Pango family name, or None to inherit. Empty means inherit."""
+
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValidationError("font_family must be a string")
+    if value == "":
+        return None
+    if len(value) > 100:
+        raise ValidationError("font_family exceeds 100 characters")
+    if any(unicodedata.category(char) in ("Cc", "Cf") for char in value):
+        raise ValidationError("font_family must contain only printable characters")
+    return value
+
+
+def _optional_font_scale(value: Any) -> float | None:
+    if value is None:
+        return None
+    return _number(value, "font_scale", 0.5, 2.0)
+
+
 def default_options(widget_type: str) -> dict[str, Any]:
     if widget_type not in WIDGET_TYPES:
         raise ValidationError(f"unknown widget type: {widget_type!r}")
@@ -722,6 +744,8 @@ class Widget:
     stack: str | None = None
     stack_rotate: int = 0
     size: str | None = None
+    font_family: str | None = None
+    font_scale: float | None = None
     options: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -775,6 +799,8 @@ class Widget:
                 stack=_optional_stack(raw.get("stack")),
                 stack_rotate=_integer(raw.get("stack_rotate", 0), "stack_rotate", 0, 3600),
                 size=_optional_size(raw.get("size")),
+                font_family=_optional_font_family(raw.get("font_family")),
+                font_scale=_optional_font_scale(raw.get("font_scale")),
                 options=_validate_options(widget_type, raw.get("options", {})),
             )
             widget.validate()
@@ -801,6 +827,8 @@ class Widget:
         self.stack = _optional_stack(self.stack)
         self.stack_rotate = _integer(self.stack_rotate, "stack_rotate", 0, 3600)
         self.size = _optional_size(self.size)
+        self.font_family = _optional_font_family(self.font_family)
+        self.font_scale = _optional_font_scale(self.font_scale)
         self.options = _validate_options(self.type, self.options)
 
     def to_dict(self) -> dict[str, Any]:
@@ -828,6 +856,10 @@ class Widget:
             result["stack_rotate"] = self.stack_rotate
         if self.size is not None:
             result["size"] = self.size
+        if self.font_family is not None:
+            result["font_family"] = self.font_family
+        if self.font_scale is not None:
+            result["font_scale"] = self.font_scale
         return result
 
 

@@ -26,6 +26,7 @@ from widgetry.render import (
     CRITICAL,
     WARN,
     History,
+    _zoom_for,
     draw_card,
     high_contrast,
     level_color,
@@ -388,11 +389,202 @@ def test_wind_model_shows_current_and_hourly():
 def test_widget_palette_overrides_global_appearance():
     appearance = default_config().appearance
     inherited = Widget.create("clock")
-    assert palette_for(inherited, appearance) == palette(
-        appearance.theme, appearance.accent, appearance.opacity
-    )
+    assert palette_for(inherited, appearance) == {
+        **palette(appearance.theme, appearance.accent, appearance.opacity),
+        "font": None,
+    }
     custom = Widget.create("clock", accent="yellow", opacity=0.5)
-    assert palette_for(custom, appearance) == palette("auto", "yellow", 0.5)
+    assert palette_for(custom, appearance) == {
+        **palette("auto", "yellow", 0.5),
+        "font": None,
+    }
+
+
+def test_widget_font_reaches_the_palette_and_measure():
+    appearance = default_config().appearance
+    widget = Widget.create(
+        "note", font_family="Cantarell", font_scale=1.5,
+        options={"text": "A note that wraps over a few lines at the larger size."},
+    )
+    colors = palette_for(widget, appearance)
+    assert colors["font"] == {"family": "Cantarell", "scale": 1.5}
+    model = view_model(widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+    scaled = measure(model, widget.width, colors["font"])
+    assert scaled > measure(model, widget.width)
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 400)
+    cr = cairo.Context(surface)
+    assert draw_card(cr, model, widget.width, colors) == scaled
+
+
+def test_fixed_layout_zooms_as_a_whole_card():
+    widget = Widget.create("clock", font_scale=1.5)
+    model = view_model(widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+    colors = palette_for(widget, default_config().appearance)
+    assert measure(model, widget.width) == 128
+    assert measure(model, widget.width, colors["font"]) == 192
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 400)
+    cr = cairo.Context(surface)
+    # The physical width stays 250; only the height grows.
+    assert draw_card(cr, model, widget.width, colors) == 192
+
+
+def test_zoom_is_capped_to_the_minimum_logical_width():
+    assert _zoom_for(250, 2.0) == 250 / 140
+    assert _zoom_for(140, 2.0) == 1.0
+    assert _zoom_for(250, 0.5) == 0.5
+    assert 250 / _zoom_for(250, 2.0) == 140
+
+    widget = Widget.create("clock", font_scale=2.0)
+    model = view_model(widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+    colors = palette_for(widget, default_config().appearance)
+    capped = measure(model, 250, colors["font"])
+    assert capped == measure(model, 250, {"font_family": None, "scale": 250 / 140})
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 320, 400)
+    cr = cairo.Context(surface)
+    assert draw_card(cr, model, widget.width, colors) == capped
+
+    # A card already at the 140px minimum does not zoom at all.
+    small = Widget.create("clock", width=140, font_scale=2.0)
+    small_model = view_model(small, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+    small_colors = palette_for(small, default_config().appearance)
+    assert measure(small_model, 140, small_colors["font"]) == measure(small_model, 140)
+    small_surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 200, 400)
+    small_cr = cairo.Context(small_surface)
+    assert draw_card(small_cr, small_model, 140, small_colors) == measure(small_model, 140)
+
+
+def test_zoomed_text_measure_matches_draw():
+    widget = Widget.create(
+        "note",
+        font_scale=2.0,
+        options={
+            "text": "Linux memory marked as cache or buffers can usually be "
+                    "reclaimed for applications.",
+            "align": "left",
+        },
+    )
+    model = view_model(widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+    colors = palette_for(widget, default_config().appearance)
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 2000)
+    cr = cairo.Context(surface)
+    assert draw_card(cr, model, widget.width, colors) == measure(
+        model, widget.width, colors["font"]
+    )
+
+
+def test_zoomed_text_measure_matches_draw_with_output_scale():
+    for output_scale, zoom in ((1.5, 1.5), (2.0, 0.5), (0.75, 1.25)):
+        widget = Widget.create(
+            "note",
+            font_scale=zoom,
+            options={
+                "text": "Linux memory marked as cache or buffers can usually be "
+                        "reclaimed for applications.",
+                "align": "left",
+            },
+        )
+        model = view_model(widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41))
+        colors = palette_for(widget, default_config().appearance)
+        font = {**colors["font"], "output_scale": output_scale}
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 2000)
+        cr = cairo.Context(surface)
+        cr.scale(output_scale, output_scale)
+        assert draw_card(cr, model, widget.width, colors) == measure(
+            model, widget.width, font
+        ), (output_scale, zoom)
+
+
+def test_measure_matches_draw_for_fixed_and_text_layouts_at_multiple_sizes():
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 2400)
+    cr = cairo.Context(surface)
+    cases = [
+        ("clock", {}),
+        ("note", {
+            "text": "Linux memory marked as cache or buffers can usually be "
+                    "reclaimed for applications.",
+            "align": "left",
+        }),
+    ]
+    for kind, options in cases:
+        for family in (None, "Cantarell"):
+            for width in (140, 180, 250, 340):
+                for scale in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0):
+                    widget = Widget.create(
+                        kind, width=width, font_family=family, font_scale=scale,
+                        options=options,
+                    )
+                    model = view_model(
+                        widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41)
+                    )
+                    colors = palette_for(widget, default_config().appearance)
+                    measured = measure(model, width, colors["font"])
+                    assert measured > 0, (kind, family, width, scale, measured)
+                    assert draw_card(cr, model, width, colors) == measured, (
+                        kind, family, width, scale,
+                    )
+
+
+def test_font_scope_does_not_leak_between_cards():
+    import widgetry.render as render
+
+    text = "A plain note that wraps consistently across measurements."
+    plain = view_model(
+        Widget.create("note", options={"text": text, "align": "left"}),
+        SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41),
+    )
+    styled_widget = Widget.create(
+        "note", font_family="Cantarell", font_scale=1.5,
+        options={"text": "A styled note with a different family and scale.", "align": "left"},
+    )
+    styled = view_model(
+        styled_widget, SNAPSHOT, history(), datetime(2026, 12, 23, 9, 41)
+    )
+    baseline = measure(plain, 250)
+    styled_height = measure(styled, 250, {"family": "Cantarell", "scale": 1.5})
+    assert measure(plain, 250) == baseline
+
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 2400)
+    cr = cairo.Context(surface)
+    colors = palette_for(styled_widget, default_config().appearance)
+    assert draw_card(cr, styled, 250, colors) == styled_height
+    assert measure(plain, 250) == baseline
+
+    plain_colors = palette_for(Widget.create("note"), default_config().appearance)
+    assert draw_card(cr, plain, 250, plain_colors) == baseline
+    assert measure(plain, 250) == baseline
+    assert render._ACTIVE_FONT is None
+
+
+def test_font_scope_nests_and_restores_after_exceptions():
+    import widgetry.render as render
+
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1)
+    cr = cairo.Context(surface)
+    baseline = render._layout(cr, "Hello", 20).get_font_description().get_family()
+
+    def outer_scope():
+        outer = render._layout(cr, "Hello", 20).get_font_description()
+        assert outer.get_family() == "Cantarell"
+
+        def inner_scope():
+            inner = render._layout(cr, "Hello", 20).get_font_description()
+            assert inner.get_family() == baseline
+
+        render._with_font(None, inner_scope)
+        restored = render._layout(cr, "Hello", 20).get_font_description()
+        assert restored.get_family() == "Cantarell"
+
+    render._with_font({"family": "Cantarell", "scale": 1.5}, outer_scope)
+    assert render._ACTIVE_FONT is None
+    assert render._layout(cr, "Hello", 20).get_font_description().get_family() == baseline
+
+    def boom():
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        render._with_font({"family": "Cantarell", "scale": 1.5}, boom)
+    assert render._ACTIVE_FONT is None
+    assert render._layout(cr, "Hello", 20).get_font_description().get_family() == baseline
 
 
 def test_javascript_weather_helpers_match_python():

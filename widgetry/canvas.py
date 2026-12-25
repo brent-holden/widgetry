@@ -29,7 +29,7 @@ from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import backdrop as backdrops
 from .model import Config, Widget
-from .render import History, SHADOW, draw_card, high_contrast, measure, palette_for, view_model
+from .render import History, SHADOW, _font_for, draw_card, high_contrast, measure, palette_for, view_model
 from .stats import StatsCollector
 from . import livecards
 from .providers import Providers
@@ -412,7 +412,10 @@ class DesktopCanvas(Gtk.DrawingArea):
                 continue
             model = self._model(widget)
             card_w = widget.width * scale
-            card_h = measure(model, widget.width) * scale
+            # _draw applies the frame scale on top of the appearance scale.
+            font = {**(_font_for(widget) or {}),
+                    "output_scale": self._frame[2] * scale}
+            card_h = measure(model, widget.width, font) * scale
             x, y = card_origin(widget, card_w, card_h, area)
             result.append(Placement(widget, x, y, card_w, card_h, model))
         stacks = stack_placements(result, self.work_area, scale)

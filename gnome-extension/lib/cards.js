@@ -9,7 +9,7 @@ import {LIVE_TYPES, liveModel} from './livecards.js';
 import {formatBytes, formatFixed, formatRate, roundHalfEven} from './stats.js';
 import {
     HISTORY, PAD, SUN, levelColor, lighten, logicalExtent, makeLayout,
-    rounded, show, sparkline, sun,
+    rounded, show, sparkline, sun, zoomFor,
 } from './render.js';
 
 export const EXTENDED = new Set([
@@ -551,6 +551,29 @@ export function actionAt(model, width, height, x, y) {
     const target = actionTargets(model, width, height).find(rect =>
         x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height);
     return target?.action ?? null;
+}
+
+// Action geometry for a card drawn with whole-card zoom `s` (font_scale).
+// The card keeps its physical width, so targets are computed in logical
+// coordinates (width/s, height/s) and scaled back into card-local pixels.
+export function actionTargetsFor(model, width, height, s) {
+    const zoom = zoomFor(width, s);
+    if (zoom === 1)
+        return actionTargets(model, width, height);
+    return actionTargets(model, width / zoom, height / zoom).map(target => ({
+        ...target,
+        x: target.x * zoom,
+        y: target.y * zoom,
+        width: target.width * zoom,
+        height: target.height * zoom,
+    }));
+}
+
+export function actionAtFor(model, width, height, s, x, y) {
+    const zoom = zoomFor(width, s);
+    if (zoom === 1)
+        return actionAt(model, width, height, x, y);
+    return actionAt(model, width / zoom, height / zoom, x / zoom, y / zoom);
 }
 
 export function cardHeight(model, width = 250) {

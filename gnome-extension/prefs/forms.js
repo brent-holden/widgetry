@@ -6,6 +6,7 @@
 import Adw from 'gi://Adw';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import PangoCairo from 'gi://PangoCairo';
 
 import {approve, isApproved} from '../lib/approvals.js';
 import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
@@ -114,6 +115,18 @@ function validPath(text) {
     return path.startsWith('/') && [...path].length <= 512 ? path : null;
 }
 
+// Installed Pango families, sorted by name. A config may name a family from
+// another machine; the caller keeps it selectable rather than replacing it.
+function installedFontFamilies() {
+    try {
+        const families = PangoCairo.FontMap.get_default().list_families();
+        return [...new Set(families.map(family => family.get_name()))]
+            .sort((a, b) => a.localeCompare(b));
+    } catch (_error) {
+        return [];
+    }
+}
+
 // ctx: {apply(op) -> bool, toast(message), zones: string[], monitors: number}
 export function commonGroups(widget, ctx) {
     const id = widget.id;
@@ -214,7 +227,42 @@ export function commonGroups(widget, ctx) {
         });
     opacity.set_sensitive(custom);
     look.add(opacity);
-    return [identity, placement, look];
+
+    // Per-widget font; absent fields inherit the default family and size.
+    const font = group('Font', 'Overrides the typeface for this widget. The default is the desktop font.');
+    const currentFamily = widget.font_family ?? null;
+    const families = installedFontFamilies();
+    const familyLabels = ['Default'];
+    const familyValues = [null];
+    // A family installed only on another machine must survive opening the
+    // editor: show it, selected, and do not write unless the user picks
+    // another entry.
+    if (currentFamily !== null && !families.includes(currentFamily)) {
+        familyLabels.push(`${currentFamily} (not installed)`);
+        familyValues.push(currentFamily);
+    }
+    for (const name of families) {
+        familyLabels.push(name);
+        familyValues.push(name);
+    }
+    const selectedFamily = Math.max(0, familyValues.indexOf(currentFamily));
+    font.add(comboRow('Font family', familyLabels, selectedFamily, index => {
+        const value = familyValues[index] ?? null;
+        const current = ctx.current?.(id)?.font_family ?? null;
+        if (value === current)
+            return; // includes the synthetic "not installed" entry
+        set('font_family', value);
+    }));
+    const currentScale = ctx.current?.(id)?.font_scale ?? widget.font_scale ?? 1;
+    font.add(spinRow('Font size', 50, 200, 5, Math.round(currentScale * 100), value => {
+        const percent = Math.max(50, Math.min(200, Math.round(value)));
+        const next = percent === 100 ? null : percent / 100;
+        const current = ctx.current?.(id)?.font_scale ?? null;
+        if ((current ?? null) === next)
+            return;
+        set('font_scale', next);
+    }));
+    return [identity, placement, look, font];
 }
 
 // City names where they resolve back to the same zone, else the full name

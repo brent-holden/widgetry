@@ -395,6 +395,55 @@ async function editorForms(dialog, editor) {
     steps.push('forms');
 }
 
+async function fontOverrides(dialog, editor) {
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    const id = editor.addWidget('clock');
+    await landed('font clock added', config => config.widgets.some(widget => widget.id === id));
+    // A family from another machine must survive opening the editor.
+    editor.apply(ops.setField(id, 'font_family', 'NoSuchFamily'));
+    await landed('uninstalled family', config =>
+        config.widgets.find(widget => widget.id === id)?.font_family === 'NoSuchFamily');
+    editor.apply(ops.setField(id, 'font_scale', 1.25));
+    await landed('font scale preset', config =>
+        config.widgets.find(widget => widget.id === id)?.font_scale === 1.25);
+    const page = editor.openEditor(id);
+    await until(() => page.get_mapped());
+    const family = rowTitled(editor.editing.groups, Adw.ComboRow, 'Font family');
+    check(family, 'the Font group has no family row');
+    const model = family.get_model();
+    const labels = [];
+    for (let index = 0; index < model.get_n_items(); index++)
+        labels.push(model.get_string(index));
+    check(labels[1] === 'NoSuchFamily (not installed)',
+        `font family entries: ${JSON.stringify(labels.slice(0, 3))}`);
+    check(family.get_selected() === 1, 'the uninstalled family is not selected');
+    const before = readText();
+    await sleep(200);
+    check(readText() === before, 'opening the font editor rewrote the configuration');
+    check(onDisk(id)?.font_family === 'NoSuchFamily',
+        'merely opening the editor replaced the uninstalled family');
+
+    const size = rowTitled(editor.editing.groups, Adw.SpinRow, 'Font size');
+    check(size, 'the Font group has no size row');
+    check(Math.round(size.get_value()) === 125,
+        `the Font size row did not preserve 125% (shows ${size.get_value()})`);
+    size.set_value(150);
+    await landed('font scale', config =>
+        config.widgets.find(widget => widget.id === id)?.font_scale === 1.5);
+    size.set_value(100);
+    await landed('font scale inherited', config =>
+        !('font_scale' in config.widgets.find(widget => widget.id === id)));
+    family.set_selected(0);
+    await landed('font family inherited', config =>
+        !('font_family' in config.widgets.find(widget => widget.id === id)));
+    dialog.pop_subpage();
+    await until(() => !page.get_mapped());
+    editor.removeWidget(id);
+    await landed('font clock removed', config =>
+        !config.widgets.some(widget => widget.id === id), 1000);
+    steps.push('fonts');
+}
+
 async function listOps(dialog, editor) {
     const addDialog = editor.showAddDialog();
     check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
@@ -732,6 +781,7 @@ async function main() {
             await canvasDrag(dialog, editor);
             await desktopPlacement(editor);
             await editorForms(dialog, editor);
+            await fontOverrides(dialog, editor);
             await listOps(dialog, editor);
             await networkInterfaces(dialog, editor);
             await zonesAndHosts(dialog, editor);
