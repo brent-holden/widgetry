@@ -154,6 +154,36 @@ stored_cpu = ConfigStore(config_path).load().config.get(cpu.widget.id)
 assert (stored_cpu.anchor, stored_cpu.x, stored_cpu.y) == ("bottom-right", 12, 34)
 assert not window.place_widget_from_desktop(cpu.widget.id, 0, "middle", 0, 0)
 
+# A desktop resize goes through the same writer; width changes, size is Custom.
+assert window.resize_widget_from_desktop(cpu.widget.id, 333, 12, 34)
+pump(0.1)
+stored_cpu = ConfigStore(config_path).load().config.get(cpu.widget.id)
+assert (stored_cpu.width, stored_cpu.x, stored_cpu.y, stored_cpu.size) == (333, 12, 34, None)
+assert not window.resize_widget_from_desktop(cpu.widget.id, 100, 0, 0)
+assert (window.config.get(cpu.widget.id).width, window.config.get(cpu.widget.id).x,
+        window.config.get(cpu.widget.id).y, window.config.get(cpu.widget.id).size) == (333, 12, 34, None)
+
+# A save failure also rolls the live widget back, so the extension's rollback
+# and the configurator's in-memory state stay in step. Use a different x/y and
+# a non-null size preset to prove every mutated field is restored.
+live_cpu = window.config.get(cpu.widget.id)
+live_cpu.size = "large"
+window._save_store()
+pump(0.1)
+assert ConfigStore(config_path).load().config.get(cpu.widget.id).size == "large"
+window.store.read_only = True
+try:
+    assert not window.resize_widget_from_desktop(cpu.widget.id, 300, 44, 55)
+finally:
+    window.store.read_only = False
+assert (window.config.get(cpu.widget.id).width, window.config.get(cpu.widget.id).x,
+        window.config.get(cpu.widget.id).y, window.config.get(cpu.widget.id).size) == (333, 12, 34, "large")
+stored_cpu = ConfigStore(config_path).load().config.get(cpu.widget.id)
+assert (stored_cpu.width, stored_cpu.x, stored_cpu.y, stored_cpu.size) == (333, 12, 34, "large")
+live_cpu.size = None
+window._save_store()
+pump(0.1)
+
 window._refresh_list(window.config.widgets[0].id)
 pump(0.1)
 

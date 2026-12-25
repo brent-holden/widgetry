@@ -27,8 +27,12 @@ import {PhotoFolders} from '../lib/photos.js';
 import {PomodoroTimers} from '../lib/pomodoro.js';
 import {allCovered, pace} from '../lib/power.js';
 import {Providers} from '../lib/providers.js';
-import {SHADOW, drawCard, palette, paletteFor, rounded, zoomFor} from '../lib/render.js';
-import {Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
+import {
+    SHADOW, drawCard, drawResizeHandles, palette, paletteFor, resizeHandleAt, rounded, zoomFor,
+} from '../lib/render.js';
+import {
+    Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, resizeWidget, stackPlacements,
+} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
@@ -674,6 +678,11 @@ export class Desktop {
         this._clipboard.setActive(this._scene.entries().some(entry => entry.widget.type === 'clipboard'));
         // Within the tick budget; cards left over are due at the next tick.
         this._scene.updateDue(GLib.get_monotonic_time() / 1000, true);
+        // setConfig cleared the models, and stackPlacements skips model-less
+        // entries. Lay the stacks out again now that the first models exist;
+        // _entryUpdated keeps them correct as the rest arrive.
+        this._layoutStacks();
+        this._reposition();
     }
 
     // The scene rebuilt an entry's model: size, place and repaint its actor.
@@ -687,10 +696,15 @@ export class Desktop {
             entry.actor.set_size(width, height);
         entry.actor.reactive = this._editMode || this._interactive(entry);
         this._updateAccessible(entry);
-        if (this._stackPlacements.size)
+        if (entry.widget.stack || this._stackPlacements.size) {
+            // A rebuild resets models before stack layout runs. Recompute
+            // the stack as each member's model arrives, otherwise members
+            // fall back to their own anchors and overlap.
+            this._layoutStacks();
             this._reposition();
-        else
+        } else {
             this._position(entry);
+        }
         entry.actor.queue_repaint();
     }
 
@@ -721,6 +735,18 @@ export class Desktop {
                     cr.setSourceRGBA(...this._colors.accent, 0.9);
                     cr.setLineWidth(2 / scale);
                     cr.stroke();
+                    // Stack members share their leader's width/position, so
+                    // only the leader (or a non-stacked card) gets handles.
+                    if (this._isResizeLeader(entry)) {
+                        // Handles live in the zoomed card's logical space, so
+                        // they stay on the visual edges and scale with the card.
+                        const zoom = zoomFor(entry.widget.width, entry.widget.font_scale ?? 1);
+                        cr.save();
+                        cr.scale(zoom, zoom);
+                        drawResizeHandles(
+                            cr, entry.widget.width / zoom, entry.height / zoom, colors);
+                        cr.restore();
+                    }
                 }
             });
         } catch (error) {
@@ -752,7 +778,15 @@ export class Desktop {
         }
         const index = Math.min(entry.widget.monitor, monitors.length - 1);
         const area = Main.layoutManager.getWorkAreaForMonitor(index);
-        const place = placeCard(entry.widget, entry.height, area, this._config.appearance.scale);
+        const scale = this._config.appearance.scale;
+        const place = placeCard(entry.widget, entry.height, area, scale);
+        // Width can change without the measured height changing (fixed
+        // layouts), and Scene.update() then skips _onUpdate. Keep the actor
+        // allocation in step here so the card and its handles are not clipped.
+        const width = Math.ceil((entry.widget.width + SHADOW * 2) * scale);
+        const height = Math.ceil((entry.height + SHADOW * 2) * scale);
+        if (entry.actor.width !== width || entry.actor.height !== height)
+            entry.actor.set_size(width, height);
         entry.actor.set_position(place.actorX, place.actorY);
         const monitor = monitors[index];
         entry.monitor = monitor;
@@ -1008,7 +1042,31 @@ export class Desktop {
         if (!this._editMode || this._drag || event.get_button() !== 1)
             return false;
         const [x, y] = event.get_coords();
+        const handle = this._resizeHandleAt(entry, x, y);
+        if (handle)
+            return this._beginResize(entry, handle, x, y);
         return this._beginDrag(entry, x, y);
+    }
+
+    // Stack members are laid out at their leader's anchor/x/width, so only
+    // the leader (or a non-stacked card) can be resized directly.
+    _isResizeLeader(entry) {
+        const leader = this._stackLeaders.get(entry.widget.id);
+        return !leader || leader === entry;
+    }
+
+    // The resize handle under a stage point, in the card's zoomed logical
+    // space (the same space _paint draws the handles in).
+    _resizeHandleAt(entry, x, y) {
+        if (!entry?.model || !entry.monitor || !this._config || !this._isResizeLeader(entry))
+            return null;
+        const scale = this._config.appearance.scale;
+        const localX = (x - (entry.monitor.x + entry.cardX)) / scale;
+        const localY = (y - (entry.monitor.y + entry.cardY)) / scale;
+        const zoom = zoomFor(entry.widget.width, entry.widget.font_scale ?? 1);
+        return resizeHandleAt(
+            entry.widget.width / zoom, entry.height / zoom,
+            localX / zoom, localY / zoom);
     }
 
     _beginDrag(entry, x, y) {
@@ -1036,6 +1094,44 @@ export class Desktop {
             moved: false,
             serial: ++this._dragSerial,
         };
+        this._captureDrag(entry);
+        return true;
+    }
+
+    // Starts a horizontal resize from an edge/corner handle. The drag state
+    // snapshots every field the D-Bus rollback may need to restore.
+    _beginResize(entry, handle, x, y) {
+        if (!this._editMode || this._drag || !entry?.actor || !this._config)
+            return false;
+        // A stack is laid out at its leader's anchor/x/width, so resizing
+        // any member resizes the leader (like a move drag).
+        entry = this._stackLeaders.get(entry.widget.id) ?? entry;
+        const monitors = Main.layoutManager.monitors || [];
+        if (!monitors.length)
+            return false;
+        const monitor = Math.min(entry.widget.monitor, monitors.length - 1);
+        this._drag = {
+            resize: {
+                id: entry.widget.id, handle,
+                startWidth: entry.widget.width, startX: entry.widget.x,
+            },
+            entry, monitor,
+            area: Main.layoutManager.getWorkAreaForMonitor(monitor),
+            scale: this._config.appearance.scale,
+            startPointerX: x, startPointerY: y,
+            original: {
+                width: entry.widget.width, x: entry.widget.x,
+                y: entry.widget.y, size: entry.widget.size,
+            },
+            moved: false,
+            serial: ++this._dragSerial,
+        };
+        this._captureDrag(entry);
+        return true;
+    }
+
+    // Stage grab + motion/release, shared by move and resize drags.
+    _captureDrag(entry) {
         try {
             this._dragGrab = global.stage.grab(entry.actor);
         } catch (_error) {
@@ -1055,7 +1151,6 @@ export class Desktop {
             this._finishDrag(px, py);
             return true;
         });
-        return true;
     }
 
     _dragOrigin(drag, x, y) {
@@ -1106,6 +1201,10 @@ export class Desktop {
         const drag = this._drag;
         if (!drag)
             return;
+        if (drag.resize) {
+            this._moveResize(x, y);
+            return;
+        }
         if (!drag.moved &&
             Math.abs(x - drag.startX) + Math.abs(y - drag.startY) <= DRAG_THRESHOLD)
             return;
@@ -1121,10 +1220,48 @@ export class Desktop {
         this._showGuides(drag);
     }
 
+    // Horizontal resize: the dragged edge follows the pointer, the opposite
+    // edge stays fixed. Width/x are computed from the drag's starting values
+    // so repeated motion events do not accumulate.
+    _moveResize(x, y) {
+        const drag = this._drag;
+        if (!drag?.resize)
+            return;
+        if (!drag.moved && Math.abs(x - drag.startPointerX) <= DRAG_THRESHOLD)
+            return;
+        drag.moved = true;
+        const {entry, area, scale} = drag;
+        if (this._actors.get(entry.widget.id) !== entry)
+            return;
+        const base = {...entry.widget, width: drag.resize.startWidth, x: drag.resize.startX};
+        const result = resizeWidget(
+            base, drag.resize.handle, x - drag.startPointerX, area, scale);
+        const changed = result.width !== drag.resize.startWidth;
+        if (changed) {
+            entry.widget.width = result.width;
+            entry.widget.x = result.x;
+            entry.widget.size = null;
+        } else {
+            // Back at the starting geometry: restore the size preset too.
+            entry.widget.width = drag.resize.startWidth;
+            entry.widget.x = drag.resize.startX;
+            entry.widget.size = drag.original.size;
+        }
+        this._scene.update(entry);
+        // Scene.update() skips _onUpdate when only the width changed and the
+        // layout has a fixed height; _entryUpdated sets the actor allocation
+        // unconditionally.
+        this._entryUpdated(entry);
+    }
+
     _finishDrag(x, y) {
         const drag = this._drag;
         if (!drag)
             return;
+        if (drag.resize) {
+            this._finishResize(x, y);
+            return;
+        }
         this._moveDrag(x, y);
         let placement = null;
         if (drag.moved) {
@@ -1143,6 +1280,27 @@ export class Desktop {
         this._endDrag();
         if (placement)
             this._sendPlacement(drag, placement);
+    }
+
+    _finishResize(x, y) {
+        const drag = this._drag;
+        if (!drag?.resize)
+            return;
+        this._moveResize(x, y);
+        const changed = drag.entry.widget.width !== drag.resize.startWidth;
+        let resize = null;
+        if (drag.moved && changed) {
+            resize = {
+                id: drag.entry.widget.id,
+                width: drag.entry.widget.width,
+                x: drag.entry.widget.x,
+                y: drag.entry.widget.y,
+            };
+        }
+        const current = this._actors.get(drag.entry.widget.id) === drag.entry;
+        this._endDrag();
+        if (resize && current)
+            this._sendResize(drag, resize);
     }
 
     _endDrag() {
@@ -1166,7 +1324,10 @@ export class Desktop {
         const drag = this._drag;
         if (!drag)
             return;
-        this._restoreDrag(drag);
+        if (drag.resize)
+            this._restoreResize(drag);
+        else
+            this._restoreDrag(drag);
         this._endDrag();
     }
 
@@ -1182,6 +1343,22 @@ export class Desktop {
         entry.widget.y = original.y;
         this._position(entry);
         entry.actor.queue_repaint();
+    }
+
+    // A refused/failed resize restores every field it touched (M5): width,
+    // both margins and size. The move rollback only covers placement.
+    _restoreResize(drag) {
+        const {entry, original} = drag;
+        if (this._destroyed || !this._actors || !entry?.widget)
+            return;
+        if (this._actors.get(entry.widget.id) !== entry)
+            return;
+        entry.widget.width = original.width;
+        entry.widget.x = original.x;
+        entry.widget.y = original.y;
+        entry.widget.size = original.size;
+        this._scene.update(entry);
+        this._entryUpdated(entry);
     }
 
     // Transient alignment guides above the cards while dragging. The overlay
@@ -1267,6 +1444,38 @@ export class Desktop {
                 // A newer drag owns the actor now; do not undo it.
                 if (!saved && !this._destroyed && drag.serial === this._dragSerial)
                     this._restoreDrag(drag);
+            });
+    }
+
+    // Sends the final width to the configurator. PlaceWidget is deliberately
+    // unchanged; an older configurator has no ResizeWidget, so the call fails
+    // and the actor rolls back to its pre-drag width/x/y/size (M5).
+    _sendResize(drag, resize) {
+        const name = this._editorNames.size ? [...this._editorNames].at(-1) : null;
+        if (!name || !Gio.DBus.session) {
+            this._restoreResize(drag);
+            return;
+        }
+        const parameters = new GLib.Variant('(siii)', [
+            resize.id, resize.width, resize.x, resize.y,
+        ]);
+        Gio.DBus.session.call(
+            name, CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, 'ResizeWidget',
+            parameters, new GLib.VariantType('(b)'), Gio.DBusCallFlags.NO_AUTO_START,
+            2000, null,
+            (connection, result) => {
+                let saved = false;
+                try {
+                    [saved] = connection.call_finish(result).recursiveUnpack();
+                } catch (error) {
+                    console.warn(`Widgetry: could not save the desktop resize: ${error}`);
+                }
+                if (saved)
+                    return;
+                console.warn('Widgetry: the configurator refused the desktop resize');
+                // A newer drag owns the actor now; do not undo it.
+                if (!this._destroyed && drag.serial === this._dragSerial)
+                    this._restoreResize(drag);
             });
     }
 

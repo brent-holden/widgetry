@@ -17,5 +17,12 @@ export const CONFIGURATOR_XML = `<node>
       <arg type="i" name="y" direction="in"/>
       <arg type="b" name="saved" direction="out"/>
     </method>
+    <method name="ResizeWidget">
+      <arg type="s" name="widget_id" direction="in"/>
+      <arg type="i" name="width" direction="in"/>
+      <arg type="i" name="x" direction="in"/>
+      <arg type="i" name="y" direction="in"/>
+      <arg type="b" name="saved" direction="out"/>
+    </method>
   </interface>
 </node>`;

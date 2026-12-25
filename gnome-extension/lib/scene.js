@@ -5,7 +5,7 @@
 import GLib from 'gi://GLib';
 
 import {dailyFact} from './facts.js';
-import {History, SHADOW, fontFor, measure, viewModel} from './render.js';
+import {History, SHADOW, fontFor, measure, viewModel, zoomFor} from './render.js';
 import {LIVE_TYPES, photoPath} from './livecards.js';
 import {effectiveRefresh} from './power.js';
 import {needsFor, roundHalfEven} from './stats.js';
@@ -37,6 +37,50 @@ export function marginsFor(anchor, x, y, cardWidth, cardHeight, area) {
     const marginY = anchor.startsWith('bottom') ? area.y + area.height - cardHeight - y : y - area.y;
     // roundHalfEven: Python's round(), which canvas.py uses.
     return [Math.max(0, roundHalfEven(marginX)), Math.max(0, roundHalfEven(marginY))];
+}
+
+// Horizontal resize from an edge or corner handle. `dxMonitor` is the pointer
+// delta in monitor pixels; `scale` is the appearance scale (logical card
+// pixels -> monitor pixels). The dragged edge follows the pointer, the
+// opposite edge stays fixed, and the result is clamped to [min, max] and the
+// work area. Width is the unzoomed logical width; font zoom only changes the
+// coordinate space the handle is drawn/hit-tested in, so it cancels when the
+// new width is converted back. y, anchor and monitor are untouched.
+export function resizeWidget(widget, handle, dxMonitor, area, scale, {min = 140, max = 640} = {}) {
+    const width = Number(widget.width);
+    const fallback = {width: widget.width, x: widget.x, size: null};
+    let horizontal = null;
+    if (typeof handle === 'string') {
+        if (handle.includes('left'))
+            horizontal = 'left';
+        else if (handle.includes('right'))
+            horizontal = 'right';
+    }
+    if (!horizontal || !Number.isFinite(width) || !(scale > 0) ||
+        !Number.isFinite(dxMonitor) || !area)
+        return fallback;
+
+    const zoom = zoomFor(width, widget.font_scale ?? 1);
+    const cardWidth = width * scale;
+    const [originX] = cardOrigin(widget, cardWidth, 0, area);
+    const rightEdge = originX + cardWidth;
+    // Work in the zoomed card's logical space, where the handle is drawn.
+    const logicalWidth = width / zoom;
+    const logicalDx = dxMonitor / (scale * zoom);
+    let next = (horizontal === 'right' ? logicalWidth + logicalDx : logicalWidth - logicalDx) * zoom;
+    next = Math.max(min, Math.min(max, next));
+
+    // The fixed edge must stay put, so the dragged edge cannot leave the area.
+    const available = horizontal === 'right'
+        ? (area.x + area.width - originX) / scale
+        : (rightEdge - area.x) / scale;
+    next = Math.min(next, Math.max(min, available));
+    next = Math.round(Math.max(min, Math.min(max, next)));
+
+    const nextCardWidth = next * scale;
+    const nextOriginX = horizontal === 'right' ? originX : rightEdge - nextCardWidth;
+    const [x] = marginsFor(widget.anchor, nextOriginX, 0, nextCardWidth, 0, area);
+    return {width: next, x, size: null};
 }
 
 export function nearestAnchor(x, y, cardWidth, cardHeight, area) {

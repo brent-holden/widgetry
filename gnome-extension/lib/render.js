@@ -112,6 +112,51 @@ export function zoomFor(width, scale) {
     return Math.min(scale, width / 140);
 }
 
+// Resize handles live in the card's zoomed logical coordinate space, so the
+// caller scales by zoomFor(width, font_scale) and passes width / zoom and
+// height / zoom here. Centres are on the card's visual edges; the circles
+// scale with the card.
+export const RESIZE_HANDLE_RADIUS = 5;
+export const RESIZE_HANDLE_HIT_RADIUS = 10;
+
+export function resizeHandlePoints(width, height) {
+    return [
+        {handle: 'left', x: 0, y: height / 2},
+        {handle: 'right', x: width, y: height / 2},
+        {handle: 'top-left', x: 0, y: 0},
+        {handle: 'top-right', x: width, y: 0},
+        {handle: 'bottom-left', x: 0, y: height},
+        {handle: 'bottom-right', x: width, y: height},
+    ];
+}
+
+// The handle under a point in the same zoomed logical coordinates, or null.
+export function resizeHandleAt(width, height, x, y, radius = RESIZE_HANDLE_HIT_RADIUS) {
+    for (const point of resizeHandlePoints(width, height)) {
+        if (Math.hypot(x - point.x, y - point.y) <= radius)
+            return point.handle;
+    }
+    return null;
+}
+
+export function drawResizeHandles(cr, width, height, colors) {
+    const accent = colors?.accent ?? [1, 1, 1];
+    cr.save();
+    try {
+        for (const {x, y} of resizeHandlePoints(width, height)) {
+            cr.newPath();
+            cr.arc(x, y, RESIZE_HANDLE_RADIUS, 0, 2 * Math.PI);
+            cr.setSourceRGBA(accent[0], accent[1], accent[2], 1);
+            cr.fillPreserve();
+            cr.setSourceRGBA(0, 0, 0, 0.45);
+            cr.setLineWidth(1);
+            cr.stroke();
+        }
+    } finally {
+        cr.restore();
+    }
+}
+
 // The per-widget font override, or null when the widget inherits the default.
 // Shape: {family, scale}; family may be null when only the scale is set.
 export function fontFor(widget) {

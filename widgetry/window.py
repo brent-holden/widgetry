@@ -1636,6 +1636,44 @@ class WidgetryWindow(Adw.ApplicationWindow):
         self._refresh_list(widget_id)
         return True
 
+    def resize_widget_from_desktop(self, widget_id: str, width: int, x: int, y: int) -> bool:
+        """Apply a desktop resize (the extension calls this on release).
+
+        Width is the only sizeable dimension; height stays content-driven.
+        The extension restores its actor if this returns false.
+        """
+        try:
+            widget = self.config.get(widget_id)
+        except (ConfigError, TypeError, ValueError):
+            return False
+        previous = (widget.width, widget.x, widget.y, widget.size)
+        try:
+            widget.width = int(width)
+            widget.x = int(x)
+            widget.y = int(y)
+            widget.size = None
+            widget.validate()
+        except (ConfigError, TypeError, ValueError):
+            # Validation mutates the dataclass; do not leave an invalid
+            # width behind in the live config (the canvas would draw it).
+            widget.width, widget.x, widget.y, widget.size = previous
+            return False
+        self.selected_id = widget_id
+        if not self._commit():
+            # The extension rolls its actor back when we return false, so
+            # the live config must not keep the refused resize either.
+            try:
+                current = self.config.get(widget_id)
+            except ConfigError:
+                current = None
+            if current is widget:
+                widget.width, widget.x, widget.y, widget.size = previous
+            self._refresh_list(widget_id)
+            self.canvas.queue_draw()
+            return False
+        self._refresh_list(widget_id)
+        return True
+
     # -- Widget operations ----------------------------------------------
     def show_import_conky(self) -> None:
         dialog = Gtk.FileDialog(title="Import Conky Config")

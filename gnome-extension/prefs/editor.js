@@ -71,6 +71,10 @@ function registerConfigurator(editor) {
                     const current = currentConfiguratorEditor();
                     return current ? current.placeFromDesktop(id, monitor, anchor, x, y) : false;
                 },
+                ResizeWidget(id, width, x, y) {
+                    const current = currentConfiguratorEditor();
+                    return current ? current.resizeFromDesktop(id, width, x, y) : false;
+                },
             });
             configuratorObject.export(Gio.DBus.session, CONFIGURATOR_PATH);
             configuratorOwner = Gio.bus_own_name_on_connection(
@@ -549,6 +553,24 @@ export class Editor {
             this._moved(id);
         }
         return placed;
+    }
+
+    // A desktop resize. The extension only moves/resizes its actor while
+    // dragging; this window stays the writer and applies the final width.
+    resizeFromDesktop(id, width, x, y) {
+        if (!this.loaded || this.store.readOnly || !this._widget(id))
+            return false;
+        const w = Math.trunc(Number(width));
+        const mx = Math.trunc(Number(x));
+        const my = Math.trunc(Number(y));
+        if (!Number.isInteger(w) || w < 140 || w > 640 || mx < 0 || my < 0)
+            return false;
+        const resized = this.apply(ops.place(id, {width: w, x: mx, y: my, size: null}));
+        if (resized) {
+            this._selected(id);
+            this._moved(id);
+        }
+        return resized;
     }
 
     _selected(id) {
