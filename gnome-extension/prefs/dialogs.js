@@ -8,6 +8,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import {CATEGORIES, PHOTO_SUFFIXES, search, signalsFrom, suggest} from '../lib/gallery.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
+import {drawCard} from '../lib/render.js';
 
 // What this computer has, for suggestions: installed apps and local facts
 // only, never the network.
@@ -68,30 +69,154 @@ export function gatherSignals() {
 
 // The widget gallery: suggestions, then every type by category, with search.
 // onPick(type) adds one; existing lists the types already on the desktop.
-export function addWidgetDialog(onPick, existing = [], signals = null) {
-    const dialog = new Adw.Dialog({title: 'Add Widget', content_width: 480, content_height: 640});
+// options.preview(type) returns {widget, model, height, colors} for the side
+// pane, and options.registry tracks the one-second refresh source.
+export function addWidgetDialog(onPick, existing = [], signals = null, options = {}) {
+    const {preview = null, sample = null, registry = null} = options;
+    const dialog = new Adw.Dialog({title: 'Add Widget', content_width: 860, content_height: 640});
     const view = new Adw.ToolbarView();
     const header = new Adw.HeaderBar();
     const entry = new Gtk.SearchEntry({placeholder_text: 'Search widgets', hexpand: true});
     entry.update_property([Gtk.AccessibleProperty.LABEL], ['Search widgets']);
     header.set_title_widget(entry);
     view.add_top_bar(header);
-    const page = new Adw.PreferencesPage();
+    const page = new Adw.PreferencesPage({hexpand: true});
     dialog.rows = {};
     const allRows = [];
+
+    // -- Preview pane ---------------------------------------------------------
+    const area = new Gtk.DrawingArea({content_width: 300, content_height: 240});
+    const nameLabel = new Gtk.Label({xalign: 0, wrap: true, css_classes: ['title-2']});
+    const descriptionLabel = new Gtk.Label({xalign: 0, wrap: true});
+    const addButton = new Gtk.Button({label: 'Add Widget', css_classes: ['suggested-action'],
+        halign: Gtk.Align.START});
+    let currentType = null;
+    let currentPreview = null;
+    let refreshSource = 0;
+    let releaseSource = null;
+
+    const drawPreview = () => {
+        if (currentType === null)
+            return null;
+        let result = null;
+        try {
+            result = preview?.(currentType) ?? null;
+        } catch (error) {
+            console.warn(`Widgetry: could not preview ${currentType}: ${error}`);
+        }
+        currentPreview = result;
+        dialog.previewModel = result?.model ?? null;
+        dialog.previewHeight = result?.height ?? 0;
+        dialog.previewWidget = result?.widget ?? null;
+        dialog.previewColors = result?.colors ?? null;
+        area.set_content_height(Math.max(240, Math.ceil(result?.height ?? 0) + 24));
+        area.queue_draw();
+        return result;
+    };
+    // Samples local stats for the selected type (when the caller supplied a
+    // sampler), then redraws. Scene.preview itself never samples.
+    const refreshPreview = () => {
+        if (currentType === null || !preview)
+            return;
+        let pending = null;
+        if (typeof sample === 'function') {
+            try {
+                pending = sample(currentType);
+            } catch (error) {
+                console.warn(`Widgetry: could not sample ${currentType} preview: ${error}`);
+                return;
+            }
+        }
+        Promise.resolve(pending).then(() => drawPreview()).catch(error => {
+            console.warn(`Widgetry: could not refresh ${currentType} preview: ${error}`);
+        });
+    };
+    const showType = type => {
+        if (typeof type !== 'string' || !Object.hasOwn(WIDGET_TYPES, type))
+            return null;
+        currentType = type;
+        dialog.currentType = type;
+        const [name, description] = WIDGET_TYPES[type];
+        nameLabel.set_label(name);
+        descriptionLabel.set_label(description);
+        const result = drawPreview();
+        refreshPreview();
+        return result;
+    };
     const pick = type => {
         // libadwaita 1.5 ignores a close during the open animation; picking
         // that fast leaves the catalog open (the widget is still added).
         dialog.close();
         onPick(type);
     };
+    const addType = type => {
+        if (type !== null && type !== undefined &&
+            (typeof type !== 'string' || !Object.hasOwn(WIDGET_TYPES, type)))
+            return;
+        const chosen = type ?? currentType;
+        if (chosen !== null && chosen !== undefined)
+            pick(chosen);
+    };
+    // Adw.Dialog is a Gtk.Widget, whose show() means "make visible". Keep
+    // that behavior for no-argument calls while exposing show(type) for the
+    // gallery's selection API.
+    const widgetShow = dialog.show?.bind(dialog);
+    dialog.show = type => {
+        if (typeof type !== 'string' || !Object.hasOwn(WIDGET_TYPES, type))
+            return widgetShow?.();
+        return showType(type);
+    };
+    dialog.add = type => {
+        addType(type);
+    };
+    dialog.redrawPreview = drawPreview;
+    dialog.refreshPreview = refreshPreview;
+
+    area.set_draw_func((_area, cr) => {
+        if (!currentPreview?.model)
+            return;
+        cr.save();
+        cr.translate(16, 12);
+        drawCard(cr, currentPreview.model, currentPreview.widget.width, currentPreview.colors);
+        cr.restore();
+    });
+    addButton.connect('clicked', () => addType());
+
+    const stopRefresh = () => {
+        if (releaseSource) {
+            releaseSource();
+            releaseSource = null;
+        } else if (refreshSource) {
+            GLib.source_remove(refreshSource);
+        }
+        refreshSource = 0;
+    };
+    const startRefresh = () => {
+        if (refreshSource || currentType === null || !preview)
+            return;
+        refreshSource = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
+            refreshPreview();
+            return GLib.SOURCE_CONTINUE;
+        });
+        if (registry && !registry.disposed)
+            releaseSource = registry.source(refreshSource);
+    };
+    dialog.connect('map', startRefresh);
+    dialog.connect('unmap', stopRefresh);
+    dialog.connect('closed', stopRefresh);
+
     const makeRow = (type, subtitle = null) => {
         const [name, description, icon] = WIDGET_TYPES[type];
         const row = new Adw.ActionRow({title: name, subtitle: subtitle ?? description, activatable: true,
             use_markup: false});
         row.add_prefix(new Gtk.Image({icon_name: icon}));
-        row.add_suffix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
-        row.connect('activated', () => pick(type));
+        const add = new Gtk.Button({icon_name: 'list-add-symbolic', valign: Gtk.Align.CENTER,
+            tooltip_text: `Add ${name}`, has_frame: false});
+        add.update_property([Gtk.AccessibleProperty.LABEL], [`Add ${name}`]);
+        add.connect('clicked', () => pick(type));
+        row.add_suffix(add);
+        row.addButton = add;
+        row.connect('activated', () => showType(type));
         allRows.push([type, row]);
         return row;
     };
@@ -131,12 +256,35 @@ export function addWidgetDialog(onPick, existing = [], signals = null) {
         if (found.length && entry.get_text().trim())
             pick(found[0]);
     });
-    const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL});
-    box.append(page);
-    box.append(empty);
+
+    const list = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, hexpand: true});
+    list.append(page);
+    list.append(empty);
+    const side = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 12,
+        width_request: 332, margin_top: 18, margin_bottom: 18, margin_start: 16, margin_end: 16});
+    // A many-core card can be much taller than the dialog. Let the preview
+    // scroll instead of pushing the Add Widget button off-screen.
+    const previewScroll = new Gtk.ScrolledWindow({
+        hscrollbar_policy: Gtk.PolicyType.NEVER,
+        vscrollbar_policy: Gtk.PolicyType.AUTOMATIC,
+        min_content_width: 300,
+        max_content_height: 420,
+        propagate_natural_height: true,
+    });
+    previewScroll.set_child(area);
+    side.append(previewScroll);
+    side.append(nameLabel);
+    side.append(descriptionLabel);
+    side.append(new Gtk.Box({vexpand: true}));
+    side.append(addButton);
+    const box = new Gtk.Box({orientation: Gtk.Orientation.HORIZONTAL});
+    box.append(list);
+    box.append(new Gtk.Separator({orientation: Gtk.Orientation.VERTICAL}));
+    box.append(side);
     view.set_content(box);
     dialog.set_child(view);
     dialog.set_focus(entry);
+    showType(picks[0]?.[0] ?? CATEGORIES[0][2][0]);
     return dialog;
 }
 

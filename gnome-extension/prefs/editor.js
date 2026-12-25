@@ -20,9 +20,9 @@ import {Online} from '../lib/online.js';
 import {PhotoFolders} from '../lib/photos.js';
 import {PomodoroTimers} from '../lib/pomodoro.js';
 import {Providers} from '../lib/providers.js';
-import {palette, paletteFor} from '../lib/render.js';
+import {History, palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
-import {DiskReader, GpuReader, StatsProvider} from '../lib/stats.js';
+import {DiskReader, GpuReader, StatsProvider, needsFor} from '../lib/stats.js';
 import {ConfigStore, ops} from '../lib/store.js';
 import {PlaceSearch, WeatherService} from '../lib/weather.js';
 import {loadZones} from '../lib/zones.js';
@@ -162,7 +162,17 @@ export class Editor {
             timers: this.timers, photos: this.photos, photoArt: path => this.photoArt.surface(path),
             clockFormat: () => this._interface?.get_string('clock-format') ?? '24h',
             onUpdate: () => this._redraw(),
+            // The prefs calendar is CalendarCopy, whose data() is a pure
+            // getter. The shell's Scene must not opt in: ShellCalendar.data()
+            // starts its event-source watch and publishes the copy.
+            previewCalendar: true,
         }));
+        // The gallery's previews sample local stats independently of the
+        // scene's provider. Sharing it would coalesce with desktop ticks and
+        // could drop either caller's needs or clear per-interface network
+        // data. The preview history is separate for the same reason.
+        this.previewStats = registry.own(new StatsProvider());
+        this.previewHistory = new History();
         this.testChild = startTestChild(this.providers);
         writeProbe();
 
@@ -628,8 +638,53 @@ export class Editor {
 
     // -- Dialogs ---------------------------------------------------------------
     showAddDialog() {
+        this._previewType = null;
+        this._previewSnapshot = null;
+        this.previewHistory = new History();
+        // Network previews sample exactly the interfaces their card selects;
+        // other cards keep the config's union so a template/aggregate preview
+        // sees the same per-interface data as the desktop.
+        const previewInterfaces = widget => {
+            if (widget.type === 'network')
+                return [...new Set(widget.options.interfaces ?? [])];
+            const interfaces = new Set();
+            for (const candidate of this.store.config?.widgets ?? []) {
+                if (candidate.type !== 'network')
+                    continue;
+                for (const name of candidate.options.interfaces ?? [])
+                    interfaces.add(name);
+            }
+            return [...interfaces].sort();
+        };
         this.dialog = addWidgetDialog(type => this.addWidget(type),
-            (this.store.config?.widgets ?? []).map(widget => widget.type));
+            (this.store.config?.widgets ?? []).map(widget => widget.type), null, {
+                preview: type => {
+                    const widget = newWidget(type);
+                    widget.width = Math.min(widget.width, 260);
+                    if (this._previewType !== type) {
+                        this._previewType = type;
+                        this._previewSnapshot = null;
+                        this.previewHistory = new History();
+                    }
+                    const {model, height} = this.scene.preview(
+                        widget, this._previewSnapshot, 1, this.previewHistory);
+                    return {widget, model, height, colors: this._colors(widget)};
+                },
+                sample: type => {
+                    const widget = newWidget(type);
+                    const needs = needsFor([type]);
+                    const interfaces = previewInterfaces(widget);
+                    return this.previewStats.sample(needs, {interfaces}).then(snapshot => {
+                        if (this._previewType !== type)
+                            return;
+                        this._previewSnapshot = snapshot;
+                        this.previewHistory.record(snapshot);
+                        if (needs.has('network'))
+                            this.previewHistory.recordInterfaces(snapshot.networkInterfaces);
+                    });
+                },
+                registry: this.registry,
+            });
         this.dialog.present(this.window);
         return this.dialog;
     }

@@ -656,7 +656,123 @@ async function fontOverrides(dialog, editor) {
     steps.push('fonts');
 }
 
+// Waits until the registry stops changing (a previous config write can leave
+// a short-lived reload timer), so leak checks compare like with like.
+async function settledRegistrySize(editor) {
+    let previous = -1;
+    let stable = 0;
+    for (let attempt = 0; attempt < 40; attempt++) {
+        const size = editor.registry.size;
+        stable = size === previous ? stable + 1 : 0;
+        // Longer than the editor's 150 ms reload and 300 ms text-save timers.
+        if (stable >= 8)
+            return size;
+        previous = size;
+        await sleep(50);
+    }
+    return previous;
+}
+
+async function galleryPreview(editor) {
+    const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
+    const types = Object.keys(WIDGET_TYPES);
+    const registrySize = await settledRegistrySize(editor);
+    const configIds = () => new Set(editor.store.config.widgets.map(widget => widget.id));
+    const beforeIds = configIds();
+
+    const addDialog = editor.showAddDialog();
+    check(await until(() => addDialog.get_mapped()), 'the gallery never appeared');
+    await sleep(600); // a user picks after the dialog has opened
+    check(editor.registry.size === registrySize + 1,
+        `the open gallery did not track one refresh source (${registrySize} -> ${editor.registry.size})`);
+    // Rows and their + buttons survive search; activation only previews.
+    check(types.every(type => addDialog.rows[type] instanceof Adw.ActionRow),
+        'the gallery lost catalog rows');
+    check(types.every(type => addDialog.rows[type].addButton instanceof Gtk.Button),
+        'gallery rows lost their add buttons');
+    const all = addDialog.search('');
+    check(all.length === types.length, `empty search returned ${all.length} types`);
+    check(types.every(type => addDialog.rows[type].visible), 'empty search hid rows');
+    check(JSON.stringify(addDialog.search('music')) === '["now_playing"]', 'gallery search failed');
+    check(!addDialog.rows.disk.visible && addDialog.rows.now_playing.visible,
+        'search did not filter rows');
+    addDialog.search('');
+    check(addDialog.rows.disk.visible, 'clearing search did not restore rows');
+
+    const diskCount = editor.store.config.widgets.filter(widget => widget.type === 'disk').length;
+    addDialog.rows.disk.activate();
+    check(addDialog.get_mapped(), 'activating a row closed the gallery');
+    check(addDialog.currentType === 'disk', 'activating a row did not select the type');
+    check(addDialog.previewModel, 'activating a row did not draw a preview');
+    check(editor.store.config.widgets.filter(widget => widget.type === 'disk').length === diskCount,
+        'activating a row added a widget');
+
+    // The + suffix button adds immediately.
+    addDialog.rows.disk.addButton.emit('clicked');
+    check(await until(() => !addDialog.get_mapped()), 'the + button did not close the gallery');
+    check(await until(() => editor.store.config.widgets.some(widget => widget.type === 'disk')),
+        'the + button did not add a widget');
+    const afterAdd = await settledRegistrySize(editor);
+    check(afterAdd === registrySize,
+        `the + button leaked registry items ${registrySize} -> ${afterAdd}`);
+    const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
+    editor.removeWidget(disk.id);
+    await landed('gallery + cleanup', config => !config.widgets.some(widget => widget.id === disk.id));
+    const secondBase = await settledRegistrySize(editor);
+    check(secondBase === registrySize,
+        `the gallery did not return to its baseline ${registrySize} -> ${secondBase}`);
+
+    // Closing without adding must also release the refresh source.
+    const second = editor.showAddDialog();
+    check(await until(() => second.get_mapped()), 'the second gallery never appeared');
+    await sleep(600);
+    check(editor.registry.size === secondBase + 1,
+        `the reopened gallery did not track one refresh source (${secondBase} -> ${editor.registry.size})`);
+    second.close();
+    check(await until(() => !second.get_mapped()), 'closing the gallery did not unmap it');
+    const afterClose = await settledRegistrySize(editor);
+    check(afterClose === secondBase,
+        `closing the gallery leaked registry items ${secondBase} -> ${afterClose}`);
+    const afterIds = configIds();
+    check(afterIds.size === beforeIds.size && [...beforeIds].every(id => afterIds.has(id)),
+        'closing the gallery changed the configured widgets');
+    steps.push('gallery-preview');
+}
+
 async function listOps(dialog, editor) {
+    // Opening/showing the gallery must not start commands, online fetches or
+    // reader work. Patch every live source the preview could reach.
+    const liveCalls = [];
+    const restore = [];
+    const watch = (object, names) => {
+        for (const name of names) {
+            const hadOwn = Object.hasOwn(object, name);
+            const original = object[name];
+            object[name] = (...args) => {
+                liveCalls.push(name);
+                return original.apply(object, args);
+            };
+            restore.push(() => {
+                if (hadOwn)
+                    object[name] = original;
+                else
+                    delete object[name];
+            });
+        }
+    };
+    watch(editor.providers, ['command', 'netperf', 'nowPlaying', 'devices', 'updates', 'nvidia']);
+    watch(editor.online, ['data']);
+    watch(editor.weather, ['get']);
+    watch(editor.photos, ['data']);
+    watch(editor.timers, ['state']);
+    watch(editor.disks, ['read']);
+    watch(editor.gpu, ['read']);
+
+    check(editor.previewStats && editor.previewStats !== editor.stats,
+        'the gallery does not have an isolated stats provider');
+    check(!('sampleForPreview' in editor.scene),
+        'Scene still exposes the shared-provider preview sampler');
+    const registrySize = editor.registry.size;
     const addDialog = editor.showAddDialog();
     check(await until(() => addDialog.get_mapped()), 'the Add dialog never appeared');
     await sleep(600); // a user picks after the dialog has opened
@@ -664,8 +780,31 @@ async function listOps(dialog, editor) {
     check(!addDialog.rows.disk.visible && addDialog.rows.now_playing.visible, 'search did not filter rows');
     addDialog.search('');
     check(addDialog.rows.disk.visible, 'clearing the search did not show every row');
+    // Row activation only selects/previews now; the + button or add() adds.
     addDialog.rows.disk.activate();
+    check(addDialog.get_mapped(), 'activating a row closed the Add dialog');
+    check(addDialog.previewModel, 'activating a row did not draw a preview');
+    check(!editor.store.config.widgets.some(widget => widget.type === 'disk'),
+        'activating a row added a widget');
+    const preview = addDialog.show('disk');
+    check(preview?.model, 'the disk preview has no model');
+    check(Number.isFinite(preview?.height) && preview.height > 0, 'the disk preview has no height');
+    // A type that is not on the desktop must still show real local values:
+    // the dialog samples /proc,/sys through its isolated previewStats, not
+    // Scene.preview or the scene's stats provider.
+    const {formatDuration} = await import(extensionDir.get_child('lib/stats.js').get_uri());
+    const uptime = addDialog.show('uptime');
+    check(uptime?.model, 'the uptime preview has no model');
+    check(await until(() => editor.previewStats.snapshot.uptime > 0 &&
+        addDialog.previewModel?.value === formatDuration(editor.previewStats.snapshot.uptime)),
+    'the uptime preview did not use the isolated stats sample');
+    check(liveCalls.length === 0, `the gallery touched live sources: ${liveCalls.join(', ')}`);
+    for (const undo of restore)
+        undo();
+    addDialog.add('disk');
     check(await until(() => !addDialog.get_mapped()), 'the Add dialog did not close');
+    check(await until(() => editor.registry.size === registrySize),
+        `the gallery leaked registry items ${registrySize} -> ${editor.registry.size}`);
     await landed('add disk', config => config.widgets.some(widget => widget.type === 'disk'));
     const disk = editor.store.config.widgets.find(widget => widget.type === 'disk');
     // The new card occupies a free rectangle, not an overlapping one.
@@ -996,6 +1135,7 @@ async function main() {
             await desktopPlacement(editor);
             await editorForms(dialog, editor);
             await fontOverrides(dialog, editor);
+            await galleryPreview(editor);
             await listOps(dialog, editor);
             await networkInterfaces(dialog, editor);
             await zonesAndHosts(dialog, editor);
