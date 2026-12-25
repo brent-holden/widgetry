@@ -8,7 +8,7 @@ import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 
 import {drawCard, rounded} from '../lib/render.js';
-import {cardOrigin, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
+import {cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
 import {workAreaFor} from '../lib/workarea.js';
 import {roundHalfEven} from '../lib/stats.js';
 
@@ -67,6 +67,7 @@ export class DesktopCanvas {
         this.selectedId = null;
         this.monitorIndex = 0;
         this._drag = null;
+        this._guides = [];
         this.widget = new Gtk.DrawingArea({hexpand: true, vexpand: true, content_height: minHeight});
         this.widget.set_size_request(-1, minHeight);
         this.widget.set_draw_func((_area, cr, width, height) => {
@@ -183,7 +184,24 @@ export class DesktopCanvas {
         let y = roundHalfEven((drag.y + dy / scale) / SNAP) * SNAP;
         x = Math.min(Math.max(x, area.x), area.x + area.width - drag.width);
         y = Math.min(Math.max(y, area.y), area.y + area.height - drag.height);
-        return [x, y];
+        const [snappedX, snappedY, guides] = gravitySnap(
+            x, y, drag.width, drag.height, this._gravityRects(), area);
+        this._guides = guides;
+        return [snappedX, snappedY];
+    }
+
+    // Other cards' rendered rects, for alignment gravity. Stack members move
+    // together, so they never attract the card being dragged.
+    _gravityRects() {
+        const drag = this._drag;
+        if (!drag)
+            return [];
+        const cards = this.cards();
+        const stack = cards.find(card => card.entry.widget.id === drag.id)?.entry.widget.stack;
+        return cards
+            .filter(card => card.entry.widget.id !== drag.id &&
+                !(stack && card.entry.widget.stack === stack))
+            .map(card => [card.x, card.y, card.width, card.height]);
     }
 
     // The placement for an origin: margins from `anchor` (the widget's own
@@ -218,8 +236,10 @@ export class DesktopCanvas {
         if (drag.moved)
             this._place(this.placementFor(dx, dy, true));
         this._drag = null;
+        this._guides = [];
         if (drag.moved)
             this._ctx.store.flush();
+        this.queueDraw();
     }
 
     _place(placement) {
@@ -245,6 +265,25 @@ export class DesktopCanvas {
         for (let y = oy; y <= oy + h + 0.5; y += step) {
             cr.moveTo(ox, y);
             cr.lineTo(ox + w, y);
+        }
+        cr.stroke();
+        cr.restore();
+    }
+
+    _drawGuides(cr, {ox, oy, scale, monitor}, accent) {
+        cr.save();
+        cr.setSourceRGBA(accent[0], accent[1], accent[2], 0.9);
+        cr.setLineWidth(1);
+        for (const [axis, at] of this._guides) {
+            if (axis === 'x') {
+                const px = ox + at * scale;
+                cr.moveTo(px, oy);
+                cr.lineTo(px, oy + monitor.height * scale);
+            } else {
+                const py = oy + at * scale;
+                cr.moveTo(ox, py);
+                cr.lineTo(ox + monitor.width * scale, py);
+            }
         }
         cr.stroke();
         cr.restore();
@@ -306,5 +345,7 @@ export class DesktopCanvas {
                 cr.stroke();
             }
         }
+        if (this._drag && this._guides.length)
+            this._drawGuides(cr, frame, colors.accent);
     }
 }

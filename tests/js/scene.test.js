@@ -5,7 +5,8 @@ import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calenda
 import {defaultConfig} from '../../gnome-extension/lib/config.js';
 import {palette, paletteFor} from '../../gnome-extension/lib/render.js';
 import {
-    Scene, cardOrigin, marginsFor, nearestAnchor, nextOpenPosition, placeCard, stackPlacements,
+    Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
+    stackPlacements,
 } from '../../gnome-extension/lib/scene.js';
 import {emptySnapshot} from '../../gnome-extension/lib/stats.js';
 import {assert, assertEqual, describe, it} from './harness.js';
@@ -48,6 +49,42 @@ describe('placement (ported from test_render.py)', () => {
         entries.push({widget: {...second, y: 144}, model: {}, height: 80});
         const third = {id: 'c', anchor: 'top-left', x: 32, y: 32, width: 250, monitor: 0, enabled: true};
         assertEqual(nextOpenPosition(third, 60, entries, AREA, 1), {x: 32, y: 236});
+    });
+});
+
+describe('alignment gravity', () => {
+    it('snaps edges and centres', () => {
+        let [x, y, guides] = gravitySnap(105, 400, 250, 150, [[100, 200, 250, 150]], AREA);
+        assertEqual([x, y], [100, 400]);
+        assert(guides.some(([axis, at]) => axis === 'x' && at === 100));
+        assert(guides.every(([axis]) => axis === 'x'));
+
+        [x, y, guides] = gravitySnap(140, 400, 100, 150, [[100, 200, 200, 150]], AREA);
+        assertEqual([x, y], [150, 400]);
+        assert(guides.some(([axis, at]) => axis === 'x' && at === 200));
+
+        [x, y, guides] = gravitySnap(500, 106, 250, 100, [[100, 100, 250, 100]], AREA);
+        assertEqual([x, y], [500, 100]);
+        assert(guides.some(([axis, at]) => axis === 'y' && at === 100));
+    });
+
+    it('respects thresholds and screen edges', () => {
+        assertEqual(gravitySnap(113, 400, 250, 150, [[100, 200, 250, 150]], AREA).slice(0, 2),
+            [113, 400]);
+        assertEqual(gravitySnap(500, 109, 250, 100, [[100, 100, 250, 100]], AREA)[1], 109);
+        const [x, y, guides] = gravitySnap(195, 400, 300, 150, [[105, 200, 100, 150]],
+            {x: 0, y: 32, width: 500, height: 1048});
+        assertEqual([x, y], [195, 400]);
+        assertEqual(guides, []);
+        assertEqual(gravitySnap(10, 20, 250, 150, [], AREA), [10, 20, []]);
+    });
+
+    it('aligns both axes independently', () => {
+        const others = [[100, 500, 250, 100], [700, 300, 250, 100]];
+        const [x, y, guides] = gravitySnap(104, 304, 250, 100, others, AREA);
+        assertEqual([x, y], [100, 300]);
+        assert(guides.some(([axis, at]) => axis === 'x' && at === 100));
+        assert(guides.some(([axis, at]) => axis === 'y' && at === 300));
     });
 });
 

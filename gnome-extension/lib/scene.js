@@ -14,6 +14,11 @@ export const TICK_BUDGET_US = 4000;
 const SAMPLE_MS = 1000;
 const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 
+// Alignment gravity: a dragged card snaps to another card's edges or centre.
+// Vertical alignment (shared x) is easier to hit than horizontal (shared y).
+export const GRAVITY_X = 12;
+export const GRAVITY_Y = 8;
+
 // -- Placement (mirrors widgetry/canvas.py) ---------------------------------
 // area = {x, y, width, height}. Card sizes are in the same (scaled) pixels.
 export function cardOrigin(widget, cardWidth, cardHeight, area) {
@@ -42,6 +47,73 @@ export function nearestAnchor(x, y, cardWidth, cardHeight, area) {
 
 export function isAnchor(value) {
     return ANCHORS.includes(value);
+}
+
+// Snap a dragged card into alignment with nearby cards (mirrors canvas.py).
+// `others` are [x, y, width, height] rects in the same coordinate space.
+// Returns [x, y, guides] where guides are ['x', position] / ['y', position].
+export function gravitySnap(x, y, cardW, cardH, others, area,
+    thresholdX = GRAVITY_X, thresholdY = GRAVITY_Y) {
+    const maxX = area.x + area.width - cardW;
+    const maxY = area.y + area.height - cardH;
+    const dragX = [x, x + cardW / 2, x + cardW];
+    const dragY = [y, y + cardH / 2, y + cardH];
+    const otherX = others.map(([ox, , ow]) => [ox, ox + ow / 2, ox + ow]);
+    const otherY = others.map(([, oy, , oh]) => [oy, oy + oh / 2, oy + oh]);
+
+    let bestDX = null;
+    let bestDY = null;
+    for (const lines of otherX) {
+        for (const line of lines) {
+            for (const dragged of dragX) {
+                const delta = line - dragged;
+                if (Math.abs(delta) <= thresholdX && area.x <= x + delta && x + delta <= maxX &&
+                    (bestDX === null || Math.abs(delta) < Math.abs(bestDX)))
+                    bestDX = delta;
+            }
+        }
+    }
+    for (const lines of otherY) {
+        for (const line of lines) {
+            for (const dragged of dragY) {
+                const delta = line - dragged;
+                if (Math.abs(delta) <= thresholdY && area.y <= y + delta && y + delta <= maxY &&
+                    (bestDY === null || Math.abs(delta) < Math.abs(bestDY)))
+                    bestDY = delta;
+            }
+        }
+    }
+
+    const snappedX = bestDX === null ? x : x + bestDX;
+    const snappedY = bestDY === null ? y : y + bestDY;
+    const guides = [];
+    if (bestDX !== null) {
+        const positions = new Set();
+        for (const lines of otherX) {
+            for (const line of lines) {
+                for (const dragged of dragX) {
+                    if (Math.abs(dragged + bestDX - line) < 0.01)
+                        positions.add(line);
+                }
+            }
+        }
+        for (const position of [...positions].sort((a, b) => a - b))
+            guides.push(['x', position]);
+    }
+    if (bestDY !== null) {
+        const positions = new Set();
+        for (const lines of otherY) {
+            for (const line of lines) {
+                for (const dragged of dragY) {
+                    if (Math.abs(dragged + bestDY - line) < 0.01)
+                        positions.add(line);
+                }
+            }
+        }
+        for (const position of [...positions].sort((a, b) => a - b))
+            guides.push(['y', position]);
+    }
+    return [snappedX, snappedY, guides];
 }
 
 // Where a card's actor goes: the card (scaled) plus its shadow margin.

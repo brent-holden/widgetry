@@ -28,7 +28,7 @@ import {PomodoroTimers} from '../lib/pomodoro.js';
 import {allCovered, pace} from '../lib/power.js';
 import {Providers} from '../lib/providers.js';
 import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
-import {Scene, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
+import {Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
 import {ShellCalendar} from './calendar.js';
@@ -143,6 +143,9 @@ export class Desktop {
         this._dragMotionId = 0;
         this._dragReleaseId = 0;
         this._dragSerial = 0;
+        this._guideActor = null;
+        this._guideMonitor = null;
+        this._guides = [];
         this._interfaceSettings = new Gio.Settings({
             schema_id: 'org.gnome.desktop.interface',
         });
@@ -981,7 +984,36 @@ export class Desktop {
         const maxY = Math.max(area.y, area.y + area.height - cardH);
         cx = Math.min(Math.max(cx, area.x), maxX);
         cy = Math.min(Math.max(cy, area.y), maxY);
-        return [cx, cy];
+        const [snappedX, snappedY, guides] = gravitySnap(
+            cx, cy, cardW, cardH, this._gravityRects(drag), area);
+        drag.guides = guides;
+        return [snappedX, snappedY];
+    }
+
+    // Other cards' rendered rects on the dragged monitor, for alignment
+    // gravity. Stack members move together, so they never attract the drag.
+    _gravityRects(drag) {
+        const {area, scale} = drag;
+        const rects = [];
+        for (const entry of this._scene.entries()) {
+            const widget = entry.widget;
+            if (widget.id === drag.entry.widget.id || widget.monitor !== drag.entry.widget.monitor)
+                continue;
+            if (drag.entry.widget.stack && widget.stack === drag.entry.widget.stack)
+                continue;
+            if (!entry.model || entry.height <= 0)
+                continue;
+            const stacked = this._stackPlacements.get(widget.id);
+            if (stacked) {
+                rects.push([stacked.x, stacked.y, stacked.width, stacked.height]);
+                continue;
+            }
+            const width = widget.width * scale;
+            const height = entry.height * scale;
+            const [x, y] = cardOrigin(widget, width, height, area);
+            rects.push([x, y, width, height]);
+        }
+        return rects;
     }
 
     _moveDrag(x, y) {
@@ -1000,6 +1032,7 @@ export class Desktop {
             marginsFor(entry.widget.anchor, cx, cy, cardW, cardH, area);
         this._position(entry);
         entry.actor.queue_repaint();
+        this._showGuides(drag);
     }
 
     _finishDrag(x, y) {
@@ -1040,6 +1073,7 @@ export class Desktop {
             this._dragReleaseId = 0;
         }
         this._drag = null;
+        this._hideGuides();
     }
 
     _cancelDrag() {
@@ -1062,6 +1096,65 @@ export class Desktop {
         entry.widget.y = original.y;
         this._position(entry);
         entry.actor.queue_repaint();
+    }
+
+    // Transient alignment guides above the cards while dragging. The overlay
+    // is monitor-sized and non-reactive, so it never takes input from the drag.
+    _showGuides(drag) {
+        const guides = drag.guides ?? [];
+        const monitor = Main.layoutManager.monitors[drag.monitor];
+        if (!guides.length || !monitor) {
+            this._hideGuides();
+            return;
+        }
+        if (!this._guideActor) {
+            const area = new St.DrawingArea({reactive: false});
+            area.set_size(monitor.width, monitor.height);
+            area.set_position(monitor.x, monitor.y);
+            area.connect('repaint', actor => this._paintGuides(actor));
+            const parent = Main.layoutManager._backgroundGroup || global.window_group;
+            parent.add_child(area);
+            parent.set_child_above_sibling(area, null);
+            this._guideActor = area;
+        }
+        this._guideMonitor = monitor;
+        this._guides = guides;
+        this._guideActor.queue_repaint();
+    }
+
+    _hideGuides() {
+        if (this._guideActor) {
+            this._guideActor.destroy();
+            this._guideActor = null;
+        }
+        this._guideMonitor = null;
+        this._guides = [];
+    }
+
+    _paintGuides(area) {
+        const cr = area.get_context();
+        try {
+            const monitor = this._guideMonitor;
+            if (!monitor)
+                return;
+            const accent = this._colors?.accent ?? [0.2, 0.5, 0.9];
+            cr.setSourceRGBA(accent[0], accent[1], accent[2], 0.9);
+            cr.setLineWidth(1);
+            for (const [axis, at] of this._guides) {
+                if (axis === 'x') {
+                    const px = Math.round(at - monitor.x) + 0.5;
+                    cr.moveTo(px, 0);
+                    cr.lineTo(px, monitor.height);
+                } else {
+                    const py = Math.round(at - monitor.y) + 0.5;
+                    cr.moveTo(0, py);
+                    cr.lineTo(monitor.width, py);
+                }
+            }
+            cr.stroke();
+        } finally {
+            cr.$dispose();
+        }
     }
 
     _sendPlacement(drag, placement) {

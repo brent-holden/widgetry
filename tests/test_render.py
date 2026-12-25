@@ -12,6 +12,7 @@ from widgetry.canvas import (
     _WORK_AREA_CACHE,
     Placement,
     card_origin,
+    gravity_snap,
     margins_for,
     nearest_anchor,
     next_open_position,
@@ -212,6 +213,44 @@ def test_nearest_anchor_uses_card_centre():
     assert nearest_anchor(1600, 40, 250, 150, area) == "top-right"
     assert nearest_anchor(10, 900, 250, 150, area) == "bottom-left"
     assert nearest_anchor(1600, 900, 250, 150, area) == "bottom-right"
+
+
+def test_gravity_snaps_edges_and_centres():
+    area = (0.0, 32.0, 1920.0, 1048.0)
+    # Equal widths: left, centre and right edges all line up.
+    x, y, guides = gravity_snap(105, 400, 250, 150, [(100, 200, 250, 150)], area)
+    assert (x, y) == (100, 400)
+    assert ("x", 100) in guides and all(axis == "x" for axis, _ in guides)
+    # Different widths: centres line up.
+    x, y, guides = gravity_snap(140, 400, 100, 150, [(100, 200, 200, 150)], area)
+    assert (x, y) == (150, 400)
+    assert ("x", 200) in guides
+    # Horizontal alignment (shared y).
+    x, y, guides = gravity_snap(500, 106, 250, 100, [(100, 100, 250, 100)], area)
+    assert (x, y) == (500, 100)
+    assert ("y", 100) in guides
+
+
+def test_gravity_respects_thresholds_and_screen_edges():
+    area = (0.0, 32.0, 1920.0, 1048.0)
+    # 13 px away is outside the vertical-gravity threshold.
+    assert gravity_snap(113, 400, 250, 150, [(100, 200, 250, 150)], area)[:2] == (113, 400)
+    # 9 px away is outside the horizontal-gravity threshold.
+    assert gravity_snap(500, 109, 250, 100, [(100, 100, 250, 100)], area)[1] == 109
+    # The only nearby alignment would push the card off the work area.
+    x, y, guides = gravity_snap(195, 400, 300, 150, [(105, 200, 100, 150)],
+                                (0.0, 32.0, 500.0, 1048.0))
+    assert (x, y) == (195, 400) and guides == []
+    # Nothing to align with.
+    assert gravity_snap(10, 20, 250, 150, [], area) == (10, 20, [])
+
+
+def test_gravity_aligns_both_axes_independently():
+    area = (0.0, 32.0, 1920.0, 1048.0)
+    others = [(100, 500, 250, 100), (700, 300, 250, 100)]
+    x, y, guides = gravity_snap(104, 304, 250, 100, others, area)
+    assert (x, y) == (100, 300)
+    assert ("x", 100) in guides and ("y", 300) in guides
 
 
 def test_published_work_areas_follow_the_extension(tmp_path, monkeypatch):

@@ -75,6 +75,15 @@ placements = window.canvas.placements()
 assert [p.widget.type for p in placements] == ["clock", "cpu", "memory"]
 assert all(p.width > 0 and p.height > 0 for p in placements)
 
+# Alignment gravity: a small offset from the clock's column snaps into line.
+window.canvas._placements = window.canvas.placements()
+clock = next(p for p in placements if p.widget.type == "clock")
+cpu = next(p for p in placements if p.widget.type == "cpu")
+x, _y = window.canvas.move_by(
+    cpu.widget, clock.x + 5, cpu.y, cpu.width, cpu.height, 0, 0)
+assert x == clock.x
+assert ("x", clock.x) in window.canvas._guides
+
 # Drag the CPU card toward the bottom-left; it must re-anchor to that corner.
 cpu = next(p for p in placements if p.widget.type == "cpu")
 window._on_canvas_select(cpu.widget.id)
