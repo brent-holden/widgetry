@@ -70,6 +70,12 @@ CORPUS = [
     ("network interfaces eight", _with(_w(type_="network", options={
         "interfaces": ["a", "A-1_b.c", "x" * 32, "__proto__", "eth0.100",
                        "wg-0", "-", "eth7"]}))),
+    ("font family", _with(_w(font_family="Cantarell"))),
+    ("font family 100 chars", _with(_w(font_family="F" * 100))),
+    ("font family empty means inherit", _with(_w(font_family=""))),
+    ("font scale", _with(_w(font_scale=1.25))),
+    ("font scale bounds", _with(_w(font_scale=0.5), _w("w2", font_scale=2.0))),
+    ("font family and scale", _with(_w(font_family="Inter", font_scale=1.5))),
     # Invalid: root
     ("root is a list", []),
     ("root is a string", "config"),
@@ -109,6 +115,14 @@ CORPUS = [
     ("refresh bool", _with(_w(refresh=True))),
     ("enabled string", _with(_w(enabled="yes"))),
     ("bad anchor", _with(_w(anchor="center"))),
+    ("font family 101 chars", _with(_w(font_family="F" * 101))),
+    ("font family number", _with(_w(font_family=5))),
+    ("font family newline", _with(_w(font_family="Bad\nFamily"))),
+    ("font family soft hyphen", _with(_w(font_family="Bad­Family"))),
+    ("font scale too small", _with(_w(font_scale=0.49))),
+    ("font scale too big", _with(_w(font_scale=2.01))),
+    ("font scale string", _with(_w(font_scale="1.0"))),
+    ("font scale bool", _with(_w(font_scale=True))),
     # Invalid: options
     ("options not an object", _with(_w(options=[]))),
     ("unknown option", _with(_w(options={"colour": "red"}))),

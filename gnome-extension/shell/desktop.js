@@ -16,7 +16,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {cardDescription, highContrast, readingOrder, stackTarget, stepFocus, targetLabel} from '../lib/a11y.js';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
-import {actionAt, actionTargets} from '../lib/cards.js';
+import {actionAtFor, actionTargetsFor} from '../lib/cards.js';
 import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
 import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
@@ -27,7 +27,7 @@ import {PhotoFolders} from '../lib/photos.js';
 import {PomodoroTimers} from '../lib/pomodoro.js';
 import {allCovered, pace} from '../lib/power.js';
 import {Providers} from '../lib/providers.js';
-import {SHADOW, drawCard, palette, paletteFor, rounded} from '../lib/render.js';
+import {SHADOW, drawCard, palette, paletteFor, rounded, zoomFor} from '../lib/render.js';
 import {Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, roundHalfEven} from '../lib/stats.js';
 import {WeatherService} from '../lib/weather.js';
@@ -455,7 +455,8 @@ export class Desktop {
         if (this._turnable(entry))
             return true;
         return Boolean(entry.model) &&
-            actionTargets(entry.model, entry.widget.width, entry.height).length > 0;
+            actionTargetsFor(entry.model, entry.widget.width, entry.height,
+                zoomFor(entry.widget.width, entry.widget.font_scale ?? 1)).length > 0;
     }
 
     // -- Actor lifecycle ------------------------------------------------
@@ -794,7 +795,8 @@ export class Desktop {
         const scale = this._config.appearance.scale;
         const localX = (x - (entry.monitor.x + entry.cardX)) / scale;
         const localY = (y - (entry.monitor.y + entry.cardY)) / scale;
-        const action = actionAt(entry.model, entry.widget.width, entry.height, localX, localY);
+        const action = actionAtFor(entry.model, entry.widget.width, entry.height,
+            zoomFor(entry.widget.width, entry.widget.font_scale ?? 1), localX, localY);
         if (action) {
             this._activate(entry, action);
             return true;
@@ -865,7 +867,8 @@ export class Desktop {
 
     _targets(entry) {
         const targets = entry.model
-            ? actionTargets(entry.model, entry.widget.width, entry.height) : [];
+            ? actionTargetsFor(entry.model, entry.widget.width, entry.height,
+                zoomFor(entry.widget.width, entry.widget.font_scale ?? 1)) : [];
         // Last, so real action targets keep priority for clicks and focus.
         if (this._turnable(entry))
             targets.push(stackTarget(entry.widget.width, entry.height));

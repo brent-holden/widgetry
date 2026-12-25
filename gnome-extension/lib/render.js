@@ -105,13 +105,49 @@ export function palette(theme, accent, opacity, darkSystem = false) {
     };
 }
 
+// Whole-card zoom, capped so the logical card never drops below the 140px
+// minimum width. Scale < 1 is unaffected (width / 140 is >= 1 for any valid
+// widget width).
+export function zoomFor(width, scale) {
+    return Math.min(scale, width / 140);
+}
+
+// The per-widget font override, or null when the widget inherits the default.
+// Shape: {family, scale}; family may be null when only the scale is set.
+export function fontFor(widget) {
+    const family = typeof widget?.font_family === 'string' && widget.font_family !== ''
+        ? widget.font_family : null;
+    const rawScale = widget?.font_scale;
+    const scale = typeof rawScale === 'number' && Number.isFinite(rawScale) ? rawScale : null;
+    if (family === null && scale === null)
+        return null;
+    return {family, scale: scale ?? 1};
+}
+
+// Scoped font state for makeLayout. measure() and drawCard() wrap their whole
+// body so every layout in a card (including lib/cards.js) uses the same font.
+let activeFont = null;
+
+export function withFont(font, fn) {
+    const previous = activeFont;
+    activeFont = font ?? null;
+    try {
+        return fn();
+    } finally {
+        activeFont = previous;
+    }
+}
+
 export function paletteFor(widget, appearance, darkSystem = false) {
-    return palette(
-        appearance.theme,
-        widget.accent ?? appearance.accent,
-        widget.opacity ?? appearance.opacity,
-        darkSystem,
-    );
+    return {
+        ...palette(
+            appearance.theme,
+            widget.accent ?? appearance.accent,
+            widget.opacity ?? appearance.opacity,
+            darkSystem,
+        ),
+        font: fontFor(widget),
+    };
 }
 
 export function levelColor(kind, fraction, accent) {
@@ -739,7 +775,9 @@ function paintBackdrop(cr, backdrop, width, height) {
 export function makeLayout(cr, text, size, weight = 400, opts = {}) {
     const layout = PangoCairo.create_layout(cr);
     const description = Pango.FontDescription.from_string(FONT);
-    description.set_absolute_size(size * Pango.SCALE);
+    if (activeFont?.family)
+        description.set_family(activeFont.family);
+    description.set_absolute_size(size * (activeFont?.scale ?? 1) * Pango.SCALE);
     description.set_weight(weight);
     layout.set_font_description(description);
     if (opts.width !== undefined) {
@@ -865,15 +903,73 @@ export function cardHeight(cr, model, width) {
 let measureSurface = null;
 let measureContext = null;
 
-export function measure(model, width) {
+export function measure(model, width, font = null) {
     // One shared 1x1 surface: measuring allocates Pango layouts, not pixels.
     measureSurface ??= new Cairo.ImageSurface(Cairo.Format.ARGB32, 1, 1);
     measureContext ??= new Cairo.Context(measureSurface);
-    return cardHeight(measureContext, model, width);
+    const scale = font?.scale ?? 1;
+    const zoom = zoomFor(width, scale);
+    // `outputScale` is the global Appearance scale the caller will apply on
+    // top of the card. Pango hints at device-pixel resolution, so measure
+    // under the same combined CTM as the real draw; otherwise wrapped text
+    // can pick different line breaks and the measured height is wrong.
+    const outputScale = font?.outputScale ?? 1;
+    const ctmScale = zoom * outputScale;
+    if (zoom === 1 && scale === 1 && outputScale === 1)
+        return withFont(font, () => cardHeight(measureContext, model, width));
+    // Whole-card zoom: measure the logical card, then scale its height. The
+    // physical width stays `width`, so placement does not move. zoomFor caps
+    // the logical width at 140px, so narrow cards cannot overflow sideways.
+    return withFont({...font, scale: 1}, () => {
+        measureContext.save();
+        try {
+            measureContext.scale(ctmScale, ctmScale);
+            return zoom * cardHeight(measureContext, model, width / zoom);
+        } finally {
+            measureContext.restore();
+        }
+    });
+}
+
+// The wallpaper tuple in logical card coordinates for a zoomed draw: the
+// outer cr is scaled by `s`, so the surface origin and pixel size shrink by
+// the same factor to stay registered with the desktop.
+function zoomedBackdrop(backdrop, s) {
+    if (backdrop === null)
+        return null;
+    return {
+        ...backdrop,
+        x: backdrop.x / s,
+        y: backdrop.y / s,
+        scale: backdrop.scale / s,
+        scaleY: (backdrop.scaleY ?? backdrop.scale) / s,
+    };
 }
 
 // -- Drawing ------------------------------------------------------------
 export function drawCard(cr, model, width, colors, backdrop = null) {
+    const scale = colors.font?.scale ?? 1;
+    const zoom = zoomFor(width, scale);
+    if (zoom === 1 && scale === 1)
+        return withFont(colors.font ?? null, () => drawCardBody(cr, model, width, colors, backdrop));
+    // Whole-card zoom: draw the logical card at width/zoom, then scale the
+    // result. Fixed-layout cards keep their proportions instead of letting
+    // larger text overflow fixed heights and positions. zoomFor caps the
+    // logical width at 140px, so narrow cards cannot overflow sideways.
+    const zoomed = {...colors, font: {...colors.font, scale: 1}};
+    cr.save();
+    let logicalHeight;
+    try {
+        cr.scale(zoom, zoom);
+        logicalHeight = withFont(zoomed.font,
+            () => drawCardBody(cr, model, width / zoom, zoomed, zoomedBackdrop(backdrop, zoom)));
+    } finally {
+        cr.restore();
+    }
+    return logicalHeight * zoom;
+}
+
+function drawCardBody(cr, model, width, colors, backdrop) {
     const height = cardHeight(cr, model, width);
     if (colors.bg) {
         for (let layer = 6; layer > 0; layer--) {

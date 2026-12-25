@@ -100,6 +100,11 @@ extension's settings window first (one prefs window per host).
       flips Size back to Custom.
 - [ ] Per-widget Appearance: Custom appearance overrides accent and opacity;
       leaving it off inherits the global Appearance values.
+- [ ] Per-widget Font: choose a family and a size from 50-200%; the Settings
+      preview and the desktop card both use it, and the card height follows
+      the size. Set `font_family` to a family that is not installed, reopen
+      the editor, and confirm the value is kept as "(not installed)" rather
+      than replaced. Choosing Default and 100% removes the overrides.
 - [ ] With the Widgetry app open, drag each widget on the desktop itself: the
       card follows the pointer, snaps to the 4 px grid, and saves on release.
       Closing the app makes the cards click-through again.

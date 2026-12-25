@@ -349,6 +349,12 @@ Extensions app (after logging out and back in once).
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
   Appearance settings.
+- The **Font** group overrides the typeface for one widget: choose any
+  installed Pango family, or leave it on **Default**, and set the size from
+  50% to 200% in 5% steps. A family that is not installed on this computer is
+  kept as "(not installed)" rather than silently replaced; Pango falls back
+  to a similar face until it is available. Font overrides are stored as the
+  optional `font_family` and `font_scale` fields in `config.json`.
 - **Size** picks a standard card width: Small (180), Medium (250) or Large
   (340). Setting the width by hand switches it back to Custom.
 - Widgets that share a **Stack** name flow below the first member. Give the
@@ -513,6 +519,11 @@ replaces the file it points to and keeps the link.
 
 `WIDGETRY_CONFIG` overrides the file path; `WIDGETRY_CONFIG_DIR` overrides its
 parent directory.
+
+Widgets may carry optional `font_family` (1-100 printable characters) and
+`font_scale` (0.5-2.0) fields. Both are omitted when unset, so existing
+configurations stay unchanged; the Shell, Settings and Python renderers all
+honour them.
 
 ## Development and tests
 

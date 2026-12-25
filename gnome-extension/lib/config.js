@@ -191,6 +191,11 @@ const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 export const MAX_WIDGETS = 40;
 export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
+export const FONT_SCALE_MIN = 0.5;
+export const FONT_SCALE_MAX = 2.0;
+export const FONT_FAMILY_MAX = 100;
+// Unicode control (Cc) and format (Cf) code points are not printable.
+const NON_PRINTABLE = /[\p{Cc}\p{Cf}]/u;
 
 export function isValidId(id) {
     return typeof id === 'string' && ID_PATTERN.test(id);
@@ -201,6 +206,21 @@ function clampNumber(value, low, high, fallback) {
     return Number.isFinite(number)
         ? Math.max(low, Math.min(high, number))
         : fallback;
+}
+
+// Optional common font fields. An empty family means "inherit", and invalid
+// values are dropped by the lenient normalizer (model.py _optional_font_*).
+function normalizeFontFamily(value) {
+    if (typeof value !== 'string' || value === '')
+        return null;
+    if ([...value].length > FONT_FAMILY_MAX || NON_PRINTABLE.test(value))
+        return null;
+    return value;
+}
+
+function normalizeFontScale(value) {
+    return typeof value === 'number' && Number.isFinite(value) &&
+        value >= FONT_SCALE_MIN && value <= FONT_SCALE_MAX ? value : null;
 }
 
 function normalizeWidget(raw) {
@@ -290,6 +310,12 @@ function normalizeWidget(raw) {
         widget.stack_rotate = Math.min(3600, raw.stack_rotate);
     if (SIZES.includes(raw.size))
         widget.size = raw.size;
+    const fontFamily = normalizeFontFamily(raw.font_family);
+    if (fontFamily !== null)
+        widget.font_family = fontFamily;
+    const fontScale = normalizeFontScale(raw.font_scale);
+    if (fontScale !== null)
+        widget.font_scale = fontScale;
     return widget;
 }
 
@@ -436,6 +462,26 @@ function number(value, name, low, high) {
     return value;
 }
 
+function optionalFontFamily(value) {
+    if (value === null)
+        return null;
+    if (typeof value !== 'string')
+        throw new Invalid('font_family must be a string');
+    if (value === '')
+        return null; // inherit, like a missing field
+    if ([...value].length > FONT_FAMILY_MAX)
+        throw new Invalid(`font_family exceeds ${FONT_FAMILY_MAX} characters`);
+    if (NON_PRINTABLE.test(value))
+        throw new Invalid('font_family must contain only printable characters');
+    return value;
+}
+
+function optionalFontScale(value) {
+    if (value === null)
+        return null;
+    return number(value, 'font_scale', FONT_SCALE_MIN, FONT_SCALE_MAX);
+}
+
 const SETTING_KEY = /^[a-z_][a-z0-9_]{0,31}$/;
 
 // A plugin widget's settings; lib/plugins.js checks them against the manifest.
@@ -576,6 +622,8 @@ function validateWidget(raw, zoneExists) {
     const size = field(raw, 'size', null);
     if (size !== null && !SIZES.includes(size))
         throw new Invalid(`size must be one of: ${SIZES.join(', ')}`);
+    const fontFamily = optionalFontFamily(field(raw, 'font_family', null));
+    const fontScale = optionalFontScale(field(raw, 'font_scale', null));
     const widget = {
         id: raw.id,
         type: raw.type,
@@ -599,6 +647,10 @@ function validateWidget(raw, zoneExists) {
         widget.stack_rotate = stackRotate;
     if (size !== null)
         widget.size = size;
+    if (fontFamily !== null)
+        widget.font_family = fontFamily;
+    if (fontScale !== null)
+        widget.font_scale = fontScale;
     return widget;
 }
 
