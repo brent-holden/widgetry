@@ -55,6 +55,7 @@ cp -r "$ROOT/tests/shell/$HELPER" "$XDG_DATA_HOME/gnome-shell/extensions/"
 # first: GNOME Shell re-enables extensions enabled after one it disables.
 mkdir -p "$XDG_CONFIG_HOME/widgetry" "$XDG_CACHE_HOME/widgetry/weather" "$XDG_CONFIG_HOME/glib-2.0/settings"
 cp "$ROOT/tests/shell/config.json" "$XDG_CONFIG_HOME/widgetry/config.json"
+cp "$ROOT/tests/shell/extra-config.json" "$WORK/extra-config.json"
 python3 - "$XDG_CACHE_HOME/widgetry/weather/59.910_10.750_celsius.json" <<'PY'
 import json, sys, time
 day = [{"date": time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400 * n)),
@@ -84,6 +85,7 @@ EOF
 export GSETTINGS_BACKEND=keyfile NO_AT_BRIDGE=1 GTK_A11Y=none
 export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
+export HELPER_EXTRA_CONFIG="$WORK/extra-config.json"
 export WIDGETRY_TEST=1 WIDGETRY_PREFS_PROBE="$WORK/out/prefs-probe.json"
 SERVICES="$WORK/services"
 mkdir -p "$SERVICES"
@@ -208,7 +210,8 @@ def table(data):
 
 if not samples:
     problems.append("no Widgetry timing lines in the steady-state window")
-text = ("Steady state (10 s after a warm-up, all configured widget types):\n" + table(samples) +
+text = ("Steady state (10 s after a warm-up, the main config's widget types;\n" +
+        "the supplemental config is checked separately):\n" + table(samples) +
         "\n\nWhole run (includes start-up, reconfiguration, disable and re-enable):\n" + table(everything) + "\n")
 (out / "timing.txt").write_text(text)
 print(text)

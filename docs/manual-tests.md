@@ -90,7 +90,12 @@ extension's settings window first (one prefs window per host).
       do not overlap. Changing a widget's corner moves it to a free slot there.
 - [ ] Rotating stack: three widgets in one stack, first member Rotate stack
       = 5. With the editor closed, one card shows and advances every 5 s;
-      opening the editor shows all three stacked.
+      opening the editor shows all three stacked. Click an empty part of the
+      card to advance, Shift+click to go back, and scroll up/down over it. Focus
+      the card with Ctrl+Alt+Tab, then PageUp/PageDown turns it and Enter/Space
+      on the "Show next widget in stack" target advances it. With animations off
+      (or Reduced Motion) auto-rotation stops but every manual control still
+      turns the stack.
 - [ ] Size: choosing Small/Medium/Large sets the width; editing the width
       flips Size back to Custom.
 - [ ] Per-widget Appearance: Custom appearance overrides accent and opacity;
@@ -147,7 +152,10 @@ extension's settings window first (one prefs window per host).
       Appearance → Frosted glass off and on.
 - [ ] Clicks: a News Feeds headline, a Server Status row and a Stocks row open
       the browser; Calendar and Updates open their apps; a card without links
-      (Clock) lets a desktop right-click through. Nothing opens in edit mode.
+      (Clock) lets a desktop right-click through. A rotating stack card is the
+      exception: it captures clicks to turn even with no links, while clicks on
+      its links, buttons and rows still activate them. Nothing opens in edit
+      mode.
 - [ ] Focus Timer: Start, Pause, Skip and Reset; let a 1-minute session run
       out and confirm one notification; restart GNOME Shell (X11) or
       disable/enable the extension mid-session and confirm the timer resumes.
