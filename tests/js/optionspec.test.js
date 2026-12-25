@@ -44,6 +44,15 @@ describe('option spec', () => {
         }
     });
 
+    it('exposes per-interface network selection as a list row', () => {
+        const row = OPTION_SPEC.network.rows.find(item => item.key === 'interfaces');
+        assertEqual(row, {
+            key: 'interfaces', kind: 'list',
+            label: 'Interfaces, one per line (empty = automatic)',
+        });
+        assert(OPTION_SPEC.network.rows.flatMap(rowKeys).includes('interfaces'));
+    });
+
     it('names every type the way the Python editor does', () => {
         assertEqual(WIDGET_TYPES.fact[0], 'Daily Discovery');
         assertEqual(WIDGET_DEFAULTS.fact.title, 'Daily Discovery');

@@ -12,7 +12,8 @@ import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from 
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {effectiveSettings, listPluginsSync, textSettingOk} from '../lib/plugins.js';
-import {formatFixed} from '../lib/stats.js';
+import {readTextAsync} from '../lib/io.js';
+import {formatFixed, parseNetworkInterfaces} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
 import {resolveZone} from '../lib/zones.js';
 
@@ -75,6 +76,32 @@ function secretBound(options, row) {
 
 function expandHome(path) {
     return path === '~' || path.startsWith('~/') ? GLib.get_home_dir() + path.slice(1) : path;
+}
+
+// The interface names /proc/net/dev reports, shown under the interfaces
+// list. The read is best-effort: no names simply means no hint. A row whose
+// editor page has gone (or whose window is closing) is never touched.
+function interfaceHint(row, subtitle, ctx) {
+    if (ctx.disposed())
+        return;
+    readTextAsync('/proc/net/dev').then(text => {
+        const names = parseNetworkInterfaces(text ?? '');
+        const update = () => {
+            if (ctx.disposed() || !row.get_root())
+                return false;
+            subtitle.set_text(names.length ? `Detected: ${names.join(', ')}` : 'No interfaces detected');
+            return true;
+        };
+        if (update())
+            return;
+        // The read can finish while the page is still being pushed. Update
+        // when the row is mapped; a page that was closed never maps, and the
+        // disposal check above still applies when it does.
+        const handler = row.connect('map', () => {
+            row.disconnect(handler);
+            update();
+        });
+    });
 }
 
 function validTitle(text) {
@@ -278,6 +305,13 @@ export function optionsGroup(widget, ctx) {
             }));
             const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
             box.append(label);
+            if (row.key === 'interfaces') {
+                const subtitle = new Gtk.Label({
+                    xalign: 0, wrap: true, css_classes: ['caption', 'dim-label'],
+                });
+                box.append(subtitle);
+                interfaceHint(box, subtitle, ctx);
+            }
             box.append(new Gtk.Frame({child: view}));
             result.add(box);
             break;

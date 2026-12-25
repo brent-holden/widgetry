@@ -85,7 +85,10 @@ export const OPTION_SPEC = {
             invalid: 'Enter an absolute path, such as /home'},
         usageBar,
     ]},
-    network: {rows: [{...usageBar, hidden: true}]},
+    network: {rows: [
+        {...usageBar, hidden: true},
+        {key: 'interfaces', kind: 'list', label: 'Interfaces, one per line (empty = automatic)'},
+    ]},
     battery: {rows: [usageBar]},
     temperature: {rows: [usageBar]},
     uptime: {rows: []},

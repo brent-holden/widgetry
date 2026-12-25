@@ -8,7 +8,7 @@ import {
     Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
     stackPlacements,
 } from '../../gnome-extension/lib/scene.js';
-import {emptySnapshot} from '../../gnome-extension/lib/stats.js';
+import {StatsProvider, emptySnapshot, formatRate} from '../../gnome-extension/lib/stats.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {settle, sleep} from './helpers.js';
 
@@ -108,9 +108,10 @@ function fakeStats() {
     return {
         samples: 0,
         snapshot,
-        sample(needs) {
+        sample(needs, options) {
             this.samples++;
             this.lastNeeds = needs;
+            this.lastOptions = options;
             return Promise.resolve(snapshot);
         },
         processes: () => [],
@@ -198,6 +199,359 @@ describe('Scene', () => {
         const [entry] = scene.setConfig(config);
         scene.update(entry);
         assertEqual(entry.model.empty, calendar.missingHint);
+        scene.destroy();
+    });
+
+    it('gives each network card its own interfaces and history', async () => {
+        const stats = fakeStats();
+        stats.snapshot.network = {
+            received: 100, transmitted: 200,
+            received_per_second: 100, transmitted_per_second: 200,
+        };
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 10, transmitted: 20, received_per_second: 1, transmitted_per_second: 2},
+            wg0: {received: 1000, transmitted: 2000, received_per_second: 10, transmitted_per_second: 20},
+        };
+        const scene = new Scene({stats});
+        const widget = (id, interfaces) => ({
+            id, type: 'network', title: id, monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces},
+        });
+        scene.setConfig({widgets: [
+            widget('wired', ['eth0']), widget('vpn', ['wg0']), widget('auto', []),
+        ]});
+        scene.tick(1000);
+        await settle();
+        assertEqual(stats.lastOptions, {interfaces: ['eth0', 'wg0']});
+        assertEqual(scene.history.get('net_down:eth0'), [1]);
+        assertEqual(scene.history.get('net_up:wg0'), [20]);
+
+        for (const id of ['wired', 'vpn', 'auto'])
+            scene.update(scene.entry(id));
+        const wired = scene.entry('wired').model;
+        const vpn = scene.entry('vpn').model;
+        const auto = scene.entry('auto').model;
+        assertEqual([wired.value, wired.primary, wired.history, wired.historyUp],
+            [formatRate(1), formatRate(2), [1], [2]]);
+        assertEqual([vpn.value, vpn.primary, vpn.history, vpn.historyUp],
+            [formatRate(10), formatRate(20), [10], [20]]);
+        assertEqual([auto.value, auto.primary, auto.history, auto.historyUp],
+            [formatRate(100), formatRate(200), [100], [200]]);
+        scene.destroy();
+    });
+
+    it('sums overlapping interface selections independently per card', async () => {
+        const stats = fakeStats();
+        stats.snapshot.network = {
+            received: 100, transmitted: 200,
+            received_per_second: 100, transmitted_per_second: 200,
+        };
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 10, transmitted: 20, received_per_second: 1, transmitted_per_second: 2},
+            wg0: {received: 1000, transmitted: 2000, received_per_second: 10, transmitted_per_second: 20},
+            wlan0: {received: 100, transmitted: 200, received_per_second: 5, transmitted_per_second: 6},
+        };
+        const scene = new Scene({stats});
+        const widget = (id, interfaces) => ({
+            id, type: 'network', title: id, monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces},
+        });
+        scene.setConfig({widgets: [
+            widget('wired', ['eth0']),
+            widget('vpn', ['wg0']),
+            widget('both', ['eth0', 'wg0']),
+            widget('auto', []),
+        ]});
+        scene.tick(1000);
+        await settle();
+        // One read serves every card, and only selected names are requested.
+        assertEqual(stats.lastOptions, {interfaces: ['eth0', 'wg0']});
+        for (const id of ['wired', 'vpn', 'both', 'auto'])
+            scene.update(scene.entry(id));
+        assertEqual(scene.entry('wired').model.value, formatRate(1));
+        assertEqual(scene.entry('vpn').model.value, formatRate(10));
+        assertEqual(scene.entry('both').model.value, formatRate(11));
+        assertEqual(scene.entry('both').model.primary, formatRate(22));
+        assertEqual(scene.entry('both').model.history, [11]);
+        assertEqual(scene.entry('both').model.historyUp, [22]);
+        // Empty selection keeps the physical aggregate and its own history.
+        assertEqual(scene.entry('auto').model.value, formatRate(100));
+        assertEqual(scene.entry('auto').model.history, [100]);
+        assertEqual(scene.entry('auto').model.historyUp, [200]);
+        scene.destroy();
+    });
+
+    it('stops and clears per-interface history when network is not needed', async () => {
+        const stats = fakeStats();
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 1, transmitted: 1, received_per_second: 1, transmitted_per_second: 1},
+        };
+        const scene = new Scene({stats});
+        const network = {
+            id: 'n', type: 'network', title: 'N', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces: ['eth0']},
+        };
+        const cpu = {
+            id: 'c', type: 'cpu', title: 'C', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true, options: {show_bar: true},
+        };
+        scene.setConfig({widgets: [network, cpu]});
+        scene.tick(1000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), [1]);
+
+        scene.setConfig({widgets: [cpu]});
+        scene.tick(2000);
+        await settle();
+        scene.tick(3000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), []);
+        assertEqual(scene.history.get('net_up:eth0'), []);
+        scene.destroy();
+    });
+
+    it('clears only the removed network card\'s interface history', async () => {
+        const stats = fakeStats();
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 1, transmitted: 1, received_per_second: 1, transmitted_per_second: 1},
+            wg0: {received: 2, transmitted: 2, received_per_second: 10, transmitted_per_second: 10},
+        };
+        const scene = new Scene({stats});
+        const widget = (id, interfaces) => ({
+            id, type: 'network', title: id, monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces},
+        });
+        const cpu = {
+            id: 'c', type: 'cpu', title: 'C', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true, options: {show_bar: true},
+        };
+        scene.setConfig({widgets: [widget('wired', ['eth0']), widget('vpn', ['wg0']), cpu]});
+        scene.tick(1000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), [1]);
+        assertEqual(scene.history.get('net_down:wg0'), [10]);
+
+        // The provider returns only the remaining selection from now on.
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 1, transmitted: 1, received_per_second: 1, transmitted_per_second: 1},
+        };
+        // Removing one card clears its series but keeps the other card's.
+        scene.setConfig({widgets: [widget('wired', ['eth0']), cpu]});
+        scene.tick(2000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), [1, 1]);
+        assertEqual(scene.history.get('net_down:wg0'), []);
+        assertEqual(scene.history.get('net_up:wg0'), []);
+
+        scene.setConfig({widgets: [cpu]});
+        scene.tick(3000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), []);
+        assertEqual(scene.history.get('net_up:eth0'), []);
+        scene.destroy();
+    });
+
+    it('does not let an in-flight sample repopulate cleared history', async () => {
+        const snapshot = emptySnapshot();
+        snapshot.networkInterfaces = {
+            eth0: {received: 1, transmitted: 1, received_per_second: 1, transmitted_per_second: 1},
+        };
+        let resolveSample = null;
+        const stats = {
+            snapshot,
+            sample() {
+                return new Promise(resolve => {
+                    resolveSample = () => resolve(snapshot);
+                });
+            },
+            processes: () => [],
+        };
+        const scene = new Scene({stats});
+        const network = {
+            id: 'n', type: 'network', title: 'N', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces: ['eth0']},
+        };
+        const cpu = {
+            id: 'c', type: 'cpu', title: 'C', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true, options: {show_bar: true},
+        };
+        scene.setConfig({widgets: [network, cpu]});
+        scene.tick(1000); // starts a sample that has not resolved yet
+        scene.setConfig({widgets: [cpu]}); // clears the interface history
+        resolveSample();
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), []);
+        assertEqual(scene.history.get('net_up:eth0'), []);
+        scene.destroy();
+    });
+
+    it('drops an in-flight sample after one of several network cards is removed', async () => {
+        const snapshot = emptySnapshot();
+        snapshot.networkInterfaces = {
+            eth0: {received: 1, transmitted: 1, received_per_second: 1, transmitted_per_second: 1},
+            wg0: {received: 2, transmitted: 2, received_per_second: 2, transmitted_per_second: 2},
+        };
+        let calls = 0;
+        let resolveSample = null;
+        const stats = {
+            snapshot,
+            sample(needs, options) {
+                calls++;
+                this.lastOptions = options;
+                // Like StatsProvider, return exactly the requested names.
+                const result = emptySnapshot();
+                result.networkInterfaces = Object.create(null);
+                for (const name of options?.interfaces ?? [])
+                    result.networkInterfaces[name] = snapshot.networkInterfaces[name];
+                if (calls === 1) {
+                    return new Promise(resolve => {
+                        resolveSample = () => resolve(result);
+                    });
+                }
+                return Promise.resolve(result);
+            },
+            processes: () => [],
+        };
+        const scene = new Scene({stats});
+        const widget = (id, interfaces) => ({
+            id, type: 'network', title: id, monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces},
+        });
+        const cpu = {
+            id: 'c', type: 'cpu', title: 'C', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true, options: {show_bar: true},
+        };
+        scene.setConfig({widgets: [widget('wired', ['eth0']), widget('vpn', ['wg0']), cpu]});
+        scene.tick(1000); // starts a sample that has not resolved yet
+        assert(resolveSample, 'the first sample did not start');
+        scene.setConfig({widgets: [widget('wired', ['eth0']), cpu]});
+        resolveSample();
+        await settle();
+        // The stale sample is discarded whole: neither card gets a point.
+        assertEqual(scene.history.get('net_down:eth0'), []);
+        assertEqual(scene.history.get('net_down:wg0'), []);
+
+        scene.tick(2000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), [1]);
+        assertEqual(scene.history.get('net_down:wg0'), []);
+        assertEqual(stats.lastOptions, {interfaces: ['eth0']});
+        scene.destroy();
+    });
+
+    it('aligns summed interface history at the newest sample', () => {
+        const scene = new Scene({stats: fakeStats()});
+        for (const value of [1, 2, 3, 4, 5, 6])
+            scene.history.push('net_down:eth0', value);
+        scene.history.push('net_down:wg0', 60);
+        assertEqual(scene._sumInterfaceHistory('net_down', ['eth0', 'wg0']),
+            [1, 2, 3, 4, 5, 66]);
+        scene.destroy();
+    });
+
+    it('keeps per-interface history chronological as interfaces appear and disappear', async () => {
+        const netdev = ({eth0, wg0 = null}) => [
+            'Inter-|   Receive                                                |  Transmit',
+            ' face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed',
+            `  eth0: ${eth0} 0 0 0 0 0 0 0 ${eth0 * 2} 0 0 0 0 0 0 0`,
+            ...(wg0 === null ? [] : [
+                `   wg0: ${wg0} 0 0 0 0 0 0 0 ${wg0 * 2} 0 0 0 0 0 0 0`,
+            ]),
+        ].join('\n');
+        const files = {'/proc/net/dev': netdev({eth0: 1000})};
+        const stats = new StatsProvider({
+            read: async path => Object.hasOwn(files, path) ? files[path] : null,
+            list: async () => [],
+            exists: async () => false,
+            readLink: async () => null,
+        });
+        const scene = new Scene({stats});
+        scene.setConfig({widgets: [{
+            id: 'n', type: 'network', title: 'N', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces: ['eth0', 'wg0']},
+        }]});
+        const previousSample = () => {
+            const at = GLib.get_monotonic_time() / 1e6 - 2;
+            stats._last.interfaceCounters.time = at;
+            stats._last.network.time = at;
+        };
+
+        scene.tick(1000);
+        await settle();
+        assertEqual(scene.history.get('net_down:eth0'), [0]);
+        assertEqual(scene.history.get('net_down:wg0'), [0]); // absent: zero-filled
+
+        // wg0 appears: its first sample has no previous counters, so it is a
+        // zero at the current point, not a shift of an old value.
+        files['/proc/net/dev'] = netdev({eth0: 3000, wg0: 5000});
+        previousSample();
+        scene.tick(2000);
+        await settle();
+        const appeared = scene.history.get('net_down:wg0');
+        assertEqual(appeared.length, 2);
+        assertEqual([appeared[0], appeared[1]], [0, 0]);
+
+        files['/proc/net/dev'] = netdev({eth0: 6000, wg0: 9000});
+        previousSample();
+        scene.tick(3000);
+        await settle();
+        const present = scene.history.get('net_down:wg0');
+        assertEqual(present.length, 3);
+        assert(present[2] > 0);
+
+        // wg0 disappears: it still gets a zero sample, keeping both series
+        // the same length and the graph chronological.
+        files['/proc/net/dev'] = netdev({eth0: 9000});
+        previousSample();
+        scene.tick(4000);
+        await settle();
+        const disappeared = scene.history.get('net_down:wg0');
+        assertEqual(disappeared.length, 4);
+        assertEqual(disappeared[3], 0);
+
+        const eth0 = scene.history.get('net_down:eth0');
+        const eth0Up = scene.history.get('net_up:eth0');
+        const wg0Up = scene.history.get('net_up:wg0');
+        assertEqual(eth0.length, 4);
+        scene.update(scene.entry('n'));
+        assertEqual(scene.entry('n').model.history,
+            eth0.map((value, index) => value + disappeared[index]));
+        assertEqual(scene.entry('n').model.historyUp,
+            eth0Up.map((value, index) => value + wg0Up[index]));
+        scene.destroy();
+    });
+
+    it('keeps an interface named __proto__ as data in cards and history', async () => {
+        const stats = fakeStats();
+        stats.snapshot.networkInterfaces = Object.create(null);
+        stats.snapshot.networkInterfaces.eth0 = {
+            received: 10, transmitted: 20, received_per_second: 1, transmitted_per_second: 2,
+        };
+        stats.snapshot.networkInterfaces.__proto__ = {
+            received: 7, transmitted: 9, received_per_second: 3, transmitted_per_second: 4,
+        };
+        const scene = new Scene({stats});
+        scene.setConfig({widgets: [{
+            id: 'n', type: 'network', title: 'N', monitor: 0, anchor: 'top-right',
+            x: 0, y: 0, width: 250, refresh: 2, enabled: true,
+            options: {show_bar: false, interfaces: ['__proto__', 'eth0']},
+        }]});
+        scene.tick(1000);
+        await settle();
+        assertEqual(scene.history.get('net_down:__proto__'), [3]);
+        assertEqual(scene.history.get('net_up:__proto__'), [4]);
+        scene.update(scene.entry('n'));
+        assertEqual(scene.entry('n').model.value, formatRate(4));
+        assertEqual(scene.entry('n').model.primary, formatRate(6));
+        assertEqual(scene.entry('n').model.history, [4]);
+        assertEqual(scene.entry('n').model.historyUp, [6]);
         scene.destroy();
     });
 

@@ -65,6 +65,11 @@ CORPUS = [
     ("calendar options", _with(_w(type_="calendar", options={"days": 31, "max_events": 1}))),
     ("forty widgets", _with(*[_w(f"w{i}") for i in range(40)])),
     ("sky null coordinates", _with(_w(type_="sky", options={"latitude": None, "longitude": None}))),
+    ("network interfaces", _with(_w(type_="network", options={
+        "interfaces": ["eth0", "wg0", "enp0s31f6"]}))),
+    ("network interfaces eight", _with(_w(type_="network", options={
+        "interfaces": ["a", "A-1_b.c", "x" * 32, "__proto__", "eth0.100",
+                       "wg-0", "-", "eth7"]}))),
     # Invalid: root
     ("root is a list", []),
     ("root is a string", "config"),
@@ -123,6 +128,24 @@ CORPUS = [
     ("latitude without longitude", _with(_w(type_="weather", options={"latitude": 10.0}))),
     ("latitude out of range", _with(_w(type_="sky", options={"latitude": 91.0, "longitude": 0.0}))),
     ("bad units", _with(_w(type_="weather", options={"units": "kelvin"}))),
+    ("network interface with a space", _with(_w(type_="network", options={
+        "interfaces": ["eth 0"]}))),
+    ("network interface too long", _with(_w(type_="network", options={
+        "interfaces": ["a" * 33]}))),
+    ("network interfaces nine", _with(_w(type_="network", options={
+        "interfaces": [f"eth{i}" for i in range(9)]}))),
+    ("network interfaces not a list", _with(_w(type_="network", options={
+        "interfaces": "eth0"}))),
+    ("network interface empty", _with(_w(type_="network", options={
+        "interfaces": [""]}))),
+    ("network interface slash", _with(_w(type_="network", options={
+        "interfaces": ["eth/0"]}))),
+    ("network interface unicode", _with(_w(type_="network", options={
+        "interfaces": ["ethé"]}))),
+    ("network interface newline", _with(_w(type_="network", options={
+        "interfaces": ["eth0\n"]}))),
+    ("network interface number", _with(_w(type_="network", options={
+        "interfaces": [3]}))),
 ]
 
 # Known gap, not in the corpus: JSON cannot tell 2 from 2.0 in GJS, so

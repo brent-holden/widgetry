@@ -38,6 +38,20 @@ const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry',
 const failures = [];
 const steps = [];
 const measurements = {};
+// Captured for the disposal checks: a late update to a closed editor would
+// show up as a GJS/GTK warning. Keep writing them so failures stay visible.
+const warnings = [];
+const warningDecoder = new TextDecoder();
+GLib.log_set_writer_func((level, fields) => {
+    const raw = fields.MESSAGE;
+    if (raw) {
+        const text = typeof raw === 'string'
+            ? raw : warningDecoder.decode(Uint8Array.from(Object.values(raw)));
+        warnings.push(text);
+        printerr(text);
+    }
+    return GLib.LogWriterOutput.HANDLED;
+});
 
 function check(condition, message) {
     if (!condition) {
@@ -434,6 +448,56 @@ async function listOps(dialog, editor) {
     steps.push('list');
 }
 
+async function networkInterfaces(dialog, editor) {
+    const id = editor.addWidget('network');
+    check(id, 'could not add network');
+    const {parseNetworkInterfaces} = await import(extensionDir.get_child('lib/stats.js').get_uri());
+    let expectedHint = 'No interfaces detected';
+    try {
+        const [, bytes] = GLib.file_get_contents('/proc/net/dev');
+        const names = parseNetworkInterfaces(new TextDecoder().decode(bytes));
+        if (names.length)
+            expectedHint = `Detected: ${names.join(', ')}`;
+    } catch (_error) {
+        // The row reports that no names were detected.
+    }
+
+    // Open and close before the asynchronous /proc/net/dev hint can land.
+    const firstWarning = warnings.length;
+    const firstPage = editor.openEditor(id);
+    dialog.pop_subpage();
+    await until(() => !firstPage.get_mapped());
+    await sleep(200);
+    const late = warnings.slice(firstWarning).filter(text => /interface|disposed/i.test(text));
+    check(late.length === 0, `a closed network editor was updated: ${late.join('; ')}`);
+
+    const page = editor.openEditor(id);
+    await until(() => page.get_mapped());
+    const view = descendants(editor.editing.groups, child => child instanceof Gtk.TextView)[0];
+    check(view, 'the network editor has no interfaces list');
+    view.get_buffer().set_text('eth0\nwg0\nbad name\n', -1);
+    await landed('network interfaces', () => JSON.stringify(onDisk(id)?.options.interfaces) ===
+        JSON.stringify(['eth0', 'wg0']), 1000);
+    const hints = () => descendants(editor.editing.groups,
+        child => child instanceof Gtk.Label && child.get_css_classes().includes('dim-label'));
+    check(await until(() => hints().some(label => label.get_text() === expectedHint)),
+        `the interfaces hint is ${JSON.stringify(hints().map(label => label.get_text()))}, ` +
+        `expected ${JSON.stringify(expectedHint)}`);
+    const hint = hints().find(label => label.get_text() === expectedHint);
+    const atClose = hint?.get_text();
+    dialog.pop_subpage();
+    await until(() => !page.get_mapped());
+    await sleep(200);
+    check(hint !== undefined && hint.get_text() === atClose,
+        'the interface hint changed after its editor closed');
+    check(warnings.slice(firstWarning).filter(text => /interface|disposed/i.test(text)).length === 0,
+        'closing the network editor produced a late-update warning');
+
+    editor.removeWidget(id);
+    await landed('network removed', config => !config.widgets.some(widget => widget.id === id), 1000);
+    steps.push('network-interfaces');
+}
+
 async function zonesAndHosts(dialog, editor) {
     await until(() => editor.zones.length > 0);
     const id = editor.addWidget('world_clock');
@@ -669,6 +733,7 @@ async function main() {
             await desktopPlacement(editor);
             await editorForms(dialog, editor);
             await listOps(dialog, editor);
+            await networkInterfaces(dialog, editor);
             await zonesAndHosts(dialog, editor);
             await everyType(dialog, editor);
             await citySearch(dialog, editor);

@@ -105,6 +105,46 @@ describe('normalizeConfig', () => {
         assert(!validateConfig(config([widget('d', 'clock', {stack: 'bad space'})]), zoneExists).ok);
     });
 
+    it('normalizes per-interface network selections', () => {
+        const [network] = normalizeConfig(config([
+            widget('n', 'network', {options: {interfaces: ['eth0', 'wg0', 'bad name', 3]}}),
+        ])).widgets;
+        assertEqual(network.options.interfaces, ['eth0', 'wg0']);
+        assert(validateConfig(config([
+            widget('n', 'network', {options: {interfaces: ['eth0', 'wg0']}}),
+        ]), zoneExists).ok);
+        assert(!validateConfig(config([
+            widget('n', 'network', {options: {interfaces: ['a'.repeat(33)]}}),
+        ]), zoneExists).ok);
+        assert(!validateConfig(config([
+            widget('n', 'network', {options: {interfaces: Array(9).fill('eth0')}}),
+        ]), zoneExists).ok);
+    });
+
+    it('accepts boundary interface names and rejects malformed ones', () => {
+        const valid = ['a', 'A-1_b.c', 'x'.repeat(32), '__proto__', 'eth0.100', 'wg-0', '-'];
+        for (const name of valid) {
+            assert(validateConfig(config([
+                widget('n', 'network', {options: {interfaces: [name]}}),
+            ]), zoneExists).ok, name);
+        }
+        const eight = Array.from({length: 8}, (_, index) => `eth${index}`);
+        assert(validateConfig(config([
+            widget('n', 'network', {options: {interfaces: eight}}),
+        ]), zoneExists).ok);
+        for (const name of ['', 'eth 0', 'eth/0', 'a'.repeat(33), 'ethé', 'eth0\n']) {
+            assert(!validateConfig(config([
+                widget('n', 'network', {options: {interfaces: [name]}}),
+            ]), zoneExists).ok, JSON.stringify(name));
+        }
+        const [network] = normalizeConfig(config([
+            widget('n', 'network', {options: {
+                interfaces: [...valid, 'bad name', 'eth/0', 'a'.repeat(33)],
+            }}),
+        ])).widgets;
+        assertEqual(network.options.interfaces, valid);
+    });
+
     it('keeps per-widget accent and opacity, and drops invalid ones', () => {
         const [kept] = normalizeConfig(config([
             widget('a', 'clock', {accent: 'yellow', opacity: 0.5}),

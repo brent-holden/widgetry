@@ -19,6 +19,7 @@ from widgetry.stats import (
     read_loadavg,
     read_memory,
     read_network,
+    read_network_interfaces,
     read_os_release,
     read_temperature,
     read_uptime,
@@ -102,6 +103,36 @@ def test_network_excludes_vpn_and_virtual_interfaces(tmp_path):
         )
     write(proc / "net" / "dev", "\n".join(lines) + "\n")
     assert read_network(proc) == NetworkCounters(received=1000, transmitted=2000)
+
+
+def test_network_explicit_interfaces_include_virtual_and_skip_others(tmp_path):
+    proc = tmp_path / "proc"
+    lines = ["Inter-|   Receive                                                |  Transmit",
+             " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed"]
+    for name, received, transmitted in (
+        ("lo", 1, 1), ("eth0", 1000, 2000), ("wlan0", 3000, 4000),
+        ("wg0", 5000, 6000), ("docker0", 10, 10),
+    ):
+        lines.append(
+            f"{name}: {received} 0 0 0 0 0 0 0 {transmitted} 0 0 0 0 0 0 0"
+        )
+    write(proc / "net" / "dev", "\n".join(lines) + "\n")
+
+    # Empty selection keeps the automatic physical total.
+    assert read_network(proc) == NetworkCounters(received=4000, transmitted=6000)
+    # An explicit selection is exact, even for loopback and VPN names.
+    assert read_network(proc, ("wg0",)) == NetworkCounters(received=5000, transmitted=6000)
+    assert read_network(proc, ("lo", "eth0")) == NetworkCounters(
+        received=1001, transmitted=2001
+    )
+    assert read_network(proc, ("missing0",)) == NetworkCounters(received=0, transmitted=0)
+
+    counters = read_network_interfaces(proc, ("wlan0", "wg0", "missing0"))
+    assert counters == {
+        "wlan0": NetworkCounters(received=3000, transmitted=4000),
+        "wg0": NetworkCounters(received=5000, transmitted=6000),
+    }
+    assert set(read_network_interfaces(proc)) == {"lo", "eth0", "wlan0", "wg0", "docker0"}
 
 
 def test_uptime_and_load(tmp_path):

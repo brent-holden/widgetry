@@ -330,7 +330,7 @@ OPTION_DEFAULTS: dict[str, dict[str, Any]] = {
     "cpu": {"show_bar": True},
     "memory": {"show_bar": True},
     "disk": {"path": "/", "show_bar": True},
-    "network": {"show_bar": False},
+    "network": {"show_bar": False, "interfaces": []},
     "battery": {"show_bar": True},
     "temperature": {"show_bar": False},
     "uptime": {},
@@ -440,6 +440,7 @@ _LIST_OPTIONS = {
     "teams": (r"[A-Za-z0-9]{1,6}", "a team abbreviation such as BOS"),
     "entities": (r"[a-z_]{1,32}\.[a-z0-9_]{1,64}", "an entity ID such as sensor.outside_temperature"),
     "parcels": (r"(?:[^=\x00-\x1f]{1,40}=)?[A-Za-z0-9]{6,40}", "a tracking number, optionally label=NUMBER"),
+    "interfaces": (r"[A-Za-z0-9_.-]{1,32}", "an interface name"),
 }
 _TEXT_PATTERNS = {
     "plugin": (r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?", "a plugin id"),
