@@ -265,7 +265,7 @@ export class Scene {
     constructor({stats, disks = null, gpu = null, providers = null, online = null, weather = null, calendar = null,
         art = null, timers = null, clipboard = null, photos = null, photoArt = null, clockFormat = () => '24h', onUpdate = () => {}, timer = (_name, body) => body(),
         budgetUs = TICK_BUDGET_US, monotonicMs = () => GLib.get_monotonic_time() / 1000,
-        onError = message => console.error(message)}) {
+        onError = message => console.error(message), previewCalendar = false}) {
         this._stats = stats;
         this._disks = disks;
         this._gpu = gpu;
@@ -284,6 +284,10 @@ export class Scene {
         this._budgetUs = budgetUs;
         this._monotonicMs = monotonicMs;
         this._onError = onError;
+        // ShellCalendar.data() has side effects (it starts the event-source
+        // watch and publishes the calendar copy), so only the prefs Scene,
+        // which injects the already-running CalendarCopy reader, opts in.
+        this._previewCalendar = previewCalendar === true;
         this.history = new History();
         this._entries = new Map();
         this._needs = new Set();
@@ -415,6 +419,19 @@ export class Scene {
         }
     }
 
+    // Preview data is deliberately narrower than _dataFor: a gallery preview
+    // must never spawn a command, touch the network/D-Bus, start a reader or
+    // schedule a refresh. Only the already-running calendar copy is safe (and
+    // only for the calendar card itself); every other type gets an empty
+    // model. In particular next_meeting is a LIVE_TYPES member and must not
+    // reach the calendar reader here. GPU stays empty too: GpuReader.read()
+    // starts a sysfs query and Providers.nvidia() would spawn nvidia-smi.
+    _previewData(widget) {
+        if (widget.type === 'calendar' && this._previewCalendar)
+            return this._calendar?.data(widget) ?? null;
+        return null;
+    }
+
     _dataFor(widget) {
         const refresh = () => this.refreshType(widget.type);
         if (widget.type === 'next_meeting')
@@ -462,8 +479,8 @@ export class Scene {
 
     // Sums same-named per-interface series. Series can have different lengths
     // when an interface was selected later; missing samples count as zero.
-    _sumInterfaceHistory(prefix, names) {
-        const series = names.map(name => this.history.get(`${prefix}:${name}`));
+    _sumInterfaceHistory(prefix, names, history = this.history) {
+        const series = names.map(name => history.get(`${prefix}:${name}`));
         const length = Math.max(0, ...series.map(values => values.length));
         // Align the newest samples: an interface selected later has fewer
         // points, and its missing history belongs at the oldest end.
@@ -481,20 +498,46 @@ export class Scene {
 
     // Rebuilds one entry's model and height. Returns true when something the
     // renderer draws changed, so callers can skip a repaint.
-    _build(entry) {
+    //
+    // `preview` is the side-effect-free path used by the Settings gallery:
+    // only stats snapshot/history, the daily fact and the calendar copy are
+    // read. No provider/reader is called and no refresh callback is created.
+    _build(entry, {preview = false, snapshot = null, outputScale = null, history = null} = {}) {
         const {widget} = entry;
         const options = widget.options;
+        const stats = preview ? (snapshot ?? this._stats.snapshot) : this._stats.snapshot;
+        const historyForBuild = preview ? (history ?? this.history) : this.history;
         const extras = {clockFormat: this._clockFormat()};
-        if (widget.type === 'disk')
-            extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
-        if (widget.type === 'fact')
-            extras.fact = dailyFact(options.category);
+        if (preview) {
+            if (widget.type === 'fact')
+                extras.fact = dailyFact(options.category);
+            extras.data = this._previewData(widget);
+            extras.disk = null;
+            extras.weather = null;
+            extras.artSurface = null;
+        } else {
+            if (widget.type === 'disk')
+                extras.disk = this._disks?.read(options.path, widget.refresh, () => this.refreshType('disk'));
+            if (widget.type === 'fact')
+                extras.fact = dailyFact(options.category);
+            if (widget.type === 'weather' || widget.type === 'wind')
+                extras.weather = this._weather?.get(widget) ?? null;
+            extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
+            if (widget.type === 'now_playing' && this._art)
+                extras.artSurface = this._art(extras.data?.artPath);
+            if (widget.type === 'photo' && this._photoArt) {
+                const path = photoPath(options, extras.data, GLib.get_real_time() / 1e6);
+                extras.artSurface = path ? this._photoArt(path) : null;
+            }
+            if (widget.type === 'radar' && this._photoArt)
+                extras.artSurface = extras.data?.path ? this._photoArt(extras.data.path) : null;
+        }
         if (widget.type === 'network' && options.interfaces?.length) {
             const selected = [...new Set(options.interfaces)];
             const network = {received: 0, transmitted: 0,
                 received_per_second: 0, transmitted_per_second: 0};
             for (const name of selected) {
-                const counters = this._stats.snapshot.networkInterfaces?.[name];
+                const counters = stats.networkInterfaces?.[name];
                 if (!counters)
                     continue;
                 for (const key of Object.keys(network))
@@ -502,28 +545,18 @@ export class Scene {
             }
             extras.network = network;
             extras.networkHistory = {
-                down: this._sumInterfaceHistory('net_down', selected),
-                up: this._sumInterfaceHistory('net_up', selected),
+                down: this._sumInterfaceHistory('net_down', selected, historyForBuild),
+                up: this._sumInterfaceHistory('net_up', selected, historyForBuild),
             };
         }
-        if (widget.type === 'weather' || widget.type === 'wind')
-            extras.weather = this._weather?.get(widget) ?? null;
-        extras.data = this._timer(`data:${widget.type}`, () => this._dataFor(widget));
-        if (widget.type === 'now_playing' && this._art)
-            extras.artSurface = this._art(extras.data?.artPath);
-        if (widget.type === 'photo' && this._photoArt) {
-            const path = photoPath(options, extras.data, GLib.get_real_time() / 1e6);
-            extras.artSurface = path ? this._photoArt(path) : null;
-        }
-        if (widget.type === 'radar' && this._photoArt)
-            extras.artSurface = extras.data?.path ? this._photoArt(extras.data.path) : null;
         try {
-            const model = viewModel(widget, this._stats.snapshot, this.history, extras);
+            const model = viewModel(widget, stats, historyForBuild, extras);
             if (widget.type === 'calendar' && extras.data === null && this._calendar?.missingHint)
                 model.empty = this._calendar.missingHint;
             const font = fontFor(widget);
-            const measureFont = this._outputScale === 1
-                ? font : {...font, outputScale: this._outputScale};
+            const targetScale = preview ? (outputScale ?? 1) : this._outputScale;
+            const measureFont = targetScale === 1
+                ? font : {...font, outputScale: targetScale};
             const height = measure(model, widget.width, measureFont);
             const signature = this._signature(model);
             const art = model.artSurface;
@@ -538,6 +571,18 @@ export class Scene {
             this._onError(`Widgetry: could not update ${widget.type}: ${error}`);
             return true;
         }
+    }
+
+    // A gallery preview: the model and height a widget would have, without
+    // storing an entry or touching any live data source. Safe to call for
+    // every type; see the _build preview allowlist. `snapshot` and `history`
+    // come from the caller's isolated preview sampler (the dialog passes its
+    // own StatsProvider/History); `outputScale` must match the scale the
+    // caller will draw at (the dialog draws at 1).
+    preview(widget, snapshot = null, outputScale = 1, history = null) {
+        const entry = {widget, model: null, height: 0, lastUpdate: -Infinity};
+        this._build(entry, {preview: true, snapshot, outputScale, history});
+        return {model: entry.model, height: entry.height};
     }
 
     // The height a widget would have, without adding it to the scene.

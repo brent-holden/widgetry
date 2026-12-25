@@ -1,14 +1,20 @@
 // lib/scene.js and lib/calendar-copy.js (PARITY_PLAN.md 5.4.3).
+import Cairo from 'cairo';
 import GLib from 'gi://GLib';
 
 import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calendar-copy.js';
-import {defaultConfig} from '../../gnome-extension/lib/config.js';
-import {palette, paletteFor} from '../../gnome-extension/lib/render.js';
+import {defaultConfig, newWidget} from '../../gnome-extension/lib/config.js';
+import {WIDGET_TYPES} from '../../gnome-extension/lib/optionspec.js';
+import {
+    drawCard, fontFor, History, measure, palette, paletteFor,
+} from '../../gnome-extension/lib/render.js';
 import {
     Scene, cardOrigin, gravitySnap, marginsFor, nearestAnchor, nextOpenPosition, placeCard,
     stackPlacements,
 } from '../../gnome-extension/lib/scene.js';
-import {StatsProvider, emptySnapshot, formatRate} from '../../gnome-extension/lib/stats.js';
+import {
+    StatsProvider, emptySnapshot, formatDuration, formatRate,
+} from '../../gnome-extension/lib/stats.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {settle, sleep} from './helpers.js';
 
@@ -643,6 +649,313 @@ describe('Scene', () => {
         scene.moveWidgets(moved);
         assert(scene.entry('starter-clock') === first);
         assertEqual(first.widget.x, 400);
+        scene.destroy();
+    });
+});
+
+function previewSources() {
+    const calls = [];
+    const record = name => () => {
+        calls.push(name);
+        return null;
+    };
+    const stats = fakeStats();
+    stats.processes = () => {
+        calls.push('stats.processes');
+        return [];
+    };
+    return {
+        calls,
+        stats,
+        disks: {read: record('disks.read')},
+        gpu: {read: record('gpu.read')},
+        providers: {
+            netperf: record('providers.netperf'),
+            nowPlaying: record('providers.nowPlaying'),
+            nvidia: record('providers.nvidia'),
+            devices: record('providers.devices'),
+            updates: record('providers.updates'),
+            command: record('providers.command'),
+        },
+        online: {data: record('online.data')},
+        weather: {get: record('weather.get')},
+        calendar: {data: record('calendar.data'), missingHint: 'calendar hint'},
+        art: record('art'),
+        timers: {state: record('timers.state')},
+        clipboard: {data: record('clipboard.data')},
+        photos: {data: record('photos.data')},
+        photoArt: record('photoArt'),
+    };
+}
+
+// A deterministic, fully populated local stats snapshot. Preview must use
+// these values instead of the scene's own (possibly empty/needs-filtered)
+// snapshot, and must never sample to obtain them.
+function previewSnapshot() {
+    const snapshot = emptySnapshot();
+    snapshot.cpu = {percent: 42, cores: 8, load: [1.5, 0.5, 0.25]};
+    snapshot.memory = {
+        total: 16 * 1024 ** 3, available: 4 * 1024 ** 3,
+        used: 12 * 1024 ** 3, percent: 75,
+    };
+    snapshot.network = {
+        received: 1000, transmitted: 2000,
+        received_per_second: 1000, transmitted_per_second: 2000,
+    };
+    snapshot.networkInterfaces = {
+        eth0: {received: 10, transmitted: 20, received_per_second: 1000, transmitted_per_second: 2000},
+        wg0: {received: 1, transmitted: 2, received_per_second: 10, transmitted_per_second: 20},
+        wlan0: {received: 100, transmitted: 200, received_per_second: 100, transmitted_per_second: 200},
+    };
+    snapshot.battery = {percent: 66, status: 'Discharging', charging: false, full: false};
+    snapshot.temperature = {celsius: 55, sensor: 'cpu_thermal'};
+    snapshot.uptime = 93784;
+    snapshot.system = {hostname: 'preview-host', os: 'Preview OS', kernel: '6.8.0-test'};
+    snapshot.cores = [10, 20, 30, 40];
+    snapshot.disk_io = {read_per_second: 4096, write_per_second: 2048, busy: 12, disks: 2};
+    return snapshot;
+}
+
+describe('Scene preview', () => {
+    it('builds every type without touching live sources, timers or refresh callbacks', () => {
+        const sources = previewSources();
+        const scene = new Scene({
+            ...sources,
+            onUpdate: () => sources.calls.push('onUpdate'),
+            timer: (name, body) => {
+                sources.calls.push(`timer:${name}`);
+                return body();
+            },
+        });
+        for (const type of Object.keys(WIDGET_TYPES)) {
+            const before = sources.calls.length;
+            const {model, height} = scene.preview(newWidget(type));
+            assert(model, `${type}: no model`);
+            assert(Number.isFinite(height) && height > 0, `${type}: bad height ${height}`);
+            assertEqual(sources.calls.slice(before), [], `${type} touched live sources`);
+        }
+        assertEqual(sources.stats.samples, 0, 'preview sampled statistics');
+        assertEqual(scene.entries(), [], 'preview stored entries');
+        scene.destroy();
+    });
+
+    it('ignores a coalesced/needs-filtered scene stats provider', () => {
+        const stats = fakeStats();
+        const scene = new Scene({stats});
+        // A shared provider may resolve an overlapping sample with another
+        // caller's needs; the preview must use the snapshot it was given.
+        stats.sample = () => {
+            stats.samples++;
+            return Promise.resolve(emptySnapshot());
+        };
+        const snapshot = emptySnapshot();
+        snapshot.memory = {total: 16, available: 4, used: 12, percent: 75};
+        const {model} = scene.preview(newWidget('memory'), snapshot, 1);
+        assertEqual(model.value, '75%');
+        assertEqual(stats.samples, 0, 'Scene.preview called the scene stats provider');
+        scene.destroy();
+    });
+
+    it('uses the supplied snapshot for real local values', () => {
+        const stats = fakeStats();
+        const scene = new Scene({stats});
+        const snapshot = previewSnapshot();
+        const history = new History();
+        history.record(snapshot);
+        const value = type => scene.preview(newWidget(type), snapshot, 1, history).model;
+
+        const cpu = value('cpu');
+        assertEqual([cpu.value, cpu.primary, cpu.secondary, cpu.history],
+            ['42%', '8 cores', 'load 1.50', [0.42]]);
+        const memory = value('memory');
+        assertEqual([memory.value, memory.history], ['75%', [0.75]]);
+        const uptime = value('uptime');
+        assertEqual(uptime.value, formatDuration(93784));
+        const system = value('system');
+        assertEqual([system.value, system.primary, system.secondary],
+            ['Preview OS', 'preview-host', 'Kernel 6.8.0-test']);
+        const battery = value('battery');
+        assertEqual([battery.value, battery.primary, battery.secondary],
+            ['66%', 'Discharging', 'On battery']);
+        const temperature = value('temperature');
+        assertEqual([temperature.value, temperature.primary, temperature.secondary],
+            ['55°', 'Normal', 'cpu_thermal']);
+        const cores = value('cores');
+        assertEqual([cores.value, cores.primary, cores.cores],
+            ['25%', '4 cores · busiest 40%', [0.1, 0.2, 0.3, 0.4]]);
+        const disk = value('disk_io');
+        assertEqual([disk.value, disk.primary, disk.history, disk.historyUp],
+            [formatRate(4096), formatRate(2048), [4096], [2048]]);
+        const network = value('network');
+        assertEqual([network.value, network.primary, network.history, network.historyUp],
+            [formatRate(1000), formatRate(2000), [1000], [2000]]);
+        const template = value('template');
+        assert(template.value.includes('CPU 42%'),
+            `template did not use the supplied snapshot: ${template.value}`);
+        assertEqual(stats.samples, 0, 'preview sampled statistics');
+        scene.destroy();
+    });
+
+    it('keeps per-interface rates and history in a network preview', () => {
+        const stats = fakeStats();
+        // The scene's own history/snapshot must not leak into the preview.
+        stats.snapshot.networkInterfaces = {
+            eth0: {received: 0, transmitted: 0, received_per_second: 999, transmitted_per_second: 999},
+            wg0: {received: 0, transmitted: 0, received_per_second: 999, transmitted_per_second: 999},
+        };
+        const scene = new Scene({stats});
+        scene.history.push('net_down:eth0', 999);
+        const snapshot = emptySnapshot();
+        snapshot.networkInterfaces = {
+            eth0: {received: 10, transmitted: 20, received_per_second: 1000, transmitted_per_second: 2000},
+            wg0: {received: 1, transmitted: 2, received_per_second: 10, transmitted_per_second: 20},
+            wlan0: {received: 100, transmitted: 200, received_per_second: 100, transmitted_per_second: 200},
+        };
+        const history = new History();
+        history.push('net_down:eth0', 1000);
+        history.push('net_up:eth0', 2000);
+        history.push('net_down:wg0', 10);
+        history.push('net_up:wg0', 20);
+        history.push('net_down:eth0', 1010);
+        history.push('net_up:eth0', 2020);
+        const widget = newWidget('network');
+        widget.options.interfaces = ['eth0', 'wg0'];
+        const {model} = scene.preview(widget, snapshot, 1, history);
+        // Rates sum the selected interfaces only (wlan0 is excluded).
+        assertEqual(model.value, formatRate(1010));
+        assertEqual(model.primary, formatRate(2020));
+        // wg0 has one sample, aligned at the newest end of eth0's two.
+        assertEqual(model.history, [1000, 1020]);
+        assertEqual(model.historyUp, [2000, 2040]);
+        assertEqual(scene.history.get('net_down:eth0'), [999],
+            'preview used or mutated the scene history');
+        assertEqual(stats.samples, 0);
+        scene.destroy();
+    });
+
+    it('uses the supplied preview history for graph series', () => {
+        const stats = fakeStats();
+        const scene = new Scene({stats});
+        const snapshot = emptySnapshot();
+        snapshot.cpu = {percent: 42, cores: 8, load: [0, 0, 0]};
+        const history = new History();
+        history.record(snapshot, new Set(['cpu']));
+        const {model} = scene.preview(newWidget('cpu'), snapshot, 1, history);
+        assertEqual(model.history, [0.42]);
+        assertEqual(stats.samples, 0);
+        scene.destroy();
+    });
+
+    it('gives calendar data only to the calendar card when explicitly enabled', () => {
+        const sources = previewSources();
+        const now = Date.now() / 1000;
+        const marker = 'Preview-only event';
+        sources.calendar.data = widget => {
+            sources.calls.push(`calendar.data:${widget.type}`);
+            return {
+                hasCalendars: true,
+                events: [{summary: marker, start: now + 3600, end: now + 7200}],
+            };
+        };
+        const scene = new Scene({...sources, previewCalendar: true});
+        for (const type of Object.keys(WIDGET_TYPES)) {
+            const before = sources.calls.length;
+            const {model} = scene.preview(newWidget(type));
+            assert(model, `${type}: no model`);
+            const calls = sources.calls.slice(before);
+            if (type === 'calendar') {
+                assertEqual(calls, ['calendar.data:calendar']);
+                assert(model.rows.some(row => row.label === marker),
+                    'the calendar preview did not use the calendar copy');
+            } else {
+                assertEqual(calls, [], `${type} touched live sources`);
+                if (type === 'next_meeting') {
+                    assertEqual(model.value, '–', 'next_meeting used calendar data');
+                    assert(!JSON.stringify(model).includes(marker),
+                        'next_meeting received the calendar event');
+                }
+            }
+        }
+        scene.destroy();
+    });
+
+    it('does not read a shell calendar unless previewCalendar is set', () => {
+        const sources = previewSources();
+        const scene = new Scene(sources);
+        for (const type of Object.keys(WIDGET_TYPES)) {
+            const before = sources.calls.length;
+            const {model} = scene.preview(newWidget(type));
+            assert(model, `${type}: no model`);
+            assertEqual(sources.calls.slice(before), [], `${type} touched a live source`);
+        }
+        scene.destroy();
+    });
+
+    it('does not change existing scene entries or the previewed widget', () => {
+        const sources = previewSources();
+        const scene = new Scene({...sources, previewCalendar: true});
+        scene.setConfig(defaultConfig());
+        scene.updateDue(0, true);
+        const snapshot = previewSnapshot();
+        const history = new History();
+        history.record(snapshot);
+        const entriesState = () => scene.entries().map(entry => JSON.stringify({
+            widget: entry.widget,
+            model: entry.model,
+            height: entry.height,
+            lastUpdate: entry.lastUpdate,
+            signature: entry.signature,
+            artSurface: entry.artSurface === undefined ? null : 'surface',
+        }));
+        const before = entriesState();
+        for (const type of Object.keys(WIDGET_TYPES)) {
+            const widget = newWidget(type);
+            const widgetBefore = JSON.stringify(widget);
+            scene.preview(widget, snapshot, 1.5, history);
+            assertEqual(JSON.stringify(widget), widgetBefore,
+                `${type} preview mutated the input widget`);
+        }
+        assertEqual(entriesState(), before, 'preview mutated existing entries');
+        assertEqual(sources.calls.filter(call => call !== 'calendar.data'), [],
+            'preview touched non-calendar sources');
+        scene.destroy();
+    });
+
+    it('measures and draws previews consistently at the output scale', () => {
+        const scene = new Scene({stats: fakeStats()});
+        const snapshot = previewSnapshot();
+        const appearance = {theme: 'dark', accent: 'blue', opacity: 0.9};
+        const check = (widget, outputScale, label) => {
+            const {model, height} = scene.preview(widget, snapshot, outputScale);
+            assert(model, `${label}: no model`);
+            const font = {...(fontFor(widget) ?? {}), outputScale};
+            assertEqual(height, measure(model, widget.width, font),
+                `${label}: preview height differs from measure`);
+            const colors = paletteFor(widget, appearance, true);
+            const surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, 900, 3000);
+            const cr = new Cairo.Context(surface);
+            cr.scale(outputScale, outputScale);
+            const drawn = drawCard(cr, model, widget.width, colors);
+            assert(Number.isFinite(drawn), `${label}: drawCard returned ${drawn}`);
+            assertEqual(drawn, height, `${label}: measure/draw mismatch`);
+        };
+        for (const type of Object.keys(WIDGET_TYPES)) {
+            const widget = newWidget(type);
+            widget.font_scale = 1.25;
+            check(widget, 1.5, `${type} output 1.5`);
+        }
+        // Exercise wrapping text across sizes and scales as well.
+        for (const width of [180, 250, 340]) {
+            for (const outputScale of [0.75, 1, 1.5, 2]) {
+                const widget = newWidget('note');
+                widget.width = width;
+                widget.font_family = 'Cantarell';
+                widget.font_scale = 1.5;
+                widget.options.text = 'Linux memory marked as cache or buffers can usually ' +
+                    'be reclaimed for applications without restarting anything.';
+                check(widget, outputScale, `note width ${width} output ${outputScale}`);
+            }
+        }
         scene.destroy();
     });
 });
