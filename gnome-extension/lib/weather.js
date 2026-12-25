@@ -11,12 +11,19 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
+import {
+    FORECAST_URL,
+    GEOCODING_URL,
+    openMeteo,
+    providerCacheKey,
+} from './weatherproviders.js';
 
 // Bumped with each release (scripts and tests check it against metadata).
 export const USER_AGENT = 'Widgetry/0.8.3 (GNOME Shell extension)';
 
-export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
-export const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
+// Open-Meteo names stay here as compatibility wrappers; the implementation
+// lives in weatherproviders.js so other backends can be plugged in.
+export {FORECAST_URL, GEOCODING_URL, openMeteo};
 export const FRESH_SECONDS = 15 * 60;
 export const RETRY_SECONDS = 5 * 60;
 const MAX_RESPONSE_BYTES = 512 * 1024;
@@ -82,118 +89,36 @@ export function ageText(fetchedAt, now) {
     return `${Math.floor(seconds / 86400)} d ago`;
 }
 
-export function cacheKey(latitude, longitude, units) {
-    return `${latitude.toFixed(3)}_${longitude.toFixed(3)}_${units}`.replace(/-/g, 'm');
+export function cacheKey(latitude, longitude, units, provider = openMeteo) {
+    return providerCacheKey(latitude, longitude, units, provider);
 }
 
 export function forecastUrl(latitude, longitude, units) {
-    const query = {
-        latitude: latitude.toFixed(4),
-        longitude: longitude.toFixed(4),
-        current: 'temperature_2m,apparent_temperature,relative_humidity_2m,' +
-            'weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-        hourly: 'wind_speed_10m,wind_direction_10m,wind_gusts_10m',
-        daily: 'weather_code,temperature_2m_max,temperature_2m_min',
-        timezone: 'auto',
-        forecast_days: '4',
-        forecast_hours: '24',
-        temperature_unit: units,
-        wind_speed_unit: units === 'fahrenheit' ? 'mph' : 'kmh',
-    };
-    const encoded = Object.entries(query)
-        .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
-        .join('&');
-    return `${FORECAST_URL}?${encoded}`;
-}
-
-// Python's urllib.parse.urlencode: spaces become "+", and !'()* are escaped too.
-function formEncode(value) {
-    return encodeURIComponent(String(value))
-        .replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-        .replace(/%20/g, '+');
+    return openMeteo.forecastUrl(latitude, longitude, units);
 }
 
 export function geocodingUrl(name, count = 6) {
-    const query = {name, count: String(count), language: 'en', format: 'json'};
-    return `${GEOCODING_URL}?${Object.entries(query).map(([key, value]) =>
-        `${formEncode(key)}=${formEncode(value)}`).join('&')}`;
-}
-
-function number(value) {
-    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+    return openMeteo.geocodingUrl(name, count);
 }
 
 export function parseForecast(payload, units, fetchedAt) {
-    if (!payload || typeof payload !== 'object' || typeof payload.current !== 'object')
-        throw new Error('unexpected response from the weather service');
-    const current = payload.current;
-    const temperature = number(current.temperature_2m);
-    if (temperature === null)
-        throw new Error('the weather service returned no temperature');
-    const daily = payload.daily && typeof payload.daily === 'object' ? payload.daily : {};
-    const days = [];
-    const dates = Array.isArray(daily.time) ? daily.time : [];
-    for (let index = 0; index < Math.min(4, dates.length); index++) {
-        const code = daily.weather_code?.[index];
-        const high = number(daily.temperature_2m_max?.[index]);
-        const low = number(daily.temperature_2m_min?.[index]);
-        if (code === undefined || high === null || low === null)
-            break;
-        days.push({date: String(dates[index]), code: Number(code), max: high, min: low});
-    }
-    const hourly = payload.hourly && typeof payload.hourly === 'object' ? payload.hourly : {};
-    const windHourly = [];
-    const times = Array.isArray(hourly.time) ? hourly.time : [];
-    for (let index = 0; index < Math.min(24, times.length); index++) {
-        const speed = number(hourly.wind_speed_10m?.[index]);
-        const direction = number(hourly.wind_direction_10m?.[index]);
-        if (speed === null || direction === null)
-            break;
-        const gusts = number(hourly.wind_gusts_10m?.[index]);
-        windHourly.push({time: String(times[index]), speed, direction, gusts});
-    }
-    return {
-        temperature,
-        apparent: number(current.apparent_temperature),
-        humidity: number(current.relative_humidity_2m),
-        wind: number(current.wind_speed_10m),
-        wind_direction: number(current.wind_direction_10m),
-        wind_gusts: number(current.wind_gusts_10m),
-        wind_hourly: windHourly,
-        code: Number(current.weather_code) || 0,
-        is_day: current.is_day !== 0,
-        units,
-        daily: days,
-        fetched_at: fetchedAt,
-    };
+    return openMeteo.parseForecast(payload, units, fetchedAt);
 }
 
 // Places from an Open-Meteo geocoding response (mirrors parse_geocoding).
 export function parseGeocoding(payload) {
-    const results = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload.results : null;
-    const places = [];
-    for (const item of Array.isArray(results) ? results : []) {
-        if (!item || typeof item !== 'object')
-            continue;
-        const latitude = number(item.latitude);
-        const longitude = number(item.longitude);
-        if (latitude === null || longitude === null || typeof item.name !== 'string')
-            continue;
-        const region = [item.admin1, item.country].filter(part => typeof part === 'string' && part).join(', ');
-        places.push({
-            name: item.name, region, label: region ? `${item.name}, ${region}` : item.name, latitude, longitude,
-        });
-    }
-    return places;
+    return openMeteo.parseGeocoding(payload);
 }
 
 // City search for the preferences (mirrors weather.search). `fetch(url,
 // cancellable)` resolves the response bytes; tests pass a fake. Offline mode
 // (WIDGETRY_WEATHER_OFFLINE) refuses before any request.
 export class PlaceSearch {
-    constructor({fetch = null, offline = () => Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))} = {}) {
+    constructor({fetch = null, offline = () => Boolean(GLib.getenv('WIDGETRY_WEATHER_OFFLINE')),
+        provider = openMeteo} = {}) {
         this._fetch = fetch;
         this._offline = offline;
+        this._provider = provider ?? openMeteo;
         this._session = null;
         this._cancellable = new Gio.Cancellable();
     }
@@ -223,7 +148,7 @@ export class PlaceSearch {
             throw new Error('the city name is too long');
         if (this._offline())
             throw new Error('weather lookups are disabled (offline mode)');
-        const url = geocodingUrl(query);
+        const url = this._provider.geocodingUrl(query, 6);
         const bytes = await (this._fetch ? this._fetch(url, this._cancellable) : this._soupFetch(url, this._cancellable));
         if (this._cancellable.is_cancelled())
             throw new Error('the search was cancelled');
@@ -235,7 +160,7 @@ export class PlaceSearch {
         } catch (_error) {
             throw new Error('unexpected response from the weather service');
         }
-        return parseGeocoding(payload);
+        return this._provider.parseGeocoding(payload);
     }
 
     get cancelled() {
@@ -268,9 +193,10 @@ function parseCache(text) {
 
 // `read` is injectable for tests (readTextAsync).
 export class WeatherService {
-    constructor(onUpdate, {read = readTextAsync} = {}) {
+    constructor(onUpdate, {read = readTextAsync, provider = openMeteo} = {}) {
         this._onUpdate = onUpdate;
         this._read = read;
+        this._provider = provider ?? openMeteo;
         this._writer = new LatestWriter();
         this._data = new Map();
         this._loaded = new Set();
@@ -372,7 +298,7 @@ export class WeatherService {
         if (typeof latitude !== 'number' || typeof longitude !== 'number')
             return null;
         const units = resolveUnits(widget.options.units);
-        const key = cacheKey(latitude, longitude, units);
+        const key = cacheKey(latitude, longitude, units, this._provider);
         if (!this._loaded.has(key)) {
             this._load(key);
             return null;
@@ -396,7 +322,7 @@ export class WeatherService {
             });
         }
         this._inflight.add(key);
-        const message = Soup.Message.new('GET', forecastUrl(latitude, longitude, units));
+        const message = Soup.Message.new('GET', this._provider.forecastUrl(latitude, longitude, units));
         this._session.send_and_read_async(
             message, GLib.PRIORITY_LOW, this._cancellable, (session, result) => {
                 this._inflight.delete(key);
@@ -407,7 +333,7 @@ export class WeatherService {
                     if (bytes.get_size() > MAX_RESPONSE_BYTES)
                         throw new Error('response too large');
                     const payload = JSON.parse(decodeText(bytes.get_data()));
-                    const data = parseForecast(payload, units, this._now());
+                    const data = this._provider.parseForecast(payload, units, this._now());
                     this._data.set(key, data);
                     this._writeCache(key, data);
                 } catch (error) {

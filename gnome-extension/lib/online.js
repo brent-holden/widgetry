@@ -19,6 +19,7 @@ import * as radar from './radar.js';
 import {formatFixed} from './stats.js';
 import * as sources from './sources.js';
 import {USER_AGENT} from './weather.js';
+import {openMeteo} from './weatherproviders.js';
 
 // The HTTP helpers live in lib/http.js; re-export them so existing imports
 // (and tests) keep working.
@@ -216,9 +217,10 @@ const ok = status => status !== null && status >= 200 && status < 300;
 // `fetch(url, options)`, `imap(...)` and `secret(id, name, bound)` are
 // injectable for tests (soupFetch, imapStatus and getSecret by default).
 export class Online {
-    constructor(onUpdate, {fetch = null, imap = null, secret = getSecret} = {}) {
+    constructor(onUpdate, {fetch = null, imap = null, secret = getSecret, weatherProvider = openMeteo} = {}) {
         this._onUpdate = onUpdate;
         this._secret = secret;
+        this._weatherProvider = weatherProvider ?? openMeteo;
         this._piholeSids = new Map();
         this._imap = imap ?? ((...args) => imapStatus(...args, this._cancellable));
         this._throttle = new Throttle();
@@ -327,9 +329,10 @@ export class Online {
     _air_quality(widget, options) {
         if (options.latitude === null)
             return null;
-        const url = sources.airQualityUrl(options.latitude, options.longitude);
+        const provider = this._weatherProvider;
+        const url = provider.airQualityUrl(options.latitude, options.longitude);
         return this._get(`air_quality:${url}`, widget,
-            async () => sources.parseAirQuality(await this._body(url)), 600);
+            async () => provider.parseAirQuality(await this._body(url)), 600);
     }
 
     _radar(widget, options) {
@@ -380,8 +383,9 @@ export class Online {
     _stargazing(widget, options) {
         if (options.latitude === null)
             return null;
-        const url = sources.cloudsUrl(options.latitude, options.longitude);
-        return this._get(`clouds:${url}`, widget, async () => sources.parseClouds(await this._body(url)), 900);
+        const provider = this._weatherProvider;
+        const url = provider.cloudsUrl(options.latitude, options.longitude);
+        return this._get(`clouds:${url}`, widget, async () => provider.parseClouds(await this._body(url)), 900);
     }
 
     _transit(widget, options) {

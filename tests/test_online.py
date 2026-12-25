@@ -60,6 +60,54 @@ def private_state(tmp_path, monkeypatch):
     credentials._cache["data"] = None
 
 
+def test_air_quality_and_stargazing_use_weather_provider():
+    fake = dict(
+        online.OPEN_METEO,
+        id="fake",
+        air_quality_url=lambda lat, lon: f"https://fake.invalid/air?lat={lat}&lon={lon}",
+        parse_air_quality=lambda body: {
+            "fake": "air", "marker": json.loads(body)["marker"],
+        },
+        clouds_url=lambda lat, lon: f"https://fake.invalid/clouds?lat={lat}&lon={lon}",
+        parse_clouds=lambda body: [[123, 4]] if json.loads(body)["marker"] == "fake-clouds" else [],
+    )
+    fake_http = FakeHttp({
+        ("GET", "https://fake.invalid/air?lat=1&lon=2"): [(200, b'{"marker":"fake-air"}')],
+        ("GET", "https://fake.invalid/clouds?lat=1&lon=2"): [(200, b'{"marker":"fake-clouds"}')],
+    })
+    fetcher = online.Online(NowBackground(), fetch=fake_http, provider=fake)
+    assert fetcher.data(widget("air_quality", latitude=1, longitude=2)) == {
+        "fake": "air", "marker": "fake-air",
+    }
+    assert fetcher.data(widget("stargazing", latitude=1, longitude=2)) == [[123, 4]]
+    assert [call["url"] for call in fake_http.calls] == [
+        "https://fake.invalid/air?lat=1&lon=2",
+        "https://fake.invalid/clouds?lat=1&lon=2",
+    ]
+
+
+def test_air_quality_and_stargazing_default_to_open_meteo():
+    fake_http = FakeHttp({
+        ("GET", sources.air_quality_url(1, 2)): [(200, b'{"current":{"us_aqi":7}}')],
+        ("GET", sources.clouds_url(1, 2)): [
+            (200, b'{"hourly":{"time":[1],"cloud_cover":[20]}}')],
+    })
+    fetcher = online.Online(NowBackground(), fetch=fake_http)
+    assert fetcher.data(widget("air_quality", latitude=1, longitude=2))["us_aqi"] == 7
+    assert fetcher.data(widget("stargazing", latitude=1, longitude=2)) == [[1, 20]]
+    assert [call["url"] for call in fake_http.calls] == [
+        sources.air_quality_url(1, 2), sources.clouds_url(1, 2),
+    ]
+
+
+def test_none_weather_provider_uses_open_meteo():
+    fake_http = FakeHttp({
+        ("GET", sources.air_quality_url(1, 2)): [(200, b'{"current":{"us_aqi":7}}')],
+    })
+    fetcher = online.Online(NowBackground(), fetch=fake_http, provider=None)
+    assert fetcher.data(widget("air_quality", latitude=1, longitude=2))["us_aqi"] == 7
+
+
 def test_redirect_target_pins_host_port_and_scheme():
     target = online.redirect_target
     assert target("https://Example.com/a/b", "../c", ["example.com"]) == "https://Example.com/c"
