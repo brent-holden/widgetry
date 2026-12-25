@@ -598,10 +598,13 @@ def remove(plugin_id: str) -> None:
 def fetch(source: str, index_url: str = INDEX_URL) -> tuple[bytes, str]:
     """A manifest's bytes from a path, an http(s) address or an index id;
     returns (payload, where to update it from)."""
-    from .online import http
+    from .online import RedirectBlocked, http
 
-    def get(url: str) -> bytes:
-        status, body = http(url)
+    def get(url: str, allowed_hosts=None) -> bytes:
+        try:
+            status, body = http(url, allowed_hosts=allowed_hosts)
+        except RedirectBlocked as exc:
+            raise PluginError("redirected to an undeclared host") from exc
         if status is None:
             raise PluginError(f"could not reach {url}")
         if status >= 400:
@@ -609,7 +612,8 @@ def fetch(source: str, index_url: str = INDEX_URL) -> tuple[bytes, str]:
         return body
 
     if re.match(r"^https?://", source):
-        return get(source), source
+        # Pin a direct manifest download to the host it was fetched from.
+        return get(source, [url_host(source)]), source
     path = Path(source).expanduser()
     if path.is_dir():
         path = path / "manifest.json"
@@ -620,7 +624,7 @@ def fetch(source: str, index_url: str = INDEX_URL) -> tuple[bytes, str]:
         entry = next((item for item in read_index(index_url) if item["id"] == source), None)
         if entry is None:
             raise PluginError(f"no plugin called {source} in the index")
-        payload = get(entry["manifest"])
+        payload = get(entry["manifest"], [url_host(entry["manifest"])])
         if entry.get("sha256") and digest(payload) != entry["sha256"]:
             raise PluginError(f"{source} does not match the index; try again later")
         return payload, f"index:{source}"
@@ -628,10 +632,13 @@ def fetch(source: str, index_url: str = INDEX_URL) -> tuple[bytes, str]:
 
 
 def read_index(index_url: str = INDEX_URL) -> list[dict[str, Any]]:
-    from .online import http
+    from .online import RedirectBlocked, http
 
     if re.match(r"^https?://", index_url):
-        status, body = http(index_url)
+        try:
+            status, body = http(index_url, allowed_hosts=[url_host(index_url)])
+        except RedirectBlocked as exc:
+            raise PluginError("redirected to an undeclared host") from exc
         if status is None or status >= 400:
             raise PluginError(f"could not read the plugin index at {index_url}")
     else:

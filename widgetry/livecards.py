@@ -393,6 +393,7 @@ def _problem(data: Any, service: str, secret: str = "token") -> dict[str, Any] |
         "sandboxed": ("On the desktop", "The Flatpak preview can't read your files; the desktop card can"),
         "no-plugin": ("Plugin not installed", "Install it with widgetry plugin install"),
         "not-approved": ("Plugin changed", "Review it again with widgetry plugin update"),
+        "blocked": ("Redirect blocked", "The plugin tried to leave its declared hosts"),
     }
     value, primary = messages.get(error, ("Error", f"{service} failed"))
     return {"layout": "big", "value": value, "primary": primary}

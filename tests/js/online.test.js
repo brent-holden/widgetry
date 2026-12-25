@@ -1,7 +1,8 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Soup from 'gi://Soup?version=3.0';
 
-import {Online, imapStatus, readLocal} from '../../gnome-extension/lib/online.js';
+import {BLOCKED, Online, imapStatus, readLocal, redirectTarget, soupFetch} from '../../gnome-extension/lib/online.js';
 import * as sources from '../../gnome-extension/lib/sources.js';
 import {assertEqual, describe, it} from './harness.js';
 import {sleep} from './helpers.js';
@@ -162,6 +163,113 @@ function loopbackWorks(port) {
     }
 }
 
+describe('redirectTarget', () => {
+    it('resolves relative locations and compares normalized host[:port]', () => {
+        assertEqual(redirectTarget('https://Example.com/a/b', '../c', ['example.com']), 'https://Example.com/c');
+        assertEqual(redirectTarget('https://example.com/a', 'https://EXAMPLE.com/x', ['example.com']),
+            'https://EXAMPLE.com/x');
+        assertEqual(redirectTarget('https://example.com/a', '//example.com:443/x', ['example.com:443']),
+            'https://example.com:443/x');
+        // GLib normalizes the candidate and the allow-list entry alike.
+        assertEqual(redirectTarget('https://example.com/a', 'https://example.com:0443/x', ['example.com:0443']),
+            'https://example.com:443/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://bücher.example/x', ['xn--bcher-kva.example']),
+            'https://xn--bcher-kva.example/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://bücher.example/x', ['bücher.example']),
+            'https://xn--bcher-kva.example/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://xn--bcher-kva.example/x', ['bücher.example']),
+            'https://xn--bcher-kva.example/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://faß.example/x', ['xn--fa-hia.example']),
+            'https://xn--fa-hia.example/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://βόλος.example/x', ['xn--nxasmm1c.example']),
+            'https://xn--nxasmm1c.example/x');
+        assertEqual(redirectTarget('https://example.com/a', 'https://example.com:/x', ['example.com']),
+            'https://example.com/x');
+    });
+
+    it('refuses other hosts, ports, userinfo, downgrades and non-http(s)', () => {
+        assertEqual(redirectTarget('https://example.com/a', '//evil.com/x', ['example.com']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', 'https://example.com:443/x', ['example.com']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', 'https://user:pass@example.com/x', ['example.com']),
+            BLOCKED);
+        // The HTTP stack must not see a different host than the check did.
+        assertEqual(redirectTarget('https://example.com/a', 'https://user@evil.example@example.com/x',
+            ['example.com']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', 'https://example.com@evil.com/x', ['example.com']),
+            BLOCKED);
+        // IDNA 2003 (fass) and IDNA 2008 (xn--fa-hia) are different names.
+        assertEqual(redirectTarget('https://example.com/a', 'https://faß.example/x', ['fass.example']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', 'http://example.com/x', ['example.com']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', 'file:///etc/passwd', ['example.com']), BLOCKED);
+        assertEqual(redirectTarget('https://example.com/a', '', ['example.com']), null);
+        assertEqual(redirectTarget('https://example.com/a', '   ', ['example.com']), null);
+    });
+
+    it('ignores allow-list entries that are not bare host[:port]', () => {
+        const current = 'https://example.com/a';
+        const location = 'https://example.com/x';
+        for (const entry of ['user@example.com', 'user:pass@example.com', 'example.com/path',
+            'example.com?query', 'example.com#fragment', 'example.com:bad', '', 'example.com:443:444'])
+            assertEqual(redirectTarget(current, location, [entry]), BLOCKED);
+        // The allow-list is normalized too: case, empty port and IPv6 brackets.
+        assertEqual(redirectTarget(current, location, ['EXAMPLE.COM']), location);
+        assertEqual(redirectTarget(current, location, ['example.com:']), location);
+        assertEqual(redirectTarget('http://[::1]:8080/a', 'http://[::1]:8080/x', ['[::1]:8080']),
+            'http://[::1]:8080/x');
+    });
+
+    it('treats missing/non-string locations as no redirect and malformed URLs as blocked', () => {
+        const current = 'https://example.com/a';
+        assertEqual(redirectTarget(current, null, ['example.com']), null);
+        assertEqual(redirectTarget(current, undefined, ['example.com']), null);
+        assertEqual(redirectTarget(current, 42, ['example.com']), null);
+        assertEqual(redirectTarget(current, 'http://[::1', ['example.com']), BLOCKED);
+    });
+});
+
+// A loopback HTTP server for redirect tests; `hits` records request paths.
+function httpServer() {
+    const server = new Soup.Server({});
+    const hits = [];
+    const bytes = text => new TextEncoder().encode(text);
+    server.add_handler('/ok', (_server, msg) => {
+        hits.push('/ok');
+        msg.set_status(200, null);
+        msg.set_response('application/json', Soup.MemoryUse.COPY, bytes('{"ok":true}'));
+    });
+    server.add_handler('/redirect', (_server, msg, _path, query) => {
+        msg.set_status(302, null);
+        msg.get_response_headers().append('Location', query?.to ?? '/ok');
+        msg.set_response('text/plain', Soup.MemoryUse.COPY, bytes('redirect'));
+    });
+    server.add_handler('/empty', (_server, msg) => {
+        msg.set_status(302, null);
+        msg.get_response_headers().append('Location', '');
+        msg.set_response('text/plain', Soup.MemoryUse.COPY, bytes(''));
+    });
+    server.add_handler('/status', (_server, msg, _path, query) => {
+        hits.push(`/status${query?.code ?? ''}`);
+        msg.set_status(Number(query?.code ?? 302), null);
+        msg.get_response_headers().append('Location', query?.to ?? '/ok');
+    });
+    server.add_handler('/file', (_server, msg) => {
+        msg.set_status(302, null);
+        msg.get_response_headers().append('Location', 'file:///etc/passwd');
+    });
+    server.add_handler('/loop', (_server, msg) => {
+        hits.push('/loop');
+        msg.set_status(302, null);
+        msg.get_response_headers().append('Location', '/loop');
+    });
+    server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
+    return {
+        hits,
+        base: `http://127.0.0.1:${server.get_uris()[0].get_port()}`,
+        port: server.get_uris()[0].get_port(),
+        stop: () => server.disconnect(),
+    };
+}
+
 describe('imapStatus', () => {
     it('logs in, reads STATUS and logs out', networked(async () => {
         const server = imapServer('p"w');
@@ -186,5 +294,75 @@ describe('imapStatus', () => {
         assertEqual(await imapStatus('127.0.0.1', server.port, 'me', 'a\r\nb', 'INBOX', null, {tls: false}),
             {error: 'auth'});
         server.stop();
+    }));
+});
+
+describe('pinned redirects', () => {
+    it('follows allow-listed hops only and leaves other callers automatic', networked(async () => {
+        const server = httpServer();
+        if (!loopbackWorks(server.port)) {
+            server.stop();
+            return;
+        }
+        const other = httpServer();
+        const session = new Soup.Session({timeout: 5});
+        try {
+            const host = `127.0.0.1:${server.port}`;
+            assertEqual((await soupFetch(session, `${server.base}/ok`, {allowedHosts: [host]}))[0], 200);
+            const relative = await soupFetch(session, `${server.base}/redirect?to=/ok`, {allowedHosts: [host]});
+            assertEqual([relative[0], JSON.parse(new TextDecoder().decode(relative[1])).ok], [200, true]);
+
+            let before = server.hits.length;
+            const crossHost = await soupFetch(session,
+                `${server.base}/redirect?to=${encodeURIComponent(`http://localhost:${server.port}/ok`)}`,
+                {allowedHosts: [host]});
+            assertEqual(crossHost[0], BLOCKED);
+            assertEqual(server.hits.length, before);
+
+            const otherPort = await soupFetch(session,
+                `${server.base}/redirect?to=${encodeURIComponent(`${other.base}/ok`)}`,
+                {allowedHosts: [host]});
+            assertEqual(otherPort[0], BLOCKED);
+            assertEqual(other.hits, []);
+
+            const loop = await soupFetch(session, `${server.base}/loop`, {allowedHosts: [host]});
+            assertEqual(loop[0], BLOCKED);
+            assertEqual(server.hits.filter(path => path === '/loop').length, 6);
+
+            const empty = await soupFetch(session, `${server.base}/empty`, {allowedHosts: [host]});
+            assertEqual(empty[0], 302);
+
+            const userinfo = await soupFetch(session,
+                `${server.base}/redirect?to=${encodeURIComponent(`http://user@${host}/ok`)}`,
+                {allowedHosts: [host]});
+            assertEqual(userinfo[0], BLOCKED);
+
+            // Every redirect status used by the manual loop is followed.
+            for (const code of [301, 302, 303, 307, 308]) {
+                const result = await soupFetch(session,
+                    `${server.base}/status?code=${code}&to=/ok`, {allowedHosts: [host]});
+                assertEqual([result[0], JSON.parse(new TextDecoder().decode(result[1])).ok], [200, true]);
+            }
+
+            // Non-http(s) targets are refused before any local/file access.
+            const file = await soupFetch(session, `${server.base}/file`, {allowedHosts: [host]});
+            assertEqual(file[0], BLOCKED);
+
+            // An empty allow-list still permits direct requests, but no hops.
+            assertEqual((await soupFetch(session, `${server.base}/ok`, {allowedHosts: []}))[0], 200);
+            const noHop = await soupFetch(session, `${server.base}/redirect?to=/ok`, {allowedHosts: []});
+            assertEqual(noHop[0], BLOCKED);
+
+            // No allowedHosts: libsoup keeps following redirects as before.
+            before = server.hits.length;
+            const automatic = await soupFetch(session,
+                `${server.base}/redirect?to=${encodeURIComponent(`http://localhost:${server.port}/ok`)}`);
+            assertEqual([automatic[0], JSON.parse(new TextDecoder().decode(automatic[1])).ok], [200, true]);
+            assertEqual(server.hits.length > before, true);
+        } finally {
+            session.abort();
+            server.stop();
+            other.stop();
+        }
     }));
 });
