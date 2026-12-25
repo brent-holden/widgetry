@@ -38,8 +38,7 @@ const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry',
 const CONFIGURATOR_PATH = '/io/github/brent_holden/Widgetry/Configurator';
 const CONFIGURATOR_INTERFACE = 'io.github.brent_holden.Widgetry.Configurator';
 const CONFIGURATOR_APP_ID = 'io.github.brent_holden.Widgetry';
-const CONFIGURATOR_XML = `<node>
-  <interface name="${CONFIGURATOR_INTERFACE}">
+const PLACE_XML = `
     <method name="PlaceWidget">
       <arg type="s" name="widget_id" direction="in"/>
       <arg type="i" name="monitor" direction="in"/>
@@ -47,7 +46,21 @@ const CONFIGURATOR_XML = `<node>
       <arg type="i" name="x" direction="in"/>
       <arg type="i" name="y" direction="in"/>
       <arg type="b" name="saved" direction="out"/>
-    </method>
+    </method>`;
+const RESIZE_XML = `
+    <method name="ResizeWidget">
+      <arg type="s" name="widget_id" direction="in"/>
+      <arg type="i" name="width" direction="in"/>
+      <arg type="i" name="x" direction="in"/>
+      <arg type="i" name="y" direction="in"/>
+      <arg type="b" name="saved" direction="out"/>
+    </method>`;
+const CONFIGURATOR_XML = `<node>
+  <interface name="${CONFIGURATOR_INTERFACE}">${PLACE_XML}${RESIZE_XML}
+  </interface>
+</node>`;
+const PLACE_ONLY_XML = `<node>
+  <interface name="${CONFIGURATOR_INTERFACE}">${PLACE_XML}
   </interface>
 </node>`;
 const failures = [];
@@ -160,8 +173,9 @@ function settled() {
 // Stands in for the open configurator: the extension sees the application
 // name and sends drops here. Writes the file the way the real app does.
 class FakeConfigurator {
-    constructor() {
-        this._impl = Gio.DBusExportedObject.wrapJSObject(CONFIGURATOR_XML, this);
+    constructor({resize = true} = {}) {
+        this._impl = Gio.DBusExportedObject.wrapJSObject(
+            resize ? CONFIGURATOR_XML : PLACE_ONLY_XML, this);
         this._impl.export(Gio.DBus.session, CONFIGURATOR_PATH);
         this._owner = Gio.bus_own_name_on_connection(
             Gio.DBus.session, CONFIGURATOR_APP_ID, Gio.BusNameOwnerFlags.NONE, null, null);
@@ -173,6 +187,16 @@ class FakeConfigurator {
         if (!widget)
             return false;
         Object.assign(widget, {monitor, anchor, x, y});
+        writeFile(configPath, JSON.stringify(config));
+        return true;
+    }
+
+    ResizeWidget(id, width, x, y) {
+        const config = readConfig();
+        const widget = config?.widgets?.find(item => item.id === id);
+        if (!widget)
+            return false;
+        Object.assign(widget, {width, x, y, size: null});
         writeFile(configPath, JSON.stringify(config));
         return true;
     }
@@ -277,6 +301,12 @@ async function run() {
     await desktopDrag();
     configStamp = fileStamp(configPath); // the fake configurator's drop
 
+    await desktopResizeRollback();
+    configStamp = fileStamp(configPath); // the refused resize wrote nothing
+
+    await stackResize();
+    configStamp = fileStamp(configPath); // the stack resize
+
     await stackTurning();
     await extraCoverage();
     configStamp = fileStamp(configPath); // the helper's last write
@@ -358,6 +388,73 @@ async function desktopDrag() {
         check(after?.widget.anchor === 'bottom-right' && after.widget.x === 0 && after.widget.y === 0,
             'the desktop actor did not follow the saved drop');
         steps.push('desktop-drag');
+        // Resize handles: the right edge follows the pointer and the
+        // configurator saves width/x/y with size back to Custom.
+        const cpu = entries().find(entry => entry.widget.id === 'h-cpu');
+        const scale = shell._config.appearance.scale;
+        const beforeResize = {
+            width: cpu.widget.width, x: cpu.widget.x, y: cpu.widget.y, size: cpu.widget.size,
+        };
+        const heightBefore = cpu.height;
+        const rightX = cpu.monitor.x + cpu.cardX + cpu.widget.width * scale;
+        const rightY = cpu.monitor.y + cpu.cardY + cpu.height * scale / 2;
+        check(shell._resizeHandleAt(cpu, rightX, rightY) === 'right',
+            'the right resize handle was not hit');
+        check(shell._isResizeLeader(cpu), 'a non-stacked card is not a resize leader');
+        check(shell._beginResize(cpu, 'right', 500, 300), 'could not start a desktop resize');
+        const expected = beforeResize.width + Math.round(75 / scale);
+        shell._moveResize(575, 300);
+        // The gauge has a fixed height, so Scene.update() reports no change;
+        // the actor allocation must still follow the new width during the drag.
+        const expectedActorWidth = Math.ceil((expected + 28) * scale);
+        check(cpu.height === heightBefore, 'the fixed-height card measured height changed');
+        check(cpu.actor.width === expectedActorWidth,
+            `actor width ${cpu.actor.width} did not follow the resize (expected ${expectedActorWidth})`);
+        check(cpu.actor.height === Math.ceil((heightBefore + 28) * scale),
+            'the fixed-height card actor changed height during the resize');
+        shell._finishResize(575, 300);
+        check(await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'h-cpu');
+            return widget?.width === expected && !widget.size &&
+                widget.x === beforeResize.x && widget.y === beforeResize.y;
+        }, 3000), `the desktop resize did not reach the configurator (expected width ${expected})`);
+        await sleep(300);
+        const resized = entries().find(entry => entry.widget.id === 'h-cpu');
+        check(resized?.widget.width === expected && !resized?.widget.size,
+            'the desktop actor did not follow the saved resize');
+
+        // A vertical-only handle drag is not a resize: no write, no size change.
+        const verticalStamp = fileStamp(configPath);
+        const sizeBefore = resized.widget.size;
+        resized.widget.size = 'medium';
+        check(shell._beginResize(resized, 'right', 500, 300), 'could not start vertical drag');
+        shell._moveResize(500, 400);
+        check(shell._drag?.moved === false, 'a vertical-only drag became a resize');
+        check(resized.widget.width === expected, 'a vertical-only drag changed the width');
+        shell._finishResize(500, 400);
+        await sleep(300);
+        check(sameFile(verticalStamp, fileStamp(configPath)),
+            'a vertical-only handle drag rewrote the config');
+        check(resized.widget.size === 'medium', 'a vertical-only drag cleared the size');
+        resized.widget.size = sizeBefore;
+
+        // Dragging out and back restores the starting geometry and size and
+        // does not send a resize.
+        const zeroStamp = fileStamp(configPath);
+        const zeroSize = resized.widget.size;
+        resized.widget.size = 'large';
+        check(shell._beginResize(resized, 'right', 500, 300), 'could not start zero-net drag');
+        shell._moveResize(575, 300);
+        check(resized.widget.width !== expected, 'the zero-net drag did not move out');
+        shell._moveResize(500, 300);
+        check(resized.widget.width === expected && resized.widget.size === 'large',
+            'the zero-net drag did not restore width/size');
+        shell._finishResize(500, 300);
+        await sleep(300);
+        check(sameFile(zeroStamp, fileStamp(configPath)),
+            'a zero-net handle drag rewrote the config');
+        resized.widget.size = zeroSize;
+        steps.push('desktop-resize');
     } finally {
         fake.destroy();
     }
@@ -380,6 +477,124 @@ async function desktopDrag() {
         'the focused card named no control');
     global.stage.set_key_focus(null);
     check(desktop()._focus === null, 'focus stayed on a card after leaving it');
+}
+
+// A configurator that only knows PlaceWidget must refuse the resize and the
+// actor must roll back every field it touched (review M5).
+async function desktopResizeRollback() {
+    const fake = new FakeConfigurator({resize: false});
+    try {
+        check(await until(() => desktop()?._editMode === true, 3000),
+            'the PlaceWidget-only configurator did not enable edit mode');
+        const shell = desktop();
+        const cpu = entries().find(entry => entry.widget.id === 'h-cpu');
+        const before = {
+            width: cpu.widget.width, x: cpu.widget.x, y: cpu.widget.y, size: cpu.widget.size,
+        };
+        const actorBefore = {width: cpu.actor.width, height: cpu.actor.height};
+        const diskBefore = readConfig().widgets.find(widget => widget.id === 'h-cpu');
+        check(shell._beginResize(cpu, 'left', 500, 300), 'could not start the rollback resize');
+        shell._moveResize(425, 300);
+        check(cpu.widget.width !== before.width, 'the resize did not change the actor');
+        shell._finishResize(425, 300);
+        check(await until(() => {
+            const entry = entries().find(item => item.widget.id === 'h-cpu');
+            return entry?.widget.width === before.width && entry.widget.x === before.x &&
+                entry.widget.y === before.y && entry.widget.size === before.size;
+        }, 3000), 'the refused resize did not restore width/x/y/size');
+        const diskAfter = readConfig().widgets.find(widget => widget.id === 'h-cpu');
+        check(JSON.stringify(diskAfter) === JSON.stringify(diskBefore),
+            'the refused resize changed the config on disk');
+        const rolledBack = entries().find(item => item.widget.id === 'h-cpu');
+        check(rolledBack?.actor.width === actorBefore.width &&
+            rolledBack?.actor.height === actorBefore.height,
+        'the refused resize did not restore the actor allocation');
+        steps.push('desktop-resize-rollback');
+    } finally {
+        fake.destroy();
+    }
+    check(await until(() => desktop()?._editMode === false, 3000),
+        'closing the PlaceWidget-only configurator did not leave edit mode');
+    const shell = desktop();
+    const entry = entries().find(item => item.widget.id === 'h-cpu');
+    const event = {get_button: () => 1, get_coords: () => [0, 0]};
+    check(shell._onWidgetButtonPress(entry, null, event) === false,
+        'a card started a drag outside edit mode');
+}
+
+// Stack members share the leader's geometry, so handles belong to the
+// leader and a resize started on a member resizes the leader. Saving the
+// width must not collapse the stack layout.
+async function stackResize() {
+    const fake = new FakeConfigurator();
+    try {
+        check(await until(() => desktop()?._editMode === true, 3000),
+            'the configurator did not enable edit mode for the stack resize');
+        const shell = desktop();
+        const leader = entries().find(entry => entry.widget.id === 'h-stack-a');
+        const member = entries().find(entry => entry.widget.id === 'h-stack-b');
+        const scale = shell._config.appearance.scale;
+        check(shell._isResizeLeader(leader), 'the stack leader is not a resize leader');
+        check(!shell._isResizeLeader(member), 'a non-leader stack member is a resize leader');
+        const memberRightX = member.monitor.x + member.cardX + member.widget.width * scale;
+        const memberRightY = member.monitor.y + member.cardY + member.height * scale / 2;
+        check(shell._resizeHandleAt(member, memberRightX, memberRightY) === null,
+            'a non-leader stack member exposed a resize handle');
+        const leaderRightX = leader.monitor.x + leader.cardX + leader.widget.width * scale;
+        const leaderRightY = leader.monitor.y + leader.cardY + leader.height * scale / 2;
+        check(shell._resizeHandleAt(leader, leaderRightX, leaderRightY) === 'right',
+            'the stack leader did not expose its resize handle');
+        const beforeLeader = {
+            width: leader.widget.width, x: leader.widget.x, size: leader.widget.size,
+        };
+        const beforeMember = {width: member.widget.width, x: member.widget.x};
+        check(shell._beginResize(member, 'left', 500, 300), 'could not start a stack resize');
+        check(shell._drag?.entry.widget.id === 'h-stack-a',
+            'a member resize did not map to the stack leader');
+        shell._moveResize(425, 300);
+        shell._finishResize(425, 300);
+        const expectedWidth = beforeLeader.width + Math.round(75 / scale);
+        check(await until(() => {
+            const widget = readConfig()?.widgets?.find(item => item.id === 'h-stack-a');
+            return widget?.width === expectedWidth && !widget.size;
+        }, 3000), 'the stack leader resize did not reach the configurator');
+        await sleep(500);
+        const afterLeader = entries().find(entry => entry.widget.id === 'h-stack-a');
+        const afterMember = entries().find(entry => entry.widget.id === 'h-stack-b');
+        check(afterLeader?.widget.width === expectedWidth,
+            'the stack leader actor did not follow the resize');
+        check(afterMember?.widget.width === beforeMember.width &&
+            afterMember.widget.x === beforeMember.x,
+        'a non-leader stack member was resized');
+        check(await until(() => desktop()._stackPlacements.size === 3, 3000),
+            'the stack layout collapsed after the resize was saved');
+        const placements = desktop()._stackPlacements;
+        const leadPlace = placements.get('h-stack-a');
+        const memberPlace = placements.get('h-stack-b');
+        check(leadPlace && memberPlace, 'the resize lost stack placements');
+        check(memberPlace.x === leadPlace.x && memberPlace.width === leadPlace.width,
+            'the member is not laid out at the leader x/width');
+        check(memberPlace.y > leadPlace.y, 'the member is not stacked below the leader');
+        const actor = entries().find(entry => entry.widget.id === 'h-stack-b').actor;
+        const [ax, ay] = actor.get_position();
+        check(Math.abs(ax - Math.round(memberPlace.x - 14 * scale)) <= 1 &&
+            Math.abs(ay - Math.round(memberPlace.y - 14 * scale)) <= 1,
+        `the member actor at ${ax},${ay} does not match its stack placement`);
+        const [aw, ah] = actor.get_size();
+        check(aw === Math.ceil(memberPlace.width + 28 * scale) &&
+            ah === Math.ceil(memberPlace.height + 28 * scale),
+        `the member actor size ${aw}x${ah} does not match its stack placement`);
+        const leaderActor = afterLeader.actor;
+        const [lw, lh] = leaderActor.get_size();
+        check(lw === Math.ceil(leadPlace.width + 28 * scale) &&
+            lh === Math.ceil(leadPlace.height + 28 * scale),
+        `the leader actor size ${lw}x${lh} does not match its stack placement`);
+        steps.push('stack-resize');
+    } finally {
+        fake.destroy();
+    }
+    check(await until(() => desktop()?._editMode === false, 3000),
+        'closing the configurator after the stack resize did not leave edit mode');
 }
 
 function visibleStack() {

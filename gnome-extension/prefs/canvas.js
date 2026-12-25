@@ -7,8 +7,10 @@
 import Gdk from 'gi://Gdk?version=4.0';
 import Gtk from 'gi://Gtk?version=4.0';
 
-import {drawCard, rounded} from '../lib/render.js';
-import {cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, stackPlacements} from '../lib/scene.js';
+import {drawCard, drawResizeHandles, resizeHandleAt, rounded, zoomFor} from '../lib/render.js';
+import {
+    cardOrigin, gravitySnap, marginsFor, nearestAnchor, placeCard, resizeWidget, stackPlacements,
+} from '../lib/scene.js';
 import {workAreaFor} from '../lib/workarea.js';
 import {roundHalfEven} from '../lib/stats.js';
 
@@ -138,19 +140,40 @@ export class DesktopCanvas {
                 cards.push({
                     entry, x: stacked.x, y: stacked.y,
                     width: stacked.width, height: stacked.height,
+                    leaderId: stacked.leaderId,
                 });
                 continue;
             }
             const width = entry.widget.width * appScale;
             const height = entry.height * appScale;
             const [x, y] = cardOrigin(entry.widget, width, height, frame.area);
-            cards.push({entry, x, y, width, height});
+            cards.push({entry, x, y, width, height, leaderId: null});
         }
         return cards;
     }
 
-    // The topmost card under a widget-relative point, or null.
-    hitTest(px, py) {
+    // The resize handle of the selected card under a widget-relative point, or
+    // null. The pointer is mapped into the card's zoomed logical space, where
+    // the handles are drawn.
+    handleAt(px, py) {
+    const card = this.cards().find(item => item.entry.widget.id === this.selectedId);
+    if (!card?.entry.model)
+        return null;
+    // Stack members share the leader's geometry; only the leader has handles.
+    if (card.leaderId && card.leaderId !== card.entry.widget.id)
+        return null;
+    const frame = this.frame();
+    const appScale = Math.max(0.01, this._ctx.scale());
+    const localX = ((px - frame.ox) / frame.scale - card.x) / appScale;
+    const localY = ((py - frame.oy) / frame.scale - card.y) / appScale;
+    const zoom = zoomFor(card.entry.widget.width, card.entry.widget.font_scale ?? 1);
+    return resizeHandleAt(
+        card.entry.widget.width / zoom, card.entry.height / zoom,
+        localX / zoom, localY / zoom);
+}
+
+// The topmost card under a widget-relative point, or null.
+hitTest(px, py) {
         const frame = this.frame();
         const mx = (px - frame.ox) / frame.scale;
         const my = (py - frame.oy) / frame.scale;
@@ -160,6 +183,24 @@ export class DesktopCanvas {
     }
 
     dragBegin(x, y) {
+        const handle = this.handleAt(x, y);
+        if (handle && this.selectedId) {
+            const card = this.cards().find(item => item.entry.widget.id === this.selectedId);
+            const resizeId = card?.leaderId ?? this.selectedId;
+            const entry = this._ctx.scene.entry(resizeId);
+            if (entry) {
+                this._drag = {
+                    resize: {
+                        id: resizeId, handle,
+                        startWidth: entry.widget.width, startX: entry.widget.x,
+                        startSize: entry.widget.size,
+                    },
+                    moved: false,
+                };
+                this._ctx.onSelect?.(resizeId);
+                return;
+            }
+        }
         const id = this.hitTest(x, y);
         if (!id) {
             this._drag = null;
@@ -218,6 +259,16 @@ export class DesktopCanvas {
     dragUpdate(dx, dy) {
         if (!this._drag)
             return;
+        if (this._drag.resize) {
+            // Only the horizontal delta resizes; a vertical-only drag is
+            // not a resize and must not clear the size preset.
+            if (Math.abs(dx) > MOVE_THRESHOLD)
+                this._drag.moved = true;
+            if (!this._drag.moved)
+                return;
+            this._resize(dx);
+            return;
+        }
         if (Math.abs(dx) + Math.abs(dy) > MOVE_THRESHOLD)
             this._drag.moved = true;
         if (!this._drag.moved)
@@ -226,19 +277,63 @@ export class DesktopCanvas {
     }
 
     // Re-anchors to the nearest corner on release and saves. A click (no
-    // movement past the threshold) changes nothing.
+    // movement past the threshold) changes nothing. A resize keeps the
+    // anchor and y, and only changes width/x (size becomes Custom).
     dragEnd(dx, dy) {
         const drag = this._drag;
         if (!drag)
             return;
-        if (Math.abs(dx) + Math.abs(dy) > MOVE_THRESHOLD)
+        if (drag.resize
+            ? Math.abs(dx) > MOVE_THRESHOLD
+            : Math.abs(dx) + Math.abs(dy) > MOVE_THRESHOLD)
             drag.moved = true;
-        if (drag.moved)
-            this._place(this.placementFor(dx, dy, true));
+        if (drag.moved) {
+            if (drag.resize)
+                this._resize(dx);
+            else
+                this._place(this.placementFor(dx, dy, true));
+        }
         this._drag = null;
         this._guides = [];
-        if (drag.moved)
+        if (drag.moved) {
             this._ctx.store.flush();
+            if (drag.resize)
+                this._ctx.onMoved?.(drag.resize.id);
+        }
+        this.queueDraw();
+    }
+
+    // Applies a resize from the drag's starting width/x, not the values a
+    // previous motion event already wrote (dx is measured from the press).
+    _resize(dx) {
+        const drag = this._drag?.resize;
+        const entry = drag ? this._ctx.scene.entry(drag.id) : null;
+        if (!drag || !entry)
+            return;
+        const frame = this.frame();
+        const base = {...entry.widget, width: drag.startWidth, x: drag.startX};
+        const result = resizeWidget(
+            base, drag.handle, dx / frame.scale, frame.area, this._ctx.scale());
+        const changed = result.width !== drag.startWidth;
+        if (!changed) {
+            // Back at the starting geometry: restore the size preset and
+            // avoid writing a resize at all when nothing moved.
+            const same = entry.widget.width === drag.startWidth &&
+                entry.widget.x === drag.startX &&
+                (entry.widget.size ?? null) === (drag.startSize ?? null);
+            if (same)
+                return;
+            this._ctx.store.drag(drag.id, {
+                width: drag.startWidth, x: drag.startX, size: drag.startSize ?? null,
+            });
+        } else {
+            this._ctx.store.drag(drag.id, result);
+        }
+        this._ctx.scene.moveWidgets(this._ctx.store.config);
+        const updated = this._ctx.scene.entry(drag.id);
+        if (updated)
+            this._ctx.scene.update(updated); // the height may change
+        this._ctx.onMoved?.(drag.id);
         this.queueDraw();
     }
 
@@ -335,6 +430,17 @@ export class DesktopCanvas {
                 drawCard(cr, entry.model, entry.widget.width, cardColors, cardBackdrop);
             } catch (error) {
                 console.error(`Widgetry: could not draw ${entry.widget.type}: ${error}`);
+            }
+            if (entry.widget.id === this.selectedId && entry.model &&
+                (!card.leaderId || card.leaderId === entry.widget.id)) {
+                // Handles live in the zoomed card's logical space, so they
+                // stay on the visual edges and scale with the card.
+                const zoom = zoomFor(entry.widget.width, entry.widget.font_scale ?? 1);
+                cr.save();
+                cr.scale(zoom, zoom);
+                drawResizeHandles(
+                    cr, entry.widget.width / zoom, entry.height / zoom, cardColors);
+                cr.restore();
             }
             cr.restore();
             if (entry.widget.id === this.selectedId) {

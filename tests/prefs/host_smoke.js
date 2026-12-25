@@ -306,6 +306,197 @@ async function canvasDrag(dialog, editor) {
     steps.push('drag');
 }
 
+async function canvasResize(dialog, editor) {
+    // Reopen the canvas page and drag the selected card's right handle, then
+    // its left handle. The opposite edge stays fixed and size becomes Custom.
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    const cpu = editor.store.config.widgets.find(widget => widget.type === 'cpu');
+    const gesture = editor.canvas.gesture;
+    const appScale = editor.store.config.appearance.scale;
+    let frame = editor.canvas.frame();
+    let card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+    if (!check(card, 'resize: the CPU card is not on the canvas'))
+        return;
+    const centreX = frame.ox + (card.x + card.width / 2) * frame.scale;
+    const centreY = frame.oy + (card.y + card.height / 2) * frame.scale;
+    gesture.emit('drag-begin', centreX, centreY);
+    gesture.emit('drag-end', 0, 0);
+    check(editor.canvas.selectedId === cpu.id, 'resize: a click did not select the card');
+
+    const rightX = frame.ox + (card.x + card.entry.widget.width * appScale) * frame.scale;
+    const rightY = frame.oy + (card.y + card.entry.height * appScale / 2) * frame.scale;
+    check(editor.canvas.handleAt(rightX, rightY) === 'right', 'resize: the right handle was not hit');
+    const startWidth = card.entry.widget.width;
+    const rightDelta = 60 * appScale * frame.scale;
+    gesture.emit('drag-begin', rightX, rightY);
+    gesture.emit('drag-update', rightDelta, 0);
+    gesture.emit('drag-end', rightDelta, 0);
+    await landed('canvas resize right', config => {
+        const widget = config.widgets.find(item => item.id === cpu.id);
+        return widget.width === startWidth + 60 && !widget.size;
+    });
+
+    frame = editor.canvas.frame();
+    card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+    const before = onDisk(cpu.id);
+    const rightEdge = before.x + before.width;
+    const leftX = frame.ox + card.x * frame.scale;
+    const leftY = frame.oy + (card.y + card.entry.height * appScale / 2) * frame.scale;
+    check(editor.canvas.handleAt(leftX, leftY) === 'left', 'resize: the left handle was not hit');
+    const leftDelta = 30 * appScale * frame.scale;
+    gesture.emit('drag-begin', leftX, leftY);
+    gesture.emit('drag-update', leftDelta, 0);
+    gesture.emit('drag-end', leftDelta, 0);
+    await landed('canvas resize left', config => {
+        const widget = config.widgets.find(item => item.id === cpu.id);
+        return widget.width === before.width - 30 && widget.x + widget.width === rightEdge &&
+            !widget.size;
+    });
+
+    // A vertical-only drag is not a resize: no write and the size preset stays.
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    check(editor.apply(ops.place(cpu.id, {size: 'medium'})), 'resize: could not set a size preset');
+    await landed('resize size preset', config => {
+        const widget = config.widgets.find(item => item.id === cpu.id);
+        return widget.size === 'medium';
+    });
+    frame = editor.canvas.frame();
+    card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+    const verticalX = frame.ox + (card.x + card.entry.widget.width * appScale) * frame.scale;
+    const verticalY = frame.oy + (card.y + card.entry.height * appScale / 2) * frame.scale;
+    const beforeVertical = readText();
+    const writes = editor.store.stats.writes;
+    gesture.emit('drag-begin', verticalX, verticalY);
+    gesture.emit('drag-update', 0, 120);
+    gesture.emit('drag-end', 0, 120);
+    await sleep(300);
+    check(readText() === beforeVertical && editor.store.stats.writes === writes,
+        'a vertical-only handle drag wrote the config');
+    check(onDisk(cpu.id)?.size === 'medium',
+        'a vertical-only handle drag cleared the size preset');
+
+    // Out and back restores the starting width and size.
+    const beforeZero = readText();
+    const zeroDelta = 40 * appScale * frame.scale;
+    gesture.emit('drag-begin', verticalX, verticalY);
+    gesture.emit('drag-update', zeroDelta, 0);
+    gesture.emit('drag-update', 0, 0);
+    gesture.emit('drag-end', 0, 0);
+    await sleep(300);
+    check(readText() === beforeZero, 'a zero-net handle drag changed the config');
+    check(onDisk(cpu.id)?.size === 'medium', 'a zero-net handle drag cleared the size');
+
+    // Handles live in the zoomed card space. At 200% font scale the physical
+    // edge must still hit, and a point outside the logical hit radius miss.
+    const {RESIZE_HANDLE_HIT_RADIUS, zoomFor} =
+        await import(extensionDir.get_child('lib/render.js').get_uri());
+    editor.apply(ops.setField(cpu.id, 'font_scale', 2));
+    await landed('resize font zoom', config =>
+        config.widgets.find(widget => widget.id === cpu.id)?.font_scale === 2);
+    await until(() => editor.scene.entry(cpu.id)?.widget.font_scale === 2);
+    frame = editor.canvas.frame();
+    card = editor.canvas.cards().find(item => item.entry.widget.id === cpu.id);
+    const zoom = zoomFor(card.entry.widget.width, 2);
+    check(zoom > 1, 'resize: the font scale did not zoom the card');
+    const zoomRightX = frame.ox + (card.x + card.entry.widget.width * appScale) * frame.scale;
+    const zoomRightY = frame.oy + (card.y + card.entry.height * appScale / 2) * frame.scale;
+    check(editor.canvas.handleAt(zoomRightX, zoomRightY) === 'right',
+        'resize: the zoomed right handle was not hit');
+    const zoomTopRightY = frame.oy + card.y * frame.scale;
+    check(editor.canvas.handleAt(zoomRightX, zoomTopRightY) === 'top-right',
+        'resize: the zoomed corner handle was not hit');
+    const outsideX = zoomRightX +
+        (RESIZE_HANDLE_HIT_RADIUS + 2) * zoom * appScale * frame.scale;
+    check(editor.canvas.handleAt(outsideX, zoomRightY) === null,
+        'resize: a point outside the zoomed hit radius hit a handle');
+    editor.apply(ops.setField(cpu.id, 'font_scale', null));
+    await landed('resize font zoom restored', config =>
+        !('font_scale' in config.widgets.find(widget => widget.id === cpu.id)));
+    await until(() => editor.scene.entry(cpu.id)?.widget.font_scale === undefined);
+    dialog.pop_subpage();
+    await sleep(50);
+    steps.push('resize');
+}
+
+// Stack members share the leader's geometry in prefs too: only the leader
+// exposes handles, and resizing it must leave the member and stack layout
+// intact.
+async function canvasStackResize(dialog, editor) {
+    const {ops} = await import(extensionDir.get_child('lib/store.js').get_uri());
+    editor.previewRow.activate();
+    await until(() => editor.canvas.widget.get_mapped() && editor.canvas.widget.get_width() > 0);
+    await sleep(100);
+    const leaderId = editor.addWidget('note');
+    const memberId = editor.addWidget('note');
+    if (!check(leaderId && memberId, 'stack resize: could not add the note cards'))
+        return;
+    await landed('stack resize notes added', config =>
+        config.widgets.some(widget => widget.id === leaderId) &&
+        config.widgets.some(widget => widget.id === memberId), 1000);
+    editor.apply(ops.place(leaderId, {
+        stack: 'canvas-resize-stack', anchor: 'top-left', monitor: 0,
+        x: 32, y: 500, width: 220,
+    }));
+    editor.apply(ops.place(memberId, {
+        stack: 'canvas-resize-stack', anchor: 'top-left', monitor: 0,
+        x: 32, y: 500, width: 160,
+    }));
+    const stacked = () => {
+        const cards = editor.canvas.cards();
+        const leader = cards.find(card => card.entry.widget.id === leaderId);
+        const member = cards.find(card => card.entry.widget.id === memberId);
+        return leader?.leaderId === leaderId && member?.leaderId === leaderId ? {leader, member} : null;
+    };
+    check(await until(() => stacked() !== null), 'stack resize: the cards never formed a stack');
+    let pair = stacked();
+    if (!pair)
+        return;
+    const frame = editor.canvas.frame();
+    const appScale = editor.store.config.appearance.scale;
+    const gesture = editor.canvas.gesture;
+
+    // The member has no handles, even though its card shares the leader's rect.
+    editor.canvas.select(memberId);
+    pair = stacked();
+    const memberRightX = frame.ox + (pair.member.x + pair.member.width) * frame.scale;
+    const memberRightY = frame.oy + (pair.member.y + pair.member.height / 2) * frame.scale;
+    check(editor.canvas.handleAt(memberRightX, memberRightY) === null,
+        'stack resize: a non-leader prefs card exposed a handle');
+
+    editor.canvas.select(leaderId);
+    pair = stacked();
+    const rightX = frame.ox +
+        (pair.leader.x + pair.leader.entry.widget.width * appScale) * frame.scale;
+    const rightY = frame.oy +
+        (pair.leader.y + pair.leader.entry.height * appScale / 2) * frame.scale;
+    check(editor.canvas.handleAt(rightX, rightY) === 'right',
+        'stack resize: the leader handle was not hit');
+    const delta = 40 * appScale * frame.scale;
+    gesture.emit('drag-begin', rightX, rightY);
+    gesture.emit('drag-update', delta, 0);
+    gesture.emit('drag-end', delta, 0);
+    await landed('canvas stack resize', config => {
+        const widget = config.widgets.find(item => item.id === leaderId);
+        return widget.width === 260 && !widget.size;
+    });
+    check(onDisk(memberId)?.width === 160, 'stack resize: the member width changed');
+    pair = stacked();
+    check(pair && pair.member.x === pair.leader.x && pair.member.width === pair.leader.width &&
+        pair.member.y > pair.leader.y, 'stack resize: the prefs stack layout collapsed');
+
+    editor.apply(ops.place(leaderId, {stack: null}));
+    editor.apply(ops.place(memberId, {stack: null}));
+    editor.removeWidget(leaderId);
+    editor.removeWidget(memberId);
+    await landed('stack resize notes removed', config =>
+        !config.widgets.some(widget => widget.id === leaderId || widget.id === memberId), 1000);
+    dialog.pop_subpage();
+    await sleep(50);
+    steps.push('stack-resize');
+}
+
 // The extension sends desktop drops to the open Settings window over D-Bus.
 async function desktopPlacement(editor) {
     const clock = editor.store.config.widgets.find(widget => widget.type === 'clock');
@@ -328,6 +519,27 @@ async function desktopPlacement(editor) {
     await landed('desktop placement', config => {
         const widget = config.widgets.find(item => item.id === clock.id);
         return widget.anchor === 'bottom-right' && widget.x === 17 && widget.y === 19;
+    });
+
+    const resized = await new Promise(resolve => {
+        Gio.DBus.session.call(
+            CONFIGURATOR_PREFS_NAME, CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, 'ResizeWidget',
+            new GLib.Variant('(siii)', [clock.id, 333, 21, 22]),
+            new GLib.VariantType('(b)'), Gio.DBusCallFlags.NONE, 2000, null,
+            (connection, result) => {
+                try {
+                    const [answer] = connection.call_finish(result).recursiveUnpack();
+                    resolve(answer);
+                } catch (error) {
+                    check(false, `desktop resize D-Bus call failed: ${error}`);
+                    resolve(false);
+                }
+            });
+    });
+    check(resized, 'the Settings window refused a desktop resize');
+    await landed('desktop resize', config => {
+        const widget = config.widgets.find(item => item.id === clock.id);
+        return widget.width === 333 && widget.x === 21 && widget.y === 22 && !widget.size;
     });
     steps.push('desktop-placement');
 }
@@ -779,6 +991,8 @@ async function main() {
             check(editor.rows.size === 3, `expected the 3 starter widgets, have ${editor.rows.size}`);
             await layout(dialog, editor);
             await canvasDrag(dialog, editor);
+            await canvasResize(dialog, editor);
+            await canvasStackResize(dialog, editor);
             await desktopPlacement(editor);
             await editorForms(dialog, editor);
             await fontOverrides(dialog, editor);

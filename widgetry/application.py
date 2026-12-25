@@ -26,6 +26,13 @@ CONFIGURATOR_XML = f"""
       <arg type="i" name="y" direction="in"/>
       <arg type="b" name="saved" direction="out"/>
     </method>
+    <method name="ResizeWidget">
+      <arg type="s" name="widget_id" direction="in"/>
+      <arg type="i" name="width" direction="in"/>
+      <arg type="i" name="x" direction="in"/>
+      <arg type="i" name="y" direction="in"/>
+      <arg type="b" name="saved" direction="out"/>
+    </method>
   </interface>
 </node>
 """
@@ -75,21 +82,29 @@ class WidgetryApplication(Adw.Application):
         parameters: GLib.Variant,
         invocation: Gio.DBusMethodInvocation,
     ) -> None:
-        if method != "PlaceWidget":
+        if method == "PlaceWidget":
+            widget_id, monitor, anchor, x, y = parameters.unpack()
+            apply = lambda window: window.place_widget_from_desktop(  # noqa: E731
+                widget_id, monitor, anchor, x, y
+            )
+            failure = "place"
+        elif method == "ResizeWidget":
+            widget_id, width, x, y = parameters.unpack()
+            apply = lambda window: window.resize_widget_from_desktop(  # noqa: E731
+                widget_id, width, x, y
+            )
+            failure = "resize"
+        else:
             invocation.return_dbus_error(
                 "org.freedesktop.DBus.Error.UnknownMethod", f"No such method: {method}"
             )
             return
-        widget_id, monitor, anchor, x, y = parameters.unpack()
         saved = False
         try:
             window = self.window or self.get_active_window()
-            saved = bool(
-                window is not None
-                and window.place_widget_from_desktop(widget_id, monitor, anchor, x, y)
-            )
+            saved = bool(window is not None and apply(window))
         except Exception as exc:  # noqa: BLE001 - report over D-Bus, never crash
-            print(f"Widgetry: could not place {widget_id}: {exc}")
+            print(f"Widgetry: could not {failure} {widget_id}: {exc}")
         invocation.return_value(GLib.Variant("(b)", (saved,)))
 
     def _on_activate(self, _application: Adw.Application) -> None:
