@@ -4,11 +4,11 @@ import GLib from 'gi://GLib';
 import {airQualityUrl, cloudsUrl} from '../../gnome-extension/lib/sources.js';
 import {VERSION} from '../../gnome-extension/lib/version.js';
 import {
-    PlaceSearch, USER_AGENT, WeatherService, cacheKey, forecastUrl, geocodingUrl,
-    parseForecast, parseGeocoding,
+    FRESH_SECONDS, PlaceSearch, USER_AGENT, WeatherService, cacheKey, forecastUrl,
+    geocodingUrl, parseForecast, parseGeocoding,
 } from '../../gnome-extension/lib/weather.js';
 import {openMeteo, providerCacheKey} from '../../gnome-extension/lib/weatherproviders.js';
-import {assertEqual, assertThrows, describe, it} from './harness.js';
+import {assert, assertEqual, assertThrows, describe, it} from './harness.js';
 import {sleep, withEnv} from './helpers.js';
 
 // Exact pre-abstraction Open-Meteo URLs: these are the compatibility contract.
@@ -211,6 +211,187 @@ describe('weather providers', () => {
         }
     });
 
+    it('current() loads the cache asynchronously and fetches stale data', async () => {
+        const root = GLib.dir_make_tmp('widgetry-weather-current-XXXXXX');
+        try {
+            await withEnv('WIDGETRY_CACHE_DIR', root, async () => {
+                await withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
+                    const directory = GLib.build_filenamev([root, 'weather']);
+                    GLib.mkdir_with_parents(directory, 0o700);
+                    const key = cacheKey(52.52, 13.405, 'celsius');
+                    const path = GLib.build_filenamev([directory, `${key}.json`]);
+                    const now = GLib.get_real_time() / 1e6;
+                    GLib.file_set_contents(path, `${JSON.stringify({
+                        temperature: 7, fetched_at: now, daily: [],
+                    })}\n`);
+
+                    const urls = [];
+                    const service = new WeatherService(() => {});
+                    service._session = fakeSession({current: {temperature_2m: 5}}, urls);
+                    const fresh = await service.current(weatherWidget());
+                    assertEqual(fresh.temperature, 7);
+                    assertEqual(urls, []); // fresh cache: no request
+                    service.destroy();
+
+                    GLib.file_set_contents(path, `${JSON.stringify({
+                        temperature: 7, fetched_at: now - 3600, daily: [],
+                    })}\n`);
+                    const staleUrls = [];
+                    const stale = new WeatherService(() => {});
+                    stale._session = fakeSession({
+                        current: {temperature_2m: 5, weather_code: 1},
+                    }, staleUrls);
+                    const data = await stale.current(weatherWidget());
+                    assertEqual(data.temperature, 5);
+                    assertEqual(staleUrls, [forecastUrl(52.52, 13.405, 'celsius')]);
+                    stale.destroy();
+                    const onDisk = JSON.parse(new TextDecoder().decode(
+                        GLib.file_get_contents(path)[1]));
+                    assertEqual(onDisk.temperature, 5);
+                });
+            });
+        } finally {
+            removeTree(root);
+        }
+    });
+
+    it('current() uses the FRESH_SECONDS boundary like Python', async () => {
+    const root = GLib.dir_make_tmp('widgetry-weather-boundary-XXXXXX');
+    try {
+        await withEnv('WIDGETRY_CACHE_DIR', root, async () => {
+            await withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
+                const directory = GLib.build_filenamev([root, 'weather']);
+                GLib.mkdir_with_parents(directory, 0o700);
+                const key = cacheKey(52.52, 13.405, 'celsius');
+                const path = GLib.build_filenamev([directory, `${key}.json`]);
+                GLib.file_set_contents(path, `${JSON.stringify({
+                    temperature: 7, fetched_at: 1000, daily: [],
+                })}\n`);
+
+                const freshUrls = [];
+                const fresh = new WeatherService(() => {});
+                fresh._now = () => 1000 + FRESH_SECONDS - 1;
+                fresh._session = fakeSession({current: {temperature_2m: 5}}, freshUrls);
+                const cached = await fresh.current(weatherWidget());
+                assertEqual(cached.temperature, 7);
+                assertEqual(freshUrls, []); // one second inside the fresh window
+                fresh.destroy();
+
+                const staleUrls = [];
+                const stale = new WeatherService(() => {});
+                stale._now = () => 1000 + FRESH_SECONDS;
+                stale._session = fakeSession({current: {temperature_2m: 5}}, staleUrls);
+                const data = await stale.current(weatherWidget());
+                assertEqual(data.temperature, 5);
+                assertEqual(staleUrls, [forecastUrl(52.52, 13.405, 'celsius')]);
+                stale.destroy();
+            });
+        });
+    } finally {
+        removeTree(root);
+    }
+});
+
+it('current() falls back to stale data only when a saved reading exists', async () => {
+    const root = GLib.dir_make_tmp('widgetry-weather-failure-XXXXXX');
+    try {
+        await withEnv('WIDGETRY_CACHE_DIR', root, async () => {
+            await withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
+                const directory = GLib.build_filenamev([root, 'weather']);
+                GLib.mkdir_with_parents(directory, 0o700);
+                const key = cacheKey(52.52, 13.405, 'celsius');
+                GLib.file_set_contents(GLib.build_filenamev([directory, `${key}.json`]),
+                    `${JSON.stringify({temperature: 7, fetched_at: 1, daily: []})}\n`);
+                const failing = {
+                    send_and_read_async(_message, _priority, _cancellable, callback) {
+                        callback(this, {});
+                    },
+                    send_and_read_finish() {
+                        throw new Error('connection refused');
+                    },
+                    abort() {},
+                };
+                const service = new WeatherService(() => {}, {quiet: true});
+                service._session = failing;
+                const data = await service.current(weatherWidget());
+                assertEqual(data.temperature, 7);
+                assertEqual(data.stale, true);
+                service.destroy();
+
+                const empty = new WeatherService(() => {}, {quiet: true});
+                empty._session = failing;
+                const error = await assertThrows(() => empty.current({
+                    options: {latitude: 1, longitude: 2, units: 'celsius'},
+                }), /could not reach the weather service/);
+                assertEqual(error.message, 'could not reach the weather service');
+                empty.destroy();
+            });
+        });
+    } finally {
+        removeTree(root);
+    }
+});
+
+it('current() returns null without coordinates', async () => {
+    const service = new WeatherService(() => {});
+    try {
+        assertEqual(await service.current({options: {}}), null);
+        assertEqual(await service.current({options: {latitude: null, longitude: 2}}), null);
+    } finally {
+        service.destroy();
+    }
+});
+
+it('notifies onUpdate before a slow cache write finishes', async () => {
+        const root = GLib.dir_make_tmp('widgetry-weather-update-XXXXXX');
+        try {
+            await withEnv('WIDGETRY_CACHE_DIR', root, async () => {
+                await withEnv('WIDGETRY_WEATHER_OFFLINE', null, async () => {
+                    let updates = 0;
+                    const service = new WeatherService(() => { updates++; });
+                    service._session = fakeSession({current: {temperature_2m: 5}}, []);
+                    let finishWrite;
+                    service._writeCache = () => new Promise(resolve => {
+                        finishWrite = resolve;
+                    });
+                    const pending = service._request('key', 52.52, 13.405, 'celsius');
+                    for (let attempt = 0; attempt < 100 && updates === 0; attempt++)
+                        await sleep(5);
+                    assertEqual(updates, 1); // redraw is not held up by the cache
+                    finishWrite();
+                    await pending;
+                    service.destroy();
+                });
+            });
+        } finally {
+            removeTree(root);
+        }
+    });
+
+    it('current() returns the saved reading as stale when offline', async () => {
+        const root = GLib.dir_make_tmp('widgetry-weather-offline-XXXXXX');
+        try {
+            await withEnv('WIDGETRY_CACHE_DIR', root, async () => {
+                await withEnv('WIDGETRY_WEATHER_OFFLINE', '1', async () => {
+                    const directory = GLib.build_filenamev([root, 'weather']);
+                    GLib.mkdir_with_parents(directory, 0o700);
+                    const key = cacheKey(52.52, 13.405, 'celsius');
+                    const path = GLib.build_filenamev([directory, `${key}.json`]);
+                    GLib.file_set_contents(path, `${JSON.stringify({
+                        temperature: 7, fetched_at: 1, daily: [],
+                    })}\n`);
+                    const service = new WeatherService(() => {});
+                    const data = await service.current(weatherWidget());
+                    service.destroy();
+                    assertEqual(data.temperature, 7);
+                    assertEqual(data.stale, true);
+                });
+            });
+        } finally {
+            removeTree(root);
+        }
+    });
+
     it('treats a null provider as Open-Meteo', async () => {
         const urls = [];
         const search = new PlaceSearch({
@@ -297,6 +478,49 @@ describe('weather providers', () => {
         }
     });
 });
+describe('test-only weather endpoints', () => {
+    const geo = 'http://127.0.0.1:9/geo';
+    const forecast = 'http://127.0.0.1:9/forecast';
+
+    async function withOverrides(testValue, body) {
+        await withEnv('WIDGETRY_GEOCODING_URL', geo, async () => {
+            await withEnv('WIDGETRY_FORECAST_URL', forecast, async () => {
+                await withEnv('WIDGETRY_TEST', testValue, body);
+            });
+        });
+    }
+
+    it('ignores endpoint overrides unless WIDGETRY_TEST=1', async () => {
+        for (const value of [null, '0', 'true', 'yes']) {
+            await withOverrides(value, async () => {
+                assert(geocodingUrl('Testville').startsWith(
+                    'https://geocoding-api.open-meteo.com/v1/search?'), String(value));
+                assert(forecastUrl(52.52, 13.405, 'celsius').startsWith(
+                    'https://api.open-meteo.com/v1/forecast?'), String(value));
+            });
+        }
+        await withOverrides('1', async () => {
+            assert(geocodingUrl('Testville').startsWith(`${geo}?`),
+                'the test geocoding override is active');
+            assert(forecastUrl(52.52, 13.405, 'celsius').startsWith(`${forecast}?`),
+                'the test forecast override is active');
+        });
+    });
+
+    it('falls back to production URLs for empty overrides in test mode', async () => {
+        await withEnv('WIDGETRY_TEST', '1', async () => {
+            await withEnv('WIDGETRY_GEOCODING_URL', '', async () => {
+                await withEnv('WIDGETRY_FORECAST_URL', '', async () => {
+                    assert(geocodingUrl('Testville').startsWith(
+                        'https://geocoding-api.open-meteo.com/'));
+                    assert(forecastUrl(1, 2, 'celsius').startsWith(
+                        'https://api.open-meteo.com/'));
+                });
+            });
+        });
+    });
+});
+
 describe('weather identity', () => {
     it('uses the shared version in USER_AGENT', () => {
         assertEqual(USER_AGENT, `Widgetry/${VERSION} (GNOME Shell extension)`);

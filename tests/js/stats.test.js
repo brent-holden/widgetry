@@ -116,6 +116,51 @@ describe('StatsProvider.sample', () => {
         assertEqual((await new StatsProvider(none.io).sample(needsFor(['temperature']))).temperature, null);
     });
 
+    it('rescans every zone for temperatureDetails so celsius and all agree', async () => {
+        const fs = new FakeFs(system());
+        const provider = new StatsProvider({...fs.io, temperatureDetails: true});
+        const needs = needsFor(['temperature']);
+        const first = await provider.sample(needs);
+        assertEqual(first.temperature, {
+            sensor: 'x86_pkg_temp', celsius: 61.5,
+            all: {acpitz: 45, x86_pkg_temp: 61.5},
+        });
+        fs.files['/sys/class/thermal/thermal_zone0/temp'] = '46000\n';
+        fs.files['/sys/class/thermal/thermal_zone1/temp'] = '62500\n';
+        const second = await provider.sample(needs);
+        assertEqual(second.temperature, {
+            sensor: 'x86_pkg_temp', celsius: 62.5,
+            all: {acpitz: 46, x86_pkg_temp: 62.5},
+        });
+    });
+
+    it('drops vanished zones from the detailed all map', async () => {
+    const fs = new FakeFs(system());
+    const provider = new StatsProvider({...fs.io, temperatureDetails: true});
+    const needs = needsFor(['temperature']);
+    await provider.sample(needs);
+    delete fs.files['/sys/class/thermal/thermal_zone0/type'];
+    delete fs.files['/sys/class/thermal/thermal_zone0/temp'];
+    const second = await provider.sample(needs);
+    assertEqual(second.temperature, {
+        sensor: 'x86_pkg_temp', celsius: 61.5,
+        all: {x86_pkg_temp: 61.5},
+    });
+});
+
+it('retries an empty thermal scan in temperatureDetails mode', async () => {
+        const fs = new FakeFs({'/proc/stat': STAT});
+        const provider = new StatsProvider({...fs.io, temperatureDetails: true});
+        const needs = needsFor(['temperature']);
+        assertEqual((await provider.sample(needs)).temperature, null);
+        fs.files['/sys/class/thermal/thermal_zone0/type'] = 'x86_pkg_temp\n';
+        fs.files['/sys/class/thermal/thermal_zone0/temp'] = '50000\n';
+        assertEqual((await provider.sample(needs)).temperature, {
+            sensor: 'x86_pkg_temp', celsius: 50,
+            all: {x86_pkg_temp: 50},
+        });
+    });
+
     it('fills every field when everything is needed', async () => {
         const fs = new FakeFs(system());
         const provider = new StatsProvider(fs.io);

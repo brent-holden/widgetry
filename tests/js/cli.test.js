@@ -4,11 +4,16 @@
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Soup from 'gi://Soup?version=3.0';
 
 import {parseArgs, jsonRequested, COMMAND_NAMES, UsageError} from '../../cli/args.js';
 import {
     parseScalar, pyRepr, resolveWidget, runCommand, usePython,
 } from '../../cli/commands.js';
+import {
+    buildSnapshot, pythonFloat, pythonJson, SNAPSHOT_SCHEMA, snapshotText,
+} from '../../cli/snapshot.js';
+import * as statsLib from '../../gnome-extension/lib/stats.js';
 import * as configLib from '../../gnome-extension/lib/config.js';
 import * as pythonLib from '../../gnome-extension/lib/python.js';
 import {
@@ -143,6 +148,66 @@ async function runCli(priv, args, extraEnv = {}, entry = CLI) {
             }
         });
     });
+}
+
+// A loopback HTTP server for hermetic weather tests. Routes map a path to a
+// JSON payload or a function of the raw query string.
+function loopback(routes) {
+    const server = new Soup.Server({});
+    for (const [path, route] of Object.entries(routes)) {
+        server.add_handler(path, (_server, message) => {
+            const query = message.get_uri().get_query() ?? '';
+            const payload = typeof route === 'function' ? route(query) : route;
+            const body = new TextEncoder().encode(JSON.stringify(payload));
+            message.set_status(Soup.Status.OK, null);
+            message.set_response('application/json', Soup.MemoryUse.COPY, body);
+        });
+    }
+    if (!server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY))
+        throw new Error('could not start the loopback weather server');
+    const uri = server.get_uris()[0];
+    return {
+        base: `http://127.0.0.1:${uri.get_port()}`,
+        close() {
+            server.disconnect();
+        },
+    };
+}
+
+const GEO_PLACES = {
+    results: [{
+        name: 'Testville', admin1: 'Test Region', country: 'Testland',
+        latitude: 12.3456, longitude: -45.6789,
+    }],
+};
+
+const FORECAST = {
+    current: {
+        temperature_2m: 12.4, apparent_temperature: 11.0, relative_humidity_2m: 55,
+        weather_code: 3, is_day: 1, wind_speed_10m: 5.5, wind_direction_10m: 180,
+        wind_gusts_10m: 9.0,
+    },
+    daily: {
+        time: ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04'],
+        weather_code: [3, 61, 0, 2],
+        temperature_2m_max: [14.2, 10.0, 16.6, 12.0],
+        temperature_2m_min: [4.4, 2.0, 6.0, 5.0],
+    },
+    hourly: {
+        time: [], wind_speed_10m: [], wind_direction_10m: [], wind_gusts_10m: [],
+    },
+};
+
+function weatherEnv(base) {
+    return {
+        WIDGETRY_TEST: '1',
+        WIDGETRY_GEOCODING_URL: `${base}/geo`,
+        WIDGETRY_FORECAST_URL: `${base}/forecast`,
+        WIDGETRY_WEATHER_OFFLINE: null,
+        // Soup's proxy resolver reads GSettings; a private XDG_DATA_DIRS
+        // without the system schemas makes the child abort.
+        XDG_DATA_DIRS: '/usr/share',
+    };
 }
 
 function liveLock(path) {
@@ -938,15 +1003,631 @@ export class ConfigStore extends real.ConfigStore {
     }));
 });
 
+describe('cli snapshot', () => {
+    const sampled = {
+        cpu: {percent: 12.5, cores: 4, load: [0.5, 0.25, 0.1]},
+        memory: {total: 1000, available: 400, used: 600, percent: 60},
+        network: {
+            received: 10, transmitted: 20,
+            received_per_second: 1.5, transmitted_per_second: 2.5,
+        },
+        battery: {name: 'BAT0', percent: 77, status: 'Charging', charging: true, full: false},
+        temperature: {
+            sensor: 'x86_pkg_temp', celsius: 61.5,
+            all: {x86_pkg_temp: 61.5, acpitz: 45},
+        },
+        uptime: 3661.9,
+        cores: [1.5, 2.5],
+        disk_io: {read_per_second: 1, write_per_second: 2, busy: 0.5, disks: 1},
+        system: {hostname: 'host', os: 'Test OS', kernel: '6.0'},
+    };
+
+    function fakeStats() {
+        const state = {samples: 0, destroyed: false};
+        return {
+            state,
+            StatsProvider: class {
+                async sample() {
+                    state.samples++;
+                    return sampled;
+                }
+                destroy() {
+                    state.destroyed = true;
+                }
+            },
+            needsFor: types => new Set(types),
+            queryDisk: async path => ({path, total: 100, used: 40, free: 60, percent: 40}),
+            formatFixed: statsLib.formatFixed,
+            formatBytes: statsLib.formatBytes,
+            formatRate: statsLib.formatRate,
+            formatDuration: statsLib.formatDuration,
+        };
+    }
+
+    it('builds the Python-shaped payload from two samples', async () => {
+        const stats = fakeStats();
+        const waits = [];
+        const payload = await buildSnapshot(stats, {
+            interval: 0.05, wait: async seconds => waits.push(seconds),
+        });
+        assertEqual(stats.state.samples, 2);
+        assertEqual(stats.state.destroyed, true);
+        assertEqual(waits, [0.05]);
+        assertEqual(Object.keys(payload), [
+            'timestamp', 'cpu', 'memory', 'disk', 'network', 'battery',
+            'temperature', 'uptime', 'cores', 'disk_io', 'system',
+        ]);
+        assertEqual(payload.disk, {path: '/', total: 100, used: 40, free: 60, percent: 40});
+        assertEqual(payload.temperature, sampled.temperature);
+        assertEqual(payload.disk_io, sampled.disk_io);
+        assertEqual(payload.system, sampled.system);
+        assert(typeof payload.timestamp === 'number');
+    });
+
+    it('requests every snapshot field and the detailed temperature map', async () => {
+    const calls = [];
+    const stats = {
+        StatsProvider: class {
+            constructor(options) {
+                calls.push(['construct', options]);
+            }
+            async sample(needs) {
+                calls.push(['sample', [...needs].sort()]);
+                return sampled;
+            }
+            destroy() {
+                calls.push(['destroy']);
+            }
+        },
+        needsFor: statsLib.needsFor,
+        queryDisk: async path => {
+            calls.push(['disk', path]);
+            return {path, total: 1, used: 0, free: 1, percent: 0};
+        },
+        formatFixed: statsLib.formatFixed,
+        formatBytes: statsLib.formatBytes,
+        formatRate: statsLib.formatRate,
+        formatDuration: statsLib.formatDuration,
+    };
+    const payload = await buildSnapshot(stats, {
+        interval: 0.05, wait: async () => {},
+    });
+    const needs = [...statsLib.needsFor([
+        'cpu', 'memory', 'network', 'battery', 'temperature', 'uptime', 'system',
+        'cores', 'disk_io',
+    ])].sort();
+    assertEqual(calls, [
+        ['construct', {temperatureDetails: true}],
+        ['sample', needs],
+        ['sample', needs],
+        ['disk', '/'],
+        ['destroy'],
+    ]);
+    assertEqual(payload.temperature, sampled.temperature);
+});
+
+it('ports snapshot_text() and Python-style compact JSON', () => {
+        const payload = {
+            ...sampled,
+            timestamp: 1,
+            disk: {path: '/', total: 100, used: 40, free: 60, percent: 40},
+        };
+        assertEqual(snapshotText(payload, statsLib).split('\n'), [
+            'CPU: 12.5% (load 0.50, 4 cores)',
+            'Memory: 60.0% (600 B / 1.0 KB)',
+            'Disk /: 40.0% (60 B free)',
+            'Network: down 1 B/s, up 2 B/s',
+            'Uptime: 1h 1m',
+            'Battery: 77% (Charging)',
+            'Temperature: 61.5°C (x86_pkg_temp)',
+        ]);
+        assertEqual(pythonJson({a: 1, b: [true, null, 'x']}),
+            '{"a": 1, "b": [true, null, "x"]}');
+    });
+
+    it('encodes every snapshot section with Python float spelling', () => {
+        const fixture = {
+            timestamp: 123.0,
+            cpu: {percent: 5.0, cores: 4, load: [0.0, 12.5, 1.0]},
+            memory: {total: 1000, available: 400, used: 600, percent: 60.0},
+            disk: {path: '/', total: 100, used: 40, free: 60, percent: 40.0},
+            network: {
+                received: 10, transmitted: 20,
+                received_per_second: 0.0, transmitted_per_second: 12.5,
+            },
+            battery: {
+                name: 'BAT0', percent: 77, status: 'Charging',
+                charging: true, full: false,
+            },
+            temperature: {
+                sensor: 'x86_pkg_temp', celsius: 50.0,
+                all: {acpitz: 40.0, x86_pkg_temp: 50.0},
+            },
+            uptime: 100.0,
+            cores: [0.0, 12.5],
+            disk_io: {
+                read_per_second: 0.0, write_per_second: 1.0, busy: 0.5, disks: 1,
+            },
+            system: {hostname: 'host', os: 'Test OS', kernel: '6.0'},
+        };
+        const expected = {
+            timestamp: '123.0',
+            cpu: '{"percent": 5.0, "cores": 4, "load": [0.0, 12.5, 1.0]}',
+            memory: '{"total": 1000, "available": 400, "used": 600, "percent": 60.0}',
+            disk: '{"path": "/", "total": 100, "used": 40, "free": 60, "percent": 40.0}',
+            network: '{"received": 10, "transmitted": 20, ' +
+                '"received_per_second": 0.0, "transmitted_per_second": 12.5}',
+            battery: '{"name": "BAT0", "percent": 77, "status": "Charging", ' +
+                '"charging": true, "full": false}',
+            temperature: '{"sensor": "x86_pkg_temp", "celsius": 50.0, ' +
+                '"all": {"acpitz": 40.0, "x86_pkg_temp": 50.0}}',
+            uptime: '100.0',
+            cores: '[0.0, 12.5]',
+            disk_io: '{"read_per_second": 0.0, "write_per_second": 1.0, ' +
+                '"busy": 0.5, "disks": 1}',
+            system: '{"hostname": "host", "os": "Test OS", "kernel": "6.0"}',
+        };
+        for (const [type, text] of Object.entries(expected)) {
+            assertEqual(pythonJson(fixture[type], SNAPSHOT_SCHEMA[type]), text, type);
+        }
+        assertEqual(pythonJson(null, SNAPSHOT_SCHEMA.battery), 'null');
+        assertEqual(pythonJson(null, SNAPSHOT_SCHEMA.temperature), 'null');
+    });
+
+    it('keeps non-ASCII text like ensure_ascii=False', () => {
+    assertEqual(
+        pythonJson({hostname: 'café', os: '東京', kernel: '6.0'}, SNAPSHOT_SCHEMA.system),
+        '{"hostname": "café", "os": "東京", "kernel": "6.0"}');
+});
+
+it('matches Python float repr thresholds', () => {
+        const cases = [
+            [0, '0.0'], [-0, '-0.0'], [5, '5.0'], [100.5, '100.5'],
+            [0.0001, '0.0001'], [0.00001, '1e-05'], [1.5e-5, '1.5e-05'],
+            [1e-7, '1e-07'], [1.5e-7, '1.5e-07'], [1e15, '1000000000000000.0'],
+            [1e16, '1e+16'], [1.2e20, '1.2e+20'], [1e21, '1e+21'],
+            [1.2345678901234567, '1.2345678901234567'],
+        ];
+        for (const [value, expected] of cases)
+            assertEqual(pythonFloat(value), expected, String(value));
+    });
+
+    it('parses snapshot types, interval and local --json', () => {
+        const parsed = parseArgs(['snapshot', '--interval', '0.05', '--json', 'cpu', 'memory']);
+        assertEqual([parsed.command, parsed.interval, parsed.jsonLocal], ['snapshot', 0.05, true]);
+        assertEqual(parsed.types, ['cpu', 'memory']);
+        assertEqual(parseArgs(['snapshot']).types, []);
+        assertThrowsSync(() => parseArgs(['snapshot', 'bogus']), /invalid choice/);
+        assertThrowsSync(() => parseArgs(['snapshot', '--interval']), /expected one argument/);
+    });
+
+    it('emits every live section and filters selected types', withPrivateEnv(async priv => {
+        const all = await runCli(priv, ['snapshot', '--json', '--interval', '0.05']);
+        assertEqual(all.code, 0, all.err);
+        const payload = JSON.parse(all.out);
+        for (const key of [
+            'timestamp', 'cpu', 'memory', 'disk', 'network', 'battery',
+            'temperature', 'uptime', 'cores', 'disk_io', 'system',
+        ])
+            assert(Object.hasOwn(payload, key), `missing ${key}`);
+        assert(payload.memory.total > 0);
+        assertEqual(payload.disk.path, '/');
+        assert(Array.isArray(payload.cores));
+        assert(Array.isArray(payload.cpu.load));
+        if (payload.temperature)
+            assert(Object.hasOwn(payload.temperature, 'all'), 'temperature has the Python all map');
+
+        const selected = await runCli(priv,
+            ['snapshot', '--json', '--interval', '0.05', 'cpu', 'memory']);
+        assertEqual(selected.code, 0, selected.err);
+        assertEqual(Object.keys(JSON.parse(selected.out)).sort(), ['cpu', 'memory']);
+
+        const human = await runCli(priv, ['snapshot', '--interval', '0.05']);
+        assertEqual(human.code, 0, human.err);
+        assert(human.out.startsWith('CPU: '), human.out);
+        for (const label of ['Memory: ', 'Disk /: ', 'Network: down ', 'Uptime: '])
+            assert(human.out.includes(label), human.out);
+    }));
+
+    it('rejects out-of-range intervals like the Python CLI', withPrivateEnv(async priv => {
+        for (const interval of ['0.01', '31', 'nan']) {
+            const result = await runCli(priv, ['snapshot', '--interval', interval]);
+            assertEqual(result.code, 1);
+            assertEqual(result.err,
+                'widgetry: snapshot interval must be between 0.05 and 30 seconds\n');
+        }
+        const bad = await runCli(priv, ['snapshot', 'bogus']);
+        assertEqual(bad.code, 2);
+    }));
+});
+
+describe('cli weather', () => {
+    it('parses weather search/show and approve', () => {
+        const search = parseArgs(['weather', 'search', 'Testville', '--json']);
+        assertEqual([search.command, search.weatherCommand, search.query, search.jsonLocal],
+            ['weather', 'search', 'Testville', true]);
+        const show = parseArgs(['weather', 'show', 'weather1']);
+        assertEqual([show.command, show.weatherCommand, show.id], ['weather', 'show', 'weather1']);
+        assertEqual(parseArgs(['approve', 'cmd1']).id, 'cmd1');
+        assertThrowsSync(() => parseArgs(['weather']), /required: ACTION/);
+        assertThrowsSync(() => parseArgs(['weather', 'frobnicate']), /invalid choice/);
+        assertThrowsSync(() => parseArgs(['weather', 'search']), /required: query/);
+        assertThrowsSync(() => parseArgs(['weather', 'show']), /required: id/);
+        assertThrowsSync(() => parseArgs(['approve']), /required: id/);
+    });
+
+    it('searches with the injected geocoding URL', withPrivateEnv(async priv => {
+        const server = loopback({'/geo': GEO_PLACES});
+        try {
+            const env = weatherEnv(server.base);
+            const human = await runCli(priv, ['weather', 'search', 'Testville'], env);
+            assertEqual(human.code, 0, human.err);
+            assertEqual(human.out, '12.3456\t-45.6789\tTestville, Test Region, Testland\n');
+            const json = await runCli(priv, ['weather', 'search', 'Testville', '--json'], env);
+            assertEqual(json.code, 0, json.err);
+            assertEqual(JSON.parse(json.out), [{
+                name: 'Testville', region: 'Test Region, Testland',
+                label: 'Testville, Test Region, Testland',
+                latitude: 12.3456, longitude: -45.6789,
+            }]);
+        } finally {
+            server.close();
+        }
+    }));
+
+    it('adds a weather widget from the first city result', withPrivateEnv(async priv => {
+        const server = loopback({'/geo': GEO_PLACES});
+        try {
+            const result = await runCli(priv,
+                ['add', 'weather', '--city', 'Testville'], weatherEnv(server.base));
+            assertEqual(result.code, 0, result.err);
+            assert(result.out.startsWith('Using Testville, Test Region, Testland\n'), result.out);
+            const widget = readJson(priv.configPath).widgets[0];
+            assertEqual(widget.type, 'weather');
+            assertEqual(widget.options.location, 'Testville');
+            assertEqual(widget.options.latitude, 12.3456);
+            assertEqual(widget.options.longitude, -45.6789);
+        } finally {
+            server.close();
+        }
+    }));
+
+    it('looks up --city before creating the config lock', withPrivateEnv(async priv => {
+    seed(priv, emptyConfig());
+    const seen = [];
+    const server = loopback({
+        '/geo': () => {
+            seen.push(exists(`${priv.configPath}.lock`));
+            return GEO_PLACES;
+        },
+    });
+    try {
+        const result = await runCli(priv,
+            ['add', 'weather', '--city', 'Testville'], weatherEnv(server.base));
+        assertEqual(result.code, 0, result.err);
+        assertEqual(seen, [false]); // the lock did not exist during the lookup
+        const widget = readJson(priv.configPath).widgets
+            .find(item => item.type === 'weather');
+        assert(widget, 'the weather widget was added after the lookup');
+        assertEqual(widget.options.location, 'Testville');
+    } finally {
+        server.close();
+    }
+}));
+
+it('does not load or lock the store when the city lookup fails', withPrivateEnv(async priv => {
+    const server = loopback({'/geo': {results: []}});
+    try {
+        const result = await runCli(priv,
+            ['add', 'weather', '--city', 'Nowhere'], weatherEnv(server.base));
+        assertEqual(result.code, 1);
+        assertEqual(result.err, "widgetry: no place called 'Nowhere' was found\n");
+        assert(!exists(priv.configPath), 'a failed lookup created a config');
+        assert(!exists(`${priv.configPath}.lock`), 'a failed lookup left a lock');
+    } finally {
+        server.close();
+    }
+}));
+
+it('shows weather through WeatherService.current and reuses the cache', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('weather', {
+            id: 'weather1',
+            options: {
+                ...configLib.WIDGET_DEFAULTS.weather.options,
+                location: 'Testville', latitude: 12.3456, longitude: -45.6789,
+                units: 'celsius',
+            },
+        })];
+        seed(priv, config);
+        const server = loopback({'/forecast': FORECAST});
+        const env = weatherEnv(server.base);
+        const expected =
+            'Testville: 12°C, Overcast\n' +
+            '  2026-01-02: Light rain, 10°C / 2°C\n' +
+            '  2026-01-03: Clear, 17°C / 6°C\n' +
+            '  2026-01-04: Partly cloudy, 12°C / 5°C\n';
+        const first = await runCli(priv, ['weather', 'show', 'weather1'], env);
+        assertEqual(first.code, 0, first.err);
+        assertEqual(first.out, expected);
+        const cache = `${priv.paths.cache}/widgetry/weather/12.346_m45.679_celsius.json`;
+        assert(exists(cache), 'the CLI wrote the shared weather cache');
+        server.close();
+        // Fresh cache: no request is made even though the endpoint is gone.
+        const second = await runCli(priv, ['weather', 'show', 'weather1'], env);
+        assertEqual(second.code, 0, second.err);
+        assertEqual(second.out, expected);
+    }));
+
+    it('rejects weather show for other widgets and missing coordinates', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [
+            configLib.newWidget('clock', {id: 'clock1'}),
+            configLib.newWidget('weather', {id: 'weather1'}),
+        ];
+        seed(priv, config);
+        const clock = await runCli(priv, ['weather', 'show', 'clock1']);
+        assertEqual(clock.code, 1);
+        assertEqual(clock.err, 'widgetry: clock1 is a clock widget, not weather\n');
+        const missing = await runCli(priv, ['weather', 'show', 'weather1']);
+        assertEqual(missing.code, 1);
+        assertEqual(missing.err, 'widgetry: this weather widget has no city yet\n');
+    }));
+
+    it('reports unreachable weather like Python without console warnings', withPrivateEnv(async priv => {
+        const env = weatherEnv('http://127.0.0.1:1');
+        const search = await runCli(priv, ['weather', 'search', 'Testville'], env);
+        assertEqual(search.code, 1);
+        assertEqual(search.err, 'widgetry: could not reach the weather service\n');
+        assert(!search.err.includes('Gjs-Console'), search.err);
+
+        const add = await runCli(priv, ['add', 'weather', '--city', 'Testville'], env);
+        assertEqual(add.code, 1);
+        assertEqual(add.err,
+            "widgetry: could not look up 'Testville': could not reach the weather service\n");
+        assert(!add.err.includes('Gjs-Console'), add.err);
+
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('weather', {
+            id: 'weather1',
+            options: {
+                ...configLib.WIDGET_DEFAULTS.weather.options,
+                location: 'Testville', latitude: 12.3456, longitude: -45.6789,
+                units: 'celsius',
+            },
+        })];
+        seed(priv, config);
+        const show = await runCli(priv, ['weather', 'show', 'weather1'], env);
+        assertEqual(show.code, 1);
+        assertEqual(show.err, 'widgetry: could not reach the weather service\n');
+        assert(!show.err.includes('Gjs-Console'), show.err);
+    }));
+
+    it('reports offline weather without console warnings', withPrivateEnv(async priv => {
+    const config = emptyConfig();
+    config.widgets = [configLib.newWidget('weather', {
+        id: 'weather1',
+        options: {
+            ...configLib.WIDGET_DEFAULTS.weather.options,
+            location: 'Testville', latitude: 12.3456, longitude: -45.6789,
+            units: 'celsius',
+        },
+    })];
+    seed(priv, config);
+    // privateEnv sets WIDGETRY_WEATHER_OFFLINE=1.
+    const search = await runCli(priv, ['weather', 'search', 'Testville']);
+    assertEqual(search.code, 1);
+    assertEqual(search.err, 'widgetry: weather lookups are disabled (offline mode)\n');
+    assert(!search.err.includes('Gjs-Console'), search.err);
+    const show = await runCli(priv, ['weather', 'show', 'weather1']);
+    assertEqual(show.code, 1);
+    assertEqual(show.err, 'widgetry: weather lookups are disabled (offline mode)\n');
+    assert(!show.err.includes('Gjs-Console'), show.err);
+}));
+
+it('prints the stale line without stderr when the refresh fails', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('weather', {
+            id: 'weather1',
+            options: {
+                ...configLib.WIDGET_DEFAULTS.weather.options,
+                location: 'Testville', latitude: 12.3456, longitude: -45.6789,
+                units: 'celsius',
+            },
+        })];
+        seed(priv, config);
+        const directory = `${priv.paths.cache}/widgetry/weather`;
+        GLib.mkdir_with_parents(directory, 0o700);
+        GLib.file_set_contents(`${directory}/12.346_m45.679_celsius.json`, `${JSON.stringify({
+            temperature: 7, code: 0, daily: [], fetched_at: 1, units: 'celsius',
+        })}\n`);
+        const result = await runCli(priv,
+            ['weather', 'show', 'weather1'], weatherEnv('http://127.0.0.1:1'));
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out,
+            'Testville: 7°C, Clear\n  (offline: showing the last saved reading)\n');
+        assertEqual(result.err, '');
+    }));
+
+    it('looks up --city before loading a locked store', async () => {
+        const priv = privateEnv();
+        try {
+            const fakeDir = `${priv.paths.root}/fake-weather-ext`;
+            GLib.mkdir_with_parents(`${fakeDir}/lib`, 0o700);
+            const marker = `${priv.paths.root}/searched`;
+            GLib.file_set_contents(`${fakeDir}/lib/weather.js`, `
+import GLib from 'gi://GLib';
+export class PlaceSearch {
+    async search(name) {
+        GLib.file_set_contents(${JSON.stringify(marker)}, name);
+        return [{name: 'X', region: '', label: 'X', latitude: 1, longitude: 2}];
+    }
+    destroy() {}
+}
+`);
+            class LockedStore {
+                constructor() {
+                    this.config = emptyConfig();
+                    this.readOnly = false;
+                }
+                async load() {
+                    const error = new Error('locked');
+                    error.name = 'ConfigBusy';
+                    throw error;
+                }
+            }
+            const args = parseArgs(['add', 'weather', '--city', 'Testville']);
+            const error = await assertThrows(() => runCommand('add', {
+                args,
+                path: priv.configPath,
+                extensionDir: fakeDir,
+                config: configLib,
+                store: {ConfigStore: LockedStore},
+                python: pythonLib,
+            }), /locked/);
+            assertEqual(error.name, 'ConfigBusy');
+            assertEqual(read(marker), 'Testville');
+        } finally {
+            remove(priv.paths.root);
+        }
+    });
+});
+
+describe('cli approvals', () => {
+    function commandConfig(id, argv) {
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('command', {
+            id,
+            options: {...configLib.WIDGET_DEFAULTS.command.options, argv},
+        })];
+        return config;
+    }
+
+    it('approves the exact command argv in the shared state directory', withPrivateEnv(async priv => {
+        seed(priv, commandConfig('cmd1', ['printf', 'hello']));
+        const result = await runCli(priv, ['approve', 'cmd1']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'Approved cmd1: printf hello\n');
+        const data = readJson(`${priv.paths.state}/widgetry/approvals.json`);
+        const entries = Object.values(data.approvals);
+        assertEqual(entries.length, 1);
+        assertEqual(entries[0].id, 'cmd1');
+        assertEqual(entries[0].argv, ['printf', 'hello']);
+        assert(Number.isInteger(entries[0].approved_at));
+    }));
+
+    it('stores exact argv without shell splitting', withPrivateEnv(async priv => {
+    const argv = ['printf', '[%s]', 'hello world', 'a  b'];
+    seed(priv, commandConfig('cmd1', argv));
+    const result = await runCli(priv, ['approve', 'cmd1']);
+    assertEqual(result.code, 0, result.err);
+    assertEqual(result.out, 'Approved cmd1: printf [%s] hello world a  b\n');
+    const entries = Object.values(
+        readJson(`${priv.paths.state}/widgetry/approvals.json`).approvals);
+    assertEqual(entries.length, 1);
+    assertEqual(entries[0].argv, argv);
+}));
+
+it('rejects a command with no argv', withPrivateEnv(async priv => {
+    seed(priv, commandConfig('cmd1', []));
+    const result = await runCli(priv, ['approve', 'cmd1']);
+    assertEqual(result.code, 1);
+    assertEqual(result.err, 'widgetry: the command has no arguments\n');
+    assert(!exists(`${priv.paths.state}/widgetry/approvals.json`),
+        'an empty argv wrote an approval');
+}));
+
+it('rejects non-command widgets', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('clock', {id: 'clock1'})];
+        seed(priv, config);
+        const result = await runCli(priv, ['approve', 'clock1']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err, 'widgetry: clock1 is a clock widget, not a command\n');
+    }));
+
+    it('approves a valid config on a read-only file like Python', withPrivateEnv(async priv => {
+        seed(priv, commandConfig('cmd1', ['printf', 'hello']));
+        GLib.chmod(priv.configPath, 0o444);
+        const result = await runCli(priv, ['approve', 'cmd1']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'Approved cmd1: printf hello\n');
+        const data = readJson(`${priv.paths.state}/widgetry/approvals.json`);
+        assertEqual(Object.values(data.approvals)[0].id, 'cmd1');
+    }));
+
+    it('reports a read-only configuration folder like Python', withPrivateEnv(async priv => {
+    seed(priv, commandConfig('cmd1', ['printf', 'hello']));
+    const directory = `${priv.paths.config}/widgetry`;
+    GLib.chmod(directory, 0o555);
+    try {
+        // Root/CAP_DAC_OVERRIDE can still write; only assert the mapped-user
+        // behaviour when the permission bits actually block this process.
+        let writable = true;
+        try {
+            GLib.file_set_contents(`${directory}/.write-probe`, 'x');
+            GLib.unlink(`${directory}/.write-probe`);
+        } catch (_error) {
+            writable = false;
+        }
+        const result = await runCli(priv, ['approve', 'cmd1']);
+        if (writable) {
+            assertEqual(result.code, 0, result.err);
+        } else {
+            assertEqual(result.code, 1);
+            assertEqual(result.err,
+                'widgetry: the configuration folder is read-only\n');
+            assert(!exists(`${priv.paths.state}/widgetry/approvals.json`),
+                'a read-only config folder wrote an approval');
+        }
+    } finally {
+        GLib.chmod(directory, 0o700);
+    }
+}));
+
+it('waits for the config lock and exits 75 like Python', withPrivateEnv(async priv => {
+        seed(priv, commandConfig('cmd1', ['printf', 'hello']));
+        liveLock(`${priv.configPath}.lock`);
+        try {
+            const started = GLib.get_monotonic_time() / 1000;
+            const result = await runCli(priv, ['approve', 'cmd1']);
+            const elapsed = GLib.get_monotonic_time() / 1000 - started;
+            assertEqual(result.code, 75, result.err);
+            assertEqual(result.err,
+                'widgetry: configuration is busy; another Widgetry window is saving, try again\n');
+            assert(elapsed >= 1800, `returned after only ${elapsed} ms`);
+            assert(!exists(`${priv.paths.state}/widgetry/approvals.json`),
+                'a locked approve wrote an approval');
+        } finally {
+            GLib.unlink(`${priv.configPath}.lock`);
+        }
+    }));
+});
+
 describe('cli module boundaries', () => {
     it('keeps GTK, GDK and libadwaita out of the CLI core', () => {
-        for (const name of ['cli.js', 'args.js', 'commands.js', 'extension.js', 'version.js']) {
+        for (const name of [
+            'cli.js', 'args.js', 'commands.js', 'extension.js', 'version.js',
+            'snapshot.js',
+        ]) {
             const source = read(`${ROOT}/cli/${name}`);
             assert(!/gi:\/\/(Gtk|Gdk|Adw)['?]/.test(source), `${name} imports a GUI toolkit`);
         }
     });
 
-    it('agrees with lib/config.js on widget types and presets', async () => {
+    it('keeps GTK, GDK and libadwaita out of the extension modules the CLI loads', () => {
+    for (const name of [
+        'approvals.js', 'config.js', 'io.js', 'optionspec.js', 'python.js',
+        'sources.js', 'stats.js', 'store.js', 'version.js', 'weather.js',
+        'weatherproviders.js',
+    ]) {
+        const source = read(`${ROOT}/gnome-extension/lib/${name}`);
+        assert(!/gi:\/\/(Gtk|Gdk|Adw)['?]/.test(source),
+            `${name} imports a GUI toolkit`);
+    }
+});
+
+it('agrees with lib/config.js on widget types and presets', async () => {
         const args = await import('../../cli/args.js');
         const config = await import('../../gnome-extension/lib/config.js');
         assertEqual(args.WIDGET_TYPES, config.WIDGET_TYPES);

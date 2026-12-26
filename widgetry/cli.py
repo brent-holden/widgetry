@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -641,9 +642,19 @@ def _command_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _desktop_config_path() -> Path:
+    """Where the desktop extension reads, ignoring the CLI's overrides."""
+    base = os.environ.get("XDG_CONFIG_HOME")
+    return (Path(base) if base else Path.home() / ".config") / "widgetry" / "config.json"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    effective_path = Path(args.config) if args.config else config_path()
+    desktop_path = _desktop_config_path()
+    if effective_path != desktop_path:
+        print(f"the desktop reads {desktop_path}", file=sys.stderr)
     try:
         if args.command == "path":
             print(args.config or config_path())

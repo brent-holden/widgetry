@@ -500,9 +500,14 @@ export class GpuReader {
 // Samples the fields enabled widgets need. `timer(name, fn)` wraps the
 // synchronous parsing steps so WIDGETRY_DEBUG_TIMING can report them.
 export class StatsProvider {
-    constructor({timer = (_name, body) => body(), ...io} = {}) {
+    // `temperatureDetails` adds the per-zone `all` map that the Python
+    // snapshot reports. The extension's cards only need sensor/celsius, so
+    // the default stays unchanged.
+    constructor({timer = (_name, body) => body(), temperatureDetails = false, ...io} = {}) {
         this._io = {...DEFAULT_IO, ...io};
         this._timer = timer;
+        this._temperatureDetails = Boolean(temperatureDetails);
+        this._zoneAll = {};
         this._snapshot = emptySnapshot();
         this._sampling = null;
         this._last = {};
@@ -704,16 +709,27 @@ export class StatsProvider {
     // minute.
     async _temperature() {
         const now = monotonicSeconds();
+        // The Python snapshot reads every zone on every sample, so its
+        // `celsius` and `all` map always agree. Do the same for the opt-in
+        // detailed mode; the extension's cards keep the cheap one-zone path.
+        if (this._temperatureDetails)
+            return this._scanZones(now);
         if (this._zone === undefined || (this._zone === null && now - this._zoneAt >= RESCAN_SECONDS))
             return this._scanZones(now);
         if (this._zone === null)
             return null;
         const celsius = parseTemperature(await this._io.read(`${this._zone.path}/temp`));
         if (celsius !== null)
-            return {sensor: this._zone.sensor, celsius: Math.round(celsius * 10) / 10};
+            return this._temperatureValue(this._zone.sensor, Math.round(celsius * 10) / 10);
         if (now - this._zoneAt >= RESCAN_SECONDS)
             return this._scanZones(now);
         return null;
+    }
+
+    _temperatureValue(sensor, celsius) {
+        if (!this._temperatureDetails)
+            return {sensor, celsius};
+        return {sensor, celsius, all: {...this._zoneAll}};
     }
 
     async _scanZones(now) {
@@ -726,8 +742,12 @@ export class StatsProvider {
             return {path, sensor: (type || name).trim() || name, celsius: parseTemperature(temp)};
         }));
         const readings = zones.filter(zone => zone.celsius !== null);
+        this._zoneAll = Object.fromEntries(readings.map(zone =>
+            [zone.sensor, Math.round(zone.celsius * 10) / 10]));
         this._zone = readings.find(zone => PREFERRED_SENSOR.test(zone.sensor)) ?? readings[0] ?? null;
-        return this._zone ? {sensor: this._zone.sensor, celsius: Math.round(this._zone.celsius * 10) / 10} : null;
+        return this._zone
+            ? this._temperatureValue(this._zone.sensor, Math.round(this._zone.celsius * 10) / 10)
+            : null;
     }
 
     // The OS name and kernel do not change while the Shell runs.

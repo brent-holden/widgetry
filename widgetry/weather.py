@@ -108,6 +108,19 @@ def cache_key(latitude: float, longitude: float, units: str,
     return f"{key}_{provider_id}"
 
 
+def _test_endpoint(name: str, default: str) -> str:
+    """Test-only endpoint override, active only with WIDGETRY_TEST=1.
+
+    Production lookups always use the Open-Meteo defaults above.
+    """
+
+    if os.environ.get("WIDGETRY_TEST") == "1":
+        override = os.environ.get(name)
+        if override:
+            return override
+    return default
+
+
 def _open_meteo_forecast_url(latitude: float, longitude: float, units: str) -> str:
     query = {
         "latitude": f"{latitude:.4f}",
@@ -122,12 +135,12 @@ def _open_meteo_forecast_url(latitude: float, longitude: float, units: str) -> s
         "temperature_unit": units,
         "wind_speed_unit": "mph" if units == "fahrenheit" else "kmh",
     }
-    return f"{FORECAST_URL}?{urllib.parse.urlencode(query)}"
+    return f"{_test_endpoint('WIDGETRY_FORECAST_URL', FORECAST_URL)}?{urllib.parse.urlencode(query)}"
 
 
 def _open_meteo_geocoding_url(name: str, count: int = 6) -> str:
     query = {"name": name, "count": str(count), "language": "en", "format": "json"}
-    return f"{GEOCODING_URL}?{urllib.parse.urlencode(query)}"
+    return f"{_test_endpoint('WIDGETRY_GEOCODING_URL', GEOCODING_URL)}?{urllib.parse.urlencode(query)}"
 
 
 def _number(value: Any) -> float | None:
