@@ -683,6 +683,7 @@ async function galleryPreview(editor) {
     const addDialog = editor.showAddDialog();
     check(await until(() => addDialog.get_mapped()), 'the gallery never appeared');
     await sleep(600); // a user picks after the dialog has opened
+    await screenshot(editor.window, 'prefs-gallery');
     check(editor.registry.size === registrySize + 1,
         `the open gallery did not track one refresh source (${registrySize} -> ${editor.registry.size})`);
     // Rows and their + buttons survive search; activation only previews.

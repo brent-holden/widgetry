@@ -2,8 +2,8 @@
 //
 // GNOME/Wayland does not let regular application windows place themselves on
 // the desktop. This extension therefore draws the configured widgets in the
-// background actor, below normal windows. The Widgetry app only edits the
-// JSON configuration; the extension only reads it (see shell/desktop.js).
+// background actor, below normal windows. Configuration lives in the
+// extension's Settings (prefs.js); shell/desktop.js only reads it.
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 

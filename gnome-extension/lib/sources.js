@@ -128,8 +128,6 @@ function json(raw) {
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // -- Stocks (Yahoo Finance chart API, no key) -------------------------------
-export const SYMBOL_RE = /^[A-Za-z0-9^.=-]{1,16}$/;
-
 export function stockUrl(symbol) {
     return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=1d`;
 }
@@ -324,8 +322,6 @@ export const LEAGUES = {
     mls: ['soccer', 'usa.1', 'MLS'],
     epl: ['soccer', 'eng.1', 'Premier League'],
 };
-export const TEAM_RE = /^[A-Za-z0-9]{1,6}$/;
-
 export function scoreboardUrl(league) {
     const [sport, name] = LEAGUES[league] ?? LEAGUES.nfl;
     return `https://site.api.espn.com/apis/site/v2/sports/${sport}/${name}/scoreboard`;
@@ -463,7 +459,6 @@ export function stargazingLabel(score) {
 }
 
 // -- Transit departures -------------------------------------------------------
-export const STOP_RE = /^[A-Za-z0-9:_.-]{1,100}$/;
 export const TRANSIT = {mbta: 'MBTA (Boston)', tfl: 'TfL (London)', transitous: 'Transitous'};
 
 export function transitUrl(provider, stop) {
@@ -589,8 +584,6 @@ export function parseGithubNotifications(raw) {
 }
 
 // -- Home Assistant ------------------------------------------------------------
-export const ENTITY_RE = /^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/;
-
 export function haStateUrl(base, entity) {
     return `${base.replace(/\/+$/, '')}/api/states/${entity}`;
 }

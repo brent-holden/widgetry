@@ -29,7 +29,7 @@ function readKey(create = false) {
         if (ok && bytes.length >= 32)
             return bytes;
     } catch (_error) {
-        // Missing or unreadable: only the app creates it.
+        // Missing or unreadable: only an interactive editor creates it.
     }
     if (!create)
         return null;
