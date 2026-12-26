@@ -55,4 +55,5 @@ for smoke in "render_smoke.js:RENDER_SMOKE_OK 12 widgets" "cards_smoke.js:CARDS_
 done
 gjs -m tests/extension_smoke.js | grep -q EXTENSION_STATS_OK
 "$ROOT/tests/zip_check.sh"
+"$ROOT/tests/install_script.sh"
 tests/prefs/host-env.sh

@@ -43,7 +43,7 @@ jobs:
           if-no-files-found: ignore
       - name: Scripts and extension syntax
         run: |
-          for script in scripts/*.sh tests/*.sh tests/shell/*.sh tests/prefs/*.sh; do bash -n "$script"; done
+          for script in install.sh scripts/*.sh tests/*.sh tests/shell/*.sh tests/prefs/*.sh; do bash -n "$script"; done
           for script in gnome-extension/*.js gnome-extension/*/*.js; do node --check "$script"; done
       - name: Build the extension zip
         run: scripts/make-zip.sh

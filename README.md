@@ -11,40 +11,41 @@ desktop, and watch it move on the real desktop as you drag.
 
 ## Install
 
-Widgetry is a GNOME Shell extension. Install it from
-[extensions.gnome.org](https://extensions.gnome.org/) once it is approved, or
-install the zip from the
-[latest GitHub release](https://github.com/brent-holden/widgetry/releases):
+**Widgetry is a GNOME Shell extension** for GNOME 46–51. The easiest install is
+one command:
+
+```bash
+curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+```
+
+It downloads the latest release zip, installs it for your user, and enables
+it. No `sudo`, Flatpak, or package manager. If this is your first install,
+log out and back in once when the installer finishes so GNOME Shell can load
+it; then open **Settings** from the Extensions app.
+
+Prefer to install by hand? Download
+`widgetry@brent-holden.github.io.shell-extension.zip` from the
+[latest GitHub release](https://github.com/brent-holden/widgetry/releases),
+then run:
 
 ```bash
 gnome-extensions install --force widgetry@brent-holden.github.io.shell-extension.zip
+gnome-extensions enable widgetry@brent-holden.github.io
+gnome-extensions prefs widgetry@brent-holden.github.io
 ```
 
-Then:
+On a first manual install, log out and back in before the `enable` and `prefs`
+commands. An [extensions.gnome.org](https://extensions.gnome.org/) listing is
+planned once the review is complete.
 
-1. **Log out and back in.** On Wayland this is required the first time so
-   GNOME Shell can discover the extension.
-2. **Enable it:**
-
-   ```bash
-   gnome-extensions enable widgetry@brent-holden.github.io
-   ```
-
-3. **Open Settings** from the Extensions app, or run:
-
-   ```bash
-   gnome-extensions prefs widgetry@brent-holden.github.io
-   ```
-
-Requirements: GNOME 46–51. No `sudo` is needed. Some widgets use optional
-system tools: Network Performance uses `ping` (iputils), Device Batteries
-uses UPower, and Updates counts dnf, apt, or pacman updates plus Flatpak apps
-when those are installed.
+Requirements: GNOME 46–51. Some widgets use optional system tools: Network
+Performance uses `ping` (iputils), Device Batteries uses UPower, and Updates
+counts dnf, apt, or pacman updates plus Flatpak apps when those are installed.
 
 ## Upgrading from 0.9 or earlier
 
 Version 1.0 is extension-only. The CLI, the Python editor, the RPM, DEB and
-Arch packages, the Flatpak and `install.sh` are retired. Settings no longer
+Arch packages, and the old Flatpak are retired. Settings no longer
 exports/imports layout bundles or imports Conky configs. Remove the old
 installation first:
 
@@ -56,7 +57,7 @@ installation first:
 - **Checkout installs:** run `./install.sh --uninstall` from a v0.9.0
   checkout.
 
-Then install the zip as above. Your configuration
+Then run the one-command installer above. Your configuration
 (`~/.config/widgetry/config.json`), secrets and plugins are untouched. A
 per-user extension install overrides a package's system-wide copy.
 
