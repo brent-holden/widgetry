@@ -286,6 +286,18 @@ describe('cli argument parser', () => {
         assertEqual(parseArgs(['--version']).version, true);
     });
 
+    it('defaults to the gui command when no command is given', () => {
+        const bare = parseArgs([]);
+        assertEqual(bare.command, 'gui');
+        const globalOnly = parseArgs(['--json']);
+        assertEqual(globalOnly.command, 'gui');
+        assertEqual(jsonRequested(globalOnly), true);
+        const explicit = parseArgs(['gui']);
+        assertEqual(explicit.command, 'gui');
+        assertThrowsSync(() => parseArgs(['gui', 'extra']),
+            /unrecognized arguments: extra/);
+    });
+
     it('rejects unknown options, missing values and missing positionals like argparse', async () => {
         await assertThrows(() => parseArgs(['add', 'clock', '--bogus']), /unrecognized arguments/);
         await assertThrows(() => parseArgs(['--config']), /expected one argument/);
