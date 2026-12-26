@@ -367,6 +367,38 @@ describe('store: lock', () => {
         assertEqual(titles(path), ['First', 'Second', 'Memory']);
         assert(!exists(`${path}.lock`));
     });
+
+    onBothFilesystems('withLock holds one lock across an apply and blocks a second writer', async dir => {
+        const path = `${dir}/config.json`;
+        GLib.file_set_contents(path, serialize(threeWidgets()));
+        const first = new ConfigStore({path, tool: 'first', lockTimeoutMs: 100});
+        const second = new ConfigStore({path, tool: 'second', lockTimeoutMs: 100});
+        await Promise.all([first.load(), second.load()]);
+
+        let blocked = null;
+        await first.withLock(async () => {
+            first.apply(ops.setField('a', 'title', 'Held'));
+            await first.flush({retry: false});
+            assert(exists(`${path}.lock`), 'the held lock is not on disk');
+            try {
+                await second.withLock(() => {});
+            } catch (error) {
+                blocked = error;
+            }
+        });
+        assertEqual(blocked?.name, 'ConfigBusy');
+        assertEqual(titles(path)[0], 'Held');
+        assert(!exists(`${path}.lock`), 'withLock did not release its lock');
+
+        // The second writer was only blocked, and now applies on top of the
+        // first writer's result rather than overwriting it.
+        await second.withLock(async () => {
+            second.apply(ops.setField('b', 'title', 'After'));
+            await second.flush({retry: false});
+        });
+        assertEqual(titles(path).slice(0, 2), ['Held', 'After']);
+        assert(!exists(`${path}.lock`));
+    });
 });
 
 describe('store: lock vectors (shared with test_model.py)', () => {

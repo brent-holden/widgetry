@@ -13,6 +13,7 @@ Open-Meteo through the WIDGETRY_TEST=1 URL overrides.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -20,6 +21,8 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -125,9 +128,9 @@ def make_env(root: Path, weather_url: str | None = None) -> dict[str, str]:
     return env
 
 
-def run(cli: list[str], args: list[str], env: dict[str, str]):
+def run(cli: list[str], args: list[str], env: dict[str, str], cwd=ROOT):
     return subprocess.run(
-        [*cli, *args], cwd=ROOT, env=env, text=True,
+        [*cli, *args], cwd=cwd, env=env, text=True,
         capture_output=True, timeout=90,
     )
 
@@ -700,3 +703,834 @@ def test_approve_read_only_file_and_lock(tmp_path):
     )
     for kind, root in roots.items():
         (root / "config" / "widgetry" / "config.json.lock").unlink()
+
+def plugin_env(root: Path) -> dict[str, str]:
+    env = make_env(root)
+    env.pop("WIDGETRY_NO_HOST_ACCESS", None)
+    env.pop("WIDGETRY_WEATHER_OFFLINE", None)
+    return env
+
+
+def without_generator(bundle: dict) -> dict:
+    return {key: value for key, value in bundle.items() if key != "generator"}
+
+
+def plugin_grants(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for entry in data.get("plugins", {}).values():
+        entry.pop("reviewed_at", None)
+    return data
+
+
+def test_export_import_sync(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    configs = {kind: root / "custom" / "config.json" for kind, root in roots.items()}
+    for kind, root in roots.items():
+        command = make_widget("command", "cmd1")
+        command["options"]["argv"] = ["/bin/echo", "secret"]
+        tasks = make_widget("tasks", "tasks1")
+        tasks["options"]["file"] = "/home/someone/todo.txt"
+        write_config(configs[kind], [command, tasks, make_widget("clock", "clock1")])
+
+    def args_for(kind, *rest):
+        return ["--config", str(configs[kind]), *rest]
+
+    # Export to a file: local commands and paths are blanked.
+    bundles = {}
+    for kind in roots:
+        out = roots[kind] / "layout.json"
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     args_for(kind, "export", str(out)), envs[kind])
+        assert result.returncode == 0, result.stderr
+        bundles[kind] = json.loads(out.read_text(encoding="utf-8"))
+    assert without_generator(bundles["py"]) == without_generator(bundles["js"])
+    assert bundles["py"]["widgets"][0]["options"]["argv"] == []
+    assert bundles["py"]["widgets"][1]["options"]["file"] == ""
+    assert "/bin/echo" not in json.dumps(bundles["js"])
+
+    # Export to stdout is the same bundle (generator version differs by design).
+    py = run(PYTHON_CLI, args_for("py", "export"), envs["py"])
+    js = run(GJS_CLI, args_for("js", "export"), envs["js"])
+    assert py.returncode == js.returncode == 0
+    assert without_generator(json.loads(py.stdout)) == without_generator(json.loads(js.stdout))
+
+    # Import into a fresh config: notes, local settings and ids match.
+    for kind in roots:
+        target = roots[kind] / "target.json"
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     ["--config", str(target), "import", str(roots[kind] / "layout.json")],
+                     envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.startswith("Imported 3 widget(s)\n")
+        assert "tasks1" in result.stdout and "needs a local setting" in result.stdout
+        assert result.stderr == f"the desktop reads {roots[kind] / 'config/widgetry/config.json'}\n"
+    py_config = read_config(roots["py"] / "target.json")
+    js_config = read_config(roots["js"] / "target.json")
+    assert scrub_config(py_config) == scrub_config(js_config)
+    assert py_config["widgets"][1]["options"]["file"] == ""
+
+    # Replace keeps local options for matching types and removes secrets.
+    for kind, root in roots.items():
+        target = root / "target.json"
+        config = read_config(target)
+        config["widgets"][1]["options"]["file"] = "/mine/todo.txt"
+        target.write_text(json.dumps(config), encoding="utf-8")
+        credentials = root / "state" / "widgetry" / "credentials.json"
+        credentials.parent.mkdir(parents=True, exist_ok=True)
+        credentials.write_text(json.dumps({"version": 1, "widgets": {
+            "cmd1": {"token": {"value": "a", "bound": ""}},
+            "tasks1": {"token": {"value": "b", "bound": ""}},
+            "clock1": {"token": {"value": "c", "bound": ""}},
+        }}), encoding="utf-8")
+        replacement = root / "replacement.json"
+        replacement.write_text(json.dumps({
+            "format": "widgetry-layout",
+            "version": 1,
+            "appearance": bundles[kind]["appearance"],
+            "widgets": [bundles[kind]["widgets"][2]],
+        }), encoding="utf-8")
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     ["--config", str(target), "import", str(replacement), "--replace"],
+                     envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Replaced the layout with 1 widget(s)\n"
+        remaining = json.loads(credentials.read_text(encoding="utf-8"))["widgets"]
+        assert set(remaining) == {"clock1"}
+
+    # Sync: dry run writes nothing, real run writes the shared file, then
+    # a second run is already in sync. Missing folders fail cleanly.
+    for kind, root in roots.items():
+        shared = root / "shared"
+        shared.mkdir()
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     args_for(kind, "sync", str(shared), "--dry-run"), envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Shared this computer's changes\n(dry run: nothing was changed)\n"
+        assert not (shared / "widgetry-layout.json").exists()
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     args_for(kind, "sync", str(shared)), envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Shared this computer's changes\n"
+        assert (shared / "widgetry-layout.json").exists()
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     args_for(kind, "sync", str(shared)), envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Already in sync\n"
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     args_for(kind, "sync", str(root / "missing")), envs[kind])
+        assert result.returncode == 1
+        assert "not a folder" in result.stderr
+    py_shared = json.loads((roots["py"] / "shared" / "widgetry-layout.json").read_text())
+    js_shared = json.loads((roots["js"] / "shared" / "widgetry-layout.json").read_text())
+    assert without_generator(py_shared) == without_generator(js_shared)
+
+
+def test_sync_conflicts_and_empty_folder(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    results = {}
+    for prefer in ("local", "remote"):
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            case = root / prefer
+            config = case / "config.json"
+            shared = case / "shared"
+            shared.mkdir(parents=True)
+            write_config(config, [make_widget("clock", "clock1", title="Base")])
+            result = run(cli, ["--config", str(config), "sync", str(shared)], envs[kind])
+            assert result.returncode == 0, result.stderr
+
+            # Both sides change the same field after the shared base.
+            write_config(config, [make_widget("clock", "clock1", title="Mine")])
+            bundle = json.loads((shared / "widgetry-layout.json").read_text(encoding="utf-8"))
+            bundle["widgets"][0]["title"] = "Theirs"
+            (shared / "widgetry-layout.json").write_text(json.dumps(bundle), encoding="utf-8")
+            result = run(cli, ["--config", str(config), "sync", str(shared),
+                               "--prefer", prefer], envs[kind])
+            assert result.returncode == 0, result.stderr
+            if prefer == "local":
+                assert result.stdout == (
+                    "Changed on both sides: Mine (clock1)\n"
+                    "Shared this computer's changes\n")
+                assert read_config(config)["widgets"][0]["title"] == "Mine"
+            else:
+                assert result.stdout == (
+                    "Updated: Theirs (clock1)\n"
+                    "Changed on both sides: Theirs (clock1)\n")
+                assert read_config(config)["widgets"][0]["title"] == "Theirs"
+            results[prefer, kind] = result
+    for prefer in ("local", "remote"):
+        assert_same(results[prefer, "py"], results[prefer, "js"],
+                    roots["py"], roots["js"])
+
+
+def test_sync_empty_folder_means_current_directory(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    results = []
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        config = root / "config" / "widgetry" / "config.json"
+        write_config(config, [make_widget("clock", "clock1")])
+        work = root / "work"
+        work.mkdir()
+        # The Python CLI runs from the checkout; preserve that import path
+        # while the subprocess cwd is the empty sync folder.
+        env = dict(envs[kind], PYTHONPATH=str(ROOT))
+        result = run(cli, ["--config", str(config), "sync", ""], env, cwd=work)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Shared this computer's changes\n"
+        assert (work / "widgetry-layout.json").exists()
+        result = run(cli, ["--config", str(config), "sync", ""], env, cwd=work)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "Already in sync\n"
+        results.append(result)
+    assert_same(results[0], results[1], roots["py"], roots["js"])
+
+
+def test_import_conky(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    source = tmp_path / "demo.conkyrc"
+    source.write_text(
+        "conky.config = { alignment = 'top_left', gap_x = 12, gap_y = 9, "
+        "minimum_width = 300, update_interval = 2.5 };\n"
+        "conky.text = [[\nCPU ${cpu}% ${exec echo hi}\n]];\n",
+        encoding="utf-8",
+    )
+    for kind, root in roots.items():
+        config = root / "config" / "widgetry" / "config.json"
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     ["--config", str(config), "import-conky", str(source), "--dry-run"],
+                     envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "CPU ${cpu}% ?exec\n"
+        assert result.stderr == ("warning: Command and Lua directives were replaced with ?exec; "
+                                 "use an approved Command widget instead\n")
+        assert not config.exists()
+
+        result = run(PYTHON_CLI if kind == "py" else GJS_CLI,
+                     ["--config", str(config), "import-conky", str(source)], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert re.fullmatch(r"Imported [0-9a-f]{12} \(demo\)\n", result.stdout)
+        assert result.stderr == ("warning: Command and Lua directives were replaced with ?exec; "
+                                 "use an approved Command widget instead\n")
+    py_widget = read_config(roots["py"] / "config/widgetry/config.json")["widgets"][0]
+    js_widget = read_config(roots["js"] / "config/widgetry/config.json")["widgets"][0]
+    py_widget["id"] = js_widget["id"] = "<id>"
+    assert py_widget == js_widget
+    assert py_widget["type"] == "template"
+    assert py_widget["title"] == "demo"
+    assert py_widget["anchor"] == "top-left"
+    assert (py_widget["x"], py_widget["y"], py_widget["width"]) == (12, 9, 300)
+    assert py_widget["refresh"] == 2.5
+    assert py_widget["options"] == {"template": "CPU ${cpu}% ?exec", "align": "left"}
+
+    # A missing source file is the same clean error in both.
+    py = run(PYTHON_CLI, ["--config", str(roots["py"] / "config/widgetry/config.json"),
+                          "import-conky", str(tmp_path / "missing.conkyrc")], envs["py"])
+    js = run(GJS_CLI, ["--config", str(roots["js"] / "config/widgetry/config.json"),
+                       "import-conky", str(tmp_path / "missing.conkyrc")], envs["js"])
+    assert_same(py, js, roots["py"], roots["js"])
+    assert py.returncode == 1
+    assert "could not read" in py.stderr and "No such file or directory" in py.stderr
+
+
+def test_import_conky_multiple_warnings(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    source = tmp_path / "warn.conkyrc"
+    source.write_text(
+        "conky.config = { alignment = 'somewhere_odd' };\n"
+        "conky.text = [[\n${exec echo hi}\n${lua foo}\n]];\n",
+        encoding="utf-8",
+    )
+    empty = tmp_path / "empty.conkyrc"
+    empty.write_text("conky.config = { alignment = 'nowhere' };\n", encoding="utf-8")
+    command_warning = (
+        "warning: Command and Lua directives were replaced with ?exec; "
+        "use an approved Command widget instead\n")
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        config = root / "config" / "widgetry" / "config.json"
+        result = run(cli, ["--config", str(config), "import-conky", str(source), "--dry-run"],
+                     envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "?exec\n?exec\n"
+        assert result.stderr == (
+            command_warning + "warning: Unknown alignment 'somewhere_odd'; using top-left\n")
+
+        result = run(cli, ["--config", str(config), "import-conky", str(empty), "--dry-run"],
+                     envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "\n"
+        assert result.stderr == (
+            "warning: No Conky TEXT section was found\n"
+            "warning: Unknown alignment 'nowhere'; using top-left\n")
+
+        result = run(cli, ["--config", str(config), "import-conky", str(source)], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert re.fullmatch(r"Imported [0-9a-f]{12} \(warn\)\n", result.stdout)
+        assert result.stderr == (
+            command_warning + "warning: Unknown alignment 'somewhere_odd'; using top-left\n")
+    py_widget = read_config(roots["py"] / "config/widgetry/config.json")["widgets"][0]
+    js_widget = read_config(roots["js"] / "config/widgetry/config.json")["widgets"][0]
+    py_widget["id"] = js_widget["id"] = "<id>"
+    assert py_widget == js_widget
+    assert py_widget["options"] == {"template": "?exec\n?exec", "align": "left"}
+    assert py_widget["anchor"] == "top-left"
+
+
+def test_plugin_local_lifecycle(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    folder = tmp_path / "command-demo"
+    folder.mkdir()
+    manifest = {
+        "api": 2,
+        "id": "command-demo",
+        "name": "Command Demo",
+        "description": "",
+        "version": "1.0.0",
+        "author": "",
+        "homepage": "",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600,
+        "permissions": {"hosts": [], "files": [], "commands": [["my-script", "--json"]]},
+        "settings": [],
+        "source": {"type": "command", "argv": ["my-script", "--json"], "format": "json"},
+        "view": {"layout": "big", "value": "{data.value}"},
+    }
+    (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    argv = manifest["source"]["argv"]
+    base_manifest = json.loads(json.dumps(manifest))
+
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        manifest = json.loads(json.dumps(base_manifest))
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        result = run(cli, ["plugin", "install", str(folder)], envs[kind])
+        assert result.returncode == 1
+        assert result.stdout.startswith("Install command-demo?\n")
+        assert 'Runs: ["my-script","--json"]' in result.stdout
+        assert result.stderr == "widgetry: rerun with --yes to accept these permissions\n"
+        assert not (root / "data/widgetry/plugins/command-demo").exists()
+
+        result = run(cli, ["plugin", "install", str(folder), "--yes"], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert "Installed Command Demo. Add it in Widgetry: Add Widget → Community Widget" \
+            in result.stdout
+        result = run(cli, ["plugin", "list"], envs[kind])
+        assert result.stdout == "command-demo\t1.0.0\tCommand Demo\n"
+
+        result = run(cli, ["plugin", "approve", "command-demo"], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert "Approved command-demo: [\"my-script\",\"--json\"]" in result.stdout
+        assert "your user permissions" in result.stdout
+        entries = approval_entries(root / "state/widgetry/approvals.json")
+        assert entries == [("plugin:command-demo", ("my-script", "--json"))]
+
+        # Metadata-only update keeps the exact-argv grant.
+        manifest["name"] = "Command Demo 2"
+        manifest["version"] = "1.1.0"
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        result = run(cli, ["plugin", "update", "command-demo"], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == "command-demo: updated to 1.1.0\n"
+        assert approval_entries(root / "state/widgetry/approvals.json") == [
+            ("plugin:command-demo", ("my-script", "--json"))]
+
+        result = run(cli, ["plugin", "remove", "command-demo"], envs[kind])
+        assert result.returncode == 0, result.stderr
+        assert result.stdout == (
+            "Removed command-demo. Widgets that used it show 'Plugin not installed'.\n")
+        assert approval_entries(root / "state/widgetry/approvals.json") == []
+        assert not (root / "data/widgetry/plugins/command-demo").exists()
+        result = run(cli, ["plugin", "remove", "command-demo"], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == "widgetry: command-demo is not installed\n"
+
+    assert not (roots["py"] / "data/widgetry/plugins/command-demo").exists()
+    assert not (roots["js"] / "data/widgetry/plugins/command-demo").exists()
+
+
+class PluginHandler(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 (http.server API)
+        parsed = urlparse(self.path)
+        state = self.server.state
+        port = self.server.server_address[1]
+        if parsed.path == "/index.json":
+            self._reply(200, state["index_body"]())
+        elif parsed.path == "/manifest.json":
+            self._reply(200, state["manifest_bytes"])
+        elif parsed.path == "/same-index":
+            self._reply(302, location="/index.json")
+        elif parsed.path == "/cross-index":
+            self._reply(302, location=f"http://localhost:{port}/index.json")
+        elif parsed.path == "/same-manifest":
+            self._reply(302, location="/manifest.json")
+        elif parsed.path == "/cross-manifest":
+            self._reply(302, location=f"http://localhost:{port}/manifest.json")
+        elif parsed.path == "/cross-entry-index":
+            self._reply(200, json.dumps({
+                "format": "widgetry-plugin-index",
+                "version": 1,
+                "plugins": [{
+                    "id": "demo", "name": "Demo",
+                    "manifest": f"http://127.0.0.1:{port}/cross-manifest",
+                    "sha256": "",
+                }],
+            }).encode())
+        else:
+            self._reply(404)
+
+    def _reply(self, status, body=b"", location=None):
+        self.send_response(status)
+        if location is not None:
+            self.send_header("Location", location)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@contextmanager
+def plugin_server(manifest: dict, sha256: str = ""):
+    payload = json.dumps(manifest).encode("utf-8")
+    state = {
+        "manifest_bytes": payload,
+        "index_body": lambda: json.dumps({
+            "format": "widgetry-plugin-index",
+            "version": 1,
+            "plugins": [{
+                "id": "demo",
+                "name": "Demo",
+                "description": "A demo",
+                "manifest": "http://127.0.0.1:%d/manifest.json" % state["port"],
+                "sha256": state["sha256"],
+            }],
+        }).encode("utf-8"),
+        "sha256": sha256,
+    }
+    server = ThreadingHTTPServer(("127.0.0.1", 0), PluginHandler)
+    server.state = state
+    state["port"] = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def demo_manifest() -> dict:
+    return {
+        "api": 1,
+        "id": "demo",
+        "name": "Demo",
+        "description": "A demo",
+        "version": "1.0.0",
+        "author": "",
+        "homepage": "",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600,
+        "permissions": {"hosts": [], "files": ["~/.cache/demo.txt"]},
+        "settings": [],
+        "source": {"type": "file", "path": "~/.cache/demo.txt", "format": "text"},
+        "view": {"layout": "list", "items": "data.lines", "row": {"label": "{item}"},
+                 "empty": "Nothing"},
+    }
+
+
+def test_plugin_loopback_index_and_sha256(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    manifest = demo_manifest()
+    payload = json.dumps(manifest).encode("utf-8")
+    digest = hashlib.sha256(payload).hexdigest()
+    with plugin_server(manifest, digest) as server:
+        port = server.server_address[1]
+        index_url = f"http://127.0.0.1:{port}/index.json"
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "available", "--index", index_url], envs[kind])
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == "demo\tDemo\tA demo\n"
+            result = run(cli, ["plugin", "install", "demo", "--yes", "--index", index_url],
+                         envs[kind])
+            assert result.returncode == 0, result.stderr
+            assert result.stdout.startswith("Install demo?\n")
+            assert "Installed Demo. Add it in Widgetry: Add Widget → Community Widget" \
+                in result.stdout
+            installed = root / "data/widgetry/plugins/demo/manifest.json"
+            assert installed.read_bytes() == payload
+            assert plugin_grants(root / "state/widgetry/plugins.json") == {
+                "version": 1,
+                "plugins": {"demo": {
+                    "sha256": digest,
+                    "source": "index:demo",
+                    "version": "1.0.0",
+                }},
+            }
+
+        # Same index id with a different payload is refused.
+        manifest["version"] = "2.0.0"
+        server.state["manifest_bytes"] = json.dumps(manifest).encode("utf-8")
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "install", "demo", "--yes", "--index", index_url],
+                         envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == (
+                "widgetry: demo does not match the index; try again later\n")
+
+        # Updating the index hash makes update install the new version.
+        server.state["sha256"] = hashlib.sha256(server.state["manifest_bytes"]).hexdigest()
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "update", "demo", "--index", index_url], envs[kind])
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == "demo: updated to 2.0.0\n"
+            assert json.loads(
+                (root / "data/widgetry/plugins/demo/manifest.json").read_text()
+            )["version"] == "2.0.0"
+
+
+def test_plugin_direct_url_source_and_update(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    manifest = demo_manifest()
+    with plugin_server(manifest) as server:
+        url = f"http://127.0.0.1:{server.server_address[1]}/manifest.json"
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "install", url, "--yes"], envs[kind])
+            assert result.returncode == 0, result.stderr
+            grants = json.loads(
+                (root / "state/widgetry/plugins.json").read_text(encoding="utf-8"))
+            assert grants["plugins"]["demo"]["source"] == url
+
+        manifest["version"] = "1.1.0"
+        server.state["manifest_bytes"] = json.dumps(manifest).encode("utf-8")
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "update", "demo"], envs[kind])
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == "demo: updated to 1.1.0\n"
+            assert json.loads(
+                (root / "data/widgetry/plugins/demo/manifest.json").read_text(
+                    encoding="utf-8"))["version"] == "1.1.0"
+
+
+def test_plugin_approve_failures(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        result = run(cli, ["plugin", "approve", "missing"], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == "widgetry: missing: not installed\n"
+
+        folder = tmp_path / f"{kind}-demo"
+        folder.mkdir()
+        (folder / "manifest.json").write_text(json.dumps(demo_manifest()), encoding="utf-8")
+        result = run(cli, ["plugin", "install", str(folder), "--yes"], envs[kind])
+        assert result.returncode == 0, result.stderr
+        result = run(cli, ["plugin", "approve", "demo"], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == "widgetry: demo does not use a command source\n"
+
+
+def test_plugin_reinstall_does_not_inherit_approval(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    manifest = {
+        "api": 2,
+        "id": "command-demo",
+        "name": "Command Demo",
+        "description": "",
+        "version": "1.0.0",
+        "author": "",
+        "homepage": "",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600,
+        "permissions": {"hosts": [], "files": [], "commands": [["my-script", "--json"]]},
+        "settings": [],
+        "source": {"type": "command", "argv": ["my-script", "--json"], "format": "json"},
+        "view": {"layout": "big", "value": "{data.value}"},
+    }
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        folder = tmp_path / f"{kind}-command-demo"
+        folder.mkdir()
+        (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        approvals = root / "state/widgetry/approvals.json"
+
+        assert run(cli, ["plugin", "install", str(folder), "--yes"],
+                   envs[kind]).returncode == 0
+        assert run(cli, ["plugin", "approve", "command-demo"],
+                   envs[kind]).returncode == 0
+        assert approval_entries(approvals) == [
+            ("plugin:command-demo", ("my-script", "--json"))]
+        assert run(cli, ["plugin", "remove", "command-demo"],
+                   envs[kind]).returncode == 0
+        assert approval_entries(approvals) == []
+
+        assert run(cli, ["plugin", "install", str(folder), "--yes"],
+                   envs[kind]).returncode == 0
+        # The reinstall is a fresh review; it must not resurrect the old grant.
+        assert approval_entries(approvals) == []
+        assert run(cli, ["plugin", "approve", "command-demo"],
+                   envs[kind]).returncode == 0
+        assert approval_entries(approvals) == [
+            ("plugin:command-demo", ("my-script", "--json"))]
+
+
+@pytest.mark.parametrize("plugin_id, message", [
+    ("constructor", "constructor is not installed"),
+    ("toString", "not a plugin id: 'toString'"),
+    ("hasOwnProperty", "not a plugin id: 'hasOwnProperty'"),
+    ("valueOf", "not a plugin id: 'valueOf'"),
+    ("__proto__", "not a plugin id: '__proto__'"),
+])
+def test_plugin_remove_prototype_names(tmp_path, plugin_id, message):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    for kind in roots:
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        result = run(cli, ["plugin", "remove", plugin_id], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == f"widgetry: {message}\n"
+
+
+def test_plugin_redirect_pinning(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    manifest = demo_manifest()
+    with plugin_server(manifest) as server:
+        port = server.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        for kind, root in roots.items():
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["plugin", "available", "--index", f"{base}/same-index"],
+                         envs[kind])
+            assert result.returncode == 0, result.stderr
+            assert result.stdout == "demo\tDemo\tA demo\n"
+            result = run(cli, ["plugin", "available", "--index", f"{base}/cross-index"],
+                         envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == "widgetry: redirected to an undeclared host\n"
+
+            result = run(cli, ["plugin", "install", f"{base}/same-manifest", "--yes"],
+                         envs[kind])
+            assert result.returncode == 0, result.stderr
+            result = run(cli, ["plugin", "install", f"{base}/cross-manifest"], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == "widgetry: redirected to an undeclared host\n"
+
+            result = run(cli, ["plugin", "install", "demo", "--yes",
+                               "--index", f"{base}/cross-entry-index"], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == "widgetry: redirected to an undeclared host\n"
+
+
+def test_layout_writers_wait_for_the_lock(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    bundle = tmp_path / "bundle.json"
+    bundle.write_text(json.dumps({
+        "format": "widgetry-layout",
+        "version": 1,
+        "appearance": {},
+        "widgets": [],
+    }), encoding="utf-8")
+    conky = tmp_path / "demo.conkyrc"
+    conky.write_text("conky.text = [[\nHi\n]];\n", encoding="utf-8")
+    for kind, root in roots.items():
+        config = root / "config" / "widgetry" / "config.json"
+        write_config(config, [make_widget("clock", "clock1")])
+        (root / "shared").mkdir()
+        write_live_lock(config.with_name("config.json.lock"))
+
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        py_or_js = run(cli, ["--config", str(config), "import", str(bundle)], envs[kind])
+        assert py_or_js.returncode == 75
+        assert py_or_js.stderr == (
+            "widgetry: configuration is busy; another Widgetry window is saving, try again\n")
+        py_or_js = run(cli, ["--config", str(config), "sync", str(root / "shared")],
+                       envs[kind])
+        assert py_or_js.returncode == 75
+        assert py_or_js.stderr == (
+            "widgetry: configuration is busy; another Widgetry window is saving, try again\n")
+        # Reads happen after the lock too, so dry-run and missing files still
+        # see the busy configuration first.
+        py_or_js = run(cli, ["--config", str(config), "import-conky", str(conky), "--dry-run"],
+                       envs[kind])
+        assert py_or_js.returncode == 75
+        assert py_or_js.stderr == (
+            "widgetry: configuration is busy; another Widgetry window is saving, try again\n")
+        py_or_js = run(cli, ["--config", str(config), "import",
+                             str(tmp_path / "missing.json")], envs[kind])
+        assert py_or_js.returncode == 75
+        assert py_or_js.stderr == (
+            "widgetry: configuration is busy; another Widgetry window is saving, try again\n")
+        config.with_name("config.json.lock").unlink()
+
+
+def test_bom_manifest_and_index_are_rejected(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    manifest = demo_manifest()
+    folder = tmp_path / "bom-plugin"
+    folder.mkdir()
+    (folder / "manifest.json").write_bytes(
+        b"\xef\xbb\xbf" + json.dumps(manifest).encode("utf-8"))
+    index = tmp_path / "index.json"
+    index.write_bytes(b"\xef\xbb\xbf" + json.dumps({
+        "format": "widgetry-plugin-index", "version": 1, "plugins": [],
+    }).encode("utf-8"))
+
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        result = run(cli, ["plugin", "install", str(folder), "--yes"], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == (
+            "widgetry: the manifest is not valid JSON: Unexpected UTF-8 BOM "
+            "(decode using utf-8-sig): line 1 column 1 (char 0)\n")
+        assert not (root / "data/widgetry/plugins/demo").exists()
+
+        result = run(cli, ["plugin", "available", "--index", str(index)], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == "widgetry: the plugin index is not valid JSON\n"
+
+
+def test_plugin_remove_prototype_name(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    for kind in roots:
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        result = run(cli, ["plugin", "remove", "constructor"], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == "widgetry: constructor is not installed\n"
+
+
+def test_layout_and_plugin_errno_messages(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: plugin_env(root) for kind, root in roots.items()}
+    unreadable = tmp_path / "unreadable.json"
+    unreadable.write_text(json.dumps(demo_manifest()), encoding="utf-8")
+    unreadable.chmod(0)
+    try:
+        for kind in roots:
+            cli = PYTHON_CLI if kind == "py" else GJS_CLI
+            result = run(cli, ["--config", str(roots[kind] / "config/widgetry/config.json"),
+                               "import", str(tmp_path / "missing.json")], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == (
+                f"widgetry: [Errno 2] No such file or directory: "
+                f"'{tmp_path / 'missing.json'}'\n")
+
+            result = run(cli, ["--config", str(roots[kind] / "config/widgetry/config.json"),
+                               "export", "/proc/x/y.json"], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == (
+                "widgetry: [Errno 2] No such file or directory: '/proc/x'\n")
+
+            result = run(cli, ["plugin", "install", str(unreadable), "--yes"], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr == (
+                f"widgetry: [Errno 13] Permission denied: '{unreadable}'\n")
+    finally:
+        unreadable.chmod(0o600)
+
+
+def test_sync_preserves_a_concurrent_add(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        config = root / "config" / "widgetry" / "config.json"
+        for iteration in range(10):
+            write_config(config, [
+                make_widget("clock", f"clock{index}", title=f"Clock {index}")
+                for index in range(39)
+            ])
+            shared = root / f"shared-{iteration}"
+            shared.mkdir()
+            process = subprocess.Popen(
+                [*cli, "--config", str(config), "sync", str(shared)],
+                cwd=ROOT, env=envs[kind], text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+            target = shared / "widgetry-layout.json"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not target.exists():
+                time.sleep(0.001)
+            assert target.exists(), "sync never wrote the shared bundle"
+            added = run(cli, ["--config", str(config), "add", "note",
+                              "--title", "Concurrent"], envs[kind])
+            assert added.returncode == 0, added.stderr
+            _out, err = process.communicate(timeout=20)
+            assert process.returncode == 0, err
+            titles = [widget["title"] for widget in read_config(config)["widgets"]]
+            assert "Concurrent" in titles, f"{kind} iteration {iteration} lost the add"
+
+
+def test_import_directory_and_non_directory_errors(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    directory = tmp_path / "adir"
+    directory.mkdir()
+    regular = tmp_path / "afile"
+    regular.write_text("x", encoding="utf-8")
+    for kind in roots:
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        result = run(cli, ["--config", str(roots[kind] / "config/widgetry/config.json"),
+                           "import", str(directory)], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == f"widgetry: [Errno 21] Is a directory: '{directory}'\n"
+        result = run(cli, ["--config", str(roots[kind] / "config/widgetry/config.json"),
+                           "import", str(regular / "child")], envs[kind])
+        assert result.returncode == 1
+        assert result.stderr == (
+            f"widgetry: [Errno 20] Not a directory: '{regular / 'child'}'\n")
+
+
+def test_sync_shared_and_base_permission_errors_keep_their_paths(tmp_path):
+    roots = {"py": tmp_path / "py", "js": tmp_path / "js"}
+    envs = {kind: make_env(root) for kind, root in roots.items()}
+    for kind, root in roots.items():
+        cli = PYTHON_CLI if kind == "py" else GJS_CLI
+        config = root / "config" / "widgetry" / "config.json"
+        write_config(config, [make_widget("clock", "clock1")])
+        shared = root / "shared"
+        shared.mkdir()
+        shared.chmod(0o555)
+        try:
+            result = run(cli, ["--config", str(config), "sync", str(shared)], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr.startswith(
+                f"widgetry: [Errno 13] Permission denied: '{shared}/"), result.stderr
+            assert "configuration folder is read-only" not in result.stderr
+        finally:
+            shared.chmod(0o700)
+
+        # The sync base lives in the state directory; a read-only state
+        # folder must not be reported as a config-folder problem either.
+        state_dir = root / "state" / "widgetry"
+        state_dir.mkdir(parents=True, exist_ok=True)
+        state_dir.chmod(0o555)
+        try:
+            result = run(cli, ["--config", str(config), "sync", str(shared)], envs[kind])
+            assert result.returncode == 1
+            assert result.stderr.startswith(
+                f"widgetry: [Errno 13] Permission denied: '{state_dir}/"), result.stderr
+            assert "configuration folder is read-only" not in result.stderr
+        finally:
+            state_dir.chmod(0o700)

@@ -6,7 +6,11 @@
 // library itself; the caller passes the modules discovered by extension.js.
 
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 
+import {pythonOSError} from './errno.js';
+import {PluginManager, runPlugin} from './plugins.js';
+import {writeStderr, writeStdout} from './stdio.js';
 import {
     buildSnapshot, pythonJson, SNAPSHOT_SCHEMA, snapshotText,
 } from './snapshot.js';
@@ -174,8 +178,7 @@ function openStore(ctx) {
     return {store, statuses};
 }
 
-async function loadStore(ctx, {forWrite = false} = {}) {
-    const opened = openStore(ctx);
+async function loadOpened(opened, {forWrite = false} = {}) {
     await opened.store.load();
     if (forWrite) {
         // Writes need a writable file and folder. Reads only care that the
@@ -189,6 +192,42 @@ async function loadStore(ctx, {forWrite = false} = {}) {
         throw new CommandError(opened.store.loadError);
     }
     return opened;
+}
+
+async function loadStore(ctx, options = {}) {
+    return loadOpened(openStore(ctx), options);
+}
+
+// Runs `body({store, statuses})` while holding the shared configuration lock
+// for the whole read-merge-write. Python wraps import/sync/import-conky in
+// config_lock, so a concurrent writer cannot slip between our read and save.
+async function withWriterLock(ctx, body) {
+    const statuses = [];
+    const store = new ctx.store.ConfigStore({
+        path: ctx.path,
+        tool: 'gjs-cli',
+        useStarter: false,
+        lockTimeoutMs: 2000,
+        onStatus: status => statuses.push(status),
+    });
+    const opened = {store, statuses};
+    try {
+        if (typeof store.withLock === 'function')
+            return await store.withLock(() => body(opened));
+        // Compatibility with an older LIB_API 1 extension: no held-lock
+        // writes, so fall back to the ordinary load/apply path.
+        return await body(opened);
+    } catch (error) {
+        // Only the config lock/read/write should be reported as a config
+        // folder problem. Shared/base path errors are already mapped to
+        // their own path by the caller (or are CommandErrors).
+        if (error instanceof CommandError)
+            throw error;
+        if (error?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED) ||
+                error?.matches?.(GLib.FileError, GLib.FileError.ACCES))
+            throw new CommandError('the configuration folder is read-only');
+        throw error;
+    }
 }
 
 // A lock-held read for commands that must serialize with writers but do
@@ -285,6 +324,60 @@ async function weatherModule(ctx) {
     if (!ctx.weather)
         ctx.weather = await importLib(ctx, 'weather.js');
     return ctx.weather;
+}
+
+async function layoutsModule(ctx) {
+    if (!ctx.layouts)
+        ctx.layouts = await importLib(ctx, 'layouts.js');
+    return ctx.layouts;
+}
+
+async function conkyModule(ctx) {
+    if (!ctx.conky)
+        ctx.conky = await importLib(ctx, 'conky.js');
+    return ctx.conky;
+}
+
+async function credentialsModule(ctx) {
+    if (!ctx.credentials)
+        ctx.credentials = await importLib(ctx, 'credentials.js');
+    return ctx.credentials;
+}
+
+async function ioModule(ctx) {
+    if (!ctx.io)
+        ctx.io = await importLib(ctx, 'io.js');
+    return ctx.io;
+}
+
+async function pluginManager(ctx) {
+    if (!ctx.pluginManager) {
+        const [plugins, http, approvals, layouts, io] = await Promise.all([
+            importLib(ctx, 'plugins.js'),
+            importLib(ctx, 'http.js'),
+            importLib(ctx, 'approvals.js'),
+            layoutsModule(ctx),
+            ioModule(ctx),
+        ]);
+        ctx.pluginManager = new PluginManager({plugins, http, approvals, layouts, io});
+    }
+    return ctx.pluginManager;
+}
+
+// Removed widgets take their stored passwords and tokens with them (M8).
+async function forgetRemoved(ctx, before, config) {
+    const after = new Set(config.widgets.map(widget => widget.id));
+    const removed = [...before].filter(id => !after.has(id));
+    if (!removed.length)
+        return;
+    const credentials = await credentialsModule(ctx);
+    for (const id of removed) {
+        try {
+            credentials.forgetSecrets(id);
+        } catch (_error) {
+            // A missing secret store is fine.
+        }
+    }
 }
 
 async function resolveCity(ctx, city) {
@@ -573,6 +666,162 @@ async function commandApprove(ctx) {
     });
 }
 
+async function commandExport(ctx) {
+    const layouts = await layoutsModule(ctx);
+    const {store} = await loadStore(ctx);
+    const text = layouts.dumps(layouts.exportBundle(store.config));
+    if (ctx.args.file === '-') {
+        writeStdout(text);
+    } else {
+        const io = await ioModule(ctx);
+        const directory = GLib.path_get_dirname(ctx.args.file);
+        try {
+            await io.makeDirectories(directory);
+        } catch (error) {
+            throw new CommandError(pythonOSError(directory, error));
+        }
+        try {
+            await io.writeTextAsync(ctx.args.file, text, 0o644);
+        } catch (error) {
+            throw new CommandError(pythonOSError(ctx.args.file, error));
+        }
+        print(`Exported ${store.config.widgets.length} widget(s) to ${ctx.args.file}`);
+    }
+    return 0;
+}
+
+async function commandImportLayout(ctx) {
+    const layouts = await layoutsModule(ctx);
+    return withWriterLock(ctx, async opened => {
+        let bundle;
+        try {
+            bundle = layouts.readBundle(ctx.args.file);
+        } catch (error) {
+            if (error instanceof layouts.ConfigError)
+                throw error;
+            throw new CommandError(
+                pythonOSError(error.widgetryPath ?? ctx.args.file, error));
+        }
+        await loadOpened(opened, {forWrite: true});
+        const before = new Set(opened.store.config.widgets.map(widget => widget.id));
+        let notes = [];
+        applyChange(opened, config => {
+            notes = layouts.importBundle(config, bundle, {
+                replace: ctx.args.replace,
+                zoneExists: ctx.store.zoneExists,
+            });
+            return true;
+        });
+        await saveStore(opened, ctx.store);
+        await forgetRemoved(ctx, before, opened.store.config);
+        const verb = ctx.args.replace ? 'Replaced the layout with' : 'Imported';
+        print(`${verb} ${bundle.widgets.length} widget(s)`);
+        for (const note of notes)
+            print(note);
+        return 0;
+    });
+}
+
+function replaceConfig(config, replacement) {
+    config.schema_version = replacement.schema_version;
+    config.appearance = JSON.parse(JSON.stringify(replacement.appearance));
+    config.widgets = JSON.parse(JSON.stringify(replacement.widgets));
+    return true;
+}
+
+async function commandSync(ctx) {
+    const layouts = await layoutsModule(ctx);
+    return withWriterLock(ctx, async opened => {
+        // Python holds config_lock across the load, the shared-file merge and
+        // the config save. Reading the current config inside the lock makes
+        // the merge fresh, and the held lock keeps a concurrent add/edit from
+        // landing between the merge and the write (and being overwritten).
+        await loadOpened(opened, {forWrite: true});
+        const {store} = opened;
+        let merged;
+        let report;
+        try {
+            [merged, report] = layouts.sync(store.config, ctx.args.folder, {
+                prefer: ctx.args.prefer,
+                dryRun: ctx.args.dryRun,
+                configFile: ctx.path || ctx.effectivePath,
+                zoneExists: ctx.store.zoneExists,
+            });
+        } catch (error) {
+            if (error instanceof layouts.ConfigError)
+                throw error;
+            throw new CommandError(
+                pythonOSError(error.widgetryPath ?? ctx.args.folder, error));
+        }
+        if (!ctx.args.dryRun && JSON.stringify(merged) !== JSON.stringify(store.config)) {
+            const before = new Set(store.config.widgets.map(widget => widget.id));
+            applyChange(opened, config => replaceConfig(config, merged));
+            await saveStore(opened, ctx.store);
+            await forgetRemoved(ctx, before, store.config);
+        }
+        const lines = report.lines();
+        for (const line of lines)
+            print(line);
+        if (!lines.length)
+            print('Already in sync');
+        else if (ctx.args.dryRun)
+            print('(dry run: nothing was changed)');
+        return 0;
+    });
+}
+
+function fileStem(path) {
+    const base = GLib.path_get_basename(path);
+    const dot = base.lastIndexOf('.');
+    return dot > 0 ? base.slice(0, dot) : base;
+}
+
+async function commandImportConky(ctx) {
+    const conky = await conkyModule(ctx);
+    return withWriterLock(ctx, async opened => {
+        let parsed;
+        try {
+            const [, bytes] = GLib.file_get_contents(ctx.args.file);
+            parsed = conky.parseConky(conky.decodeUtf8(bytes));
+        } catch (error) {
+            writeStderr(`widgetry: could not read ${ctx.args.file}: ${pythonOSError(ctx.args.file, error)}\n`);
+            return 1;
+        }
+        if (ctx.args.dryRun) {
+            print(parsed.template);
+            for (const warning of parsed.warnings)
+                writeStderr(`warning: ${warning}\n`);
+            return 0;
+        }
+        await loadOpened(opened, {forWrite: true});
+        const title = [...fileStem(ctx.args.file)].slice(0, 80).join('') || 'Conky';
+        const widget = ctx.config.newWidget('template', {
+            title,
+            anchor: parsed.anchor,
+            x: parsed.x,
+            y: parsed.y,
+            width: parsed.width,
+            refresh: parsed.refresh,
+            options: {template: parsed.template, align: 'left'},
+        });
+        applyChange(opened, ctx.store.ops.addWidget(widget));
+        await saveStore(opened, ctx.store);
+        print(`Imported ${widget.id} (${widget.title})`);
+        for (const warning of parsed.warnings)
+            writeStderr(`warning: ${warning}\n`);
+        return 0;
+    });
+}
+
+async function commandPlugin(ctx) {
+    const manager = await pluginManager(ctx);
+    try {
+        return await runPlugin(manager, ctx.args);
+    } finally {
+        manager.destroy();
+    }
+}
+
 export async function runCommand(name, ctx) {
     // The CLI loads the active extension's helpers; tests may inject them
     // once with usePython(). Keep the configured module when ctx omits it.
@@ -588,6 +837,11 @@ export async function runCommand(name, ctx) {
         case 'weather': return commandWeather(ctx);
         case 'approve': return commandApprove(ctx);
         case 'validate': return commandValidate(ctx);
+        case 'export': return commandExport(ctx);
+        case 'import': return commandImportLayout(ctx);
+        case 'sync': return commandSync(ctx);
+        case 'import-conky': return commandImportConky(ctx);
+        case 'plugin': return commandPlugin(ctx);
         default: throw new CommandError(`unknown command: ${name}`);
     }
 }

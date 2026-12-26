@@ -156,6 +156,80 @@ const COMMANDS = {
         options: {},
         positionals: [],
     },
+    export: {
+        help: 'write the layout to a shareable file (no secrets or local paths)',
+        options: {},
+        positionals: [{key: 'file', optional: true, fallback: '-'}],
+    },
+    import: {
+        help: 'add the widgets from a layout file',
+        options: {
+            '--replace': {key: 'replace', flag: true},
+        },
+        positionals: [{key: 'file'}],
+    },
+    sync: {
+        help: 'sync the layout through a shared folder (Syncthing, Nextcloud, ...)',
+        options: {
+            '--prefer': {key: 'prefer', value: 'string', label: '--prefer', choices: ['local', 'remote']},
+            '--dry-run': {key: 'dryRun', flag: true},
+        },
+        positionals: [{key: 'folder'}],
+    },
+    plugin: {
+        help: 'install and manage community widgets',
+        options: {},
+        positionals: [],
+        subcommandKey: 'pluginCommand',
+        subcommandMetavar: 'ACTION',
+        subcommands: {
+            list: {
+                help: 'list installed plugins',
+                options: {},
+                positionals: [],
+            },
+            available: {
+                help: 'list plugins in the community index',
+                options: {
+                    '--index': {key: 'index', value: 'string', label: '--index'},
+                },
+                positionals: [],
+            },
+            install: {
+                help: 'install a plugin from the index, a manifest file or folder, or an address',
+                options: {
+                    '--yes': {key: 'yes', flag: true},
+                    '--index': {key: 'index', value: 'string', label: '--index'},
+                },
+                positionals: [{key: 'source'}],
+            },
+            update: {
+                help: 'update installed plugins from where they came from',
+                options: {
+                    '--yes': {key: 'yes', flag: true},
+                    '--index': {key: 'index', value: 'string', label: '--index'},
+                },
+                positionals: [{key: 'ids', multiple: true}],
+            },
+            remove: {
+                help: 'remove a plugin',
+                options: {},
+                positionals: [{key: 'id'}],
+            },
+            approve: {
+                help: "approve an API 2 plugin's exact command",
+                options: {},
+                positionals: [{key: 'id'}],
+            },
+        },
+    },
+    'import-conky': {
+        help: 'import a Conky configuration as a Template widget',
+        options: {
+            '--dry-run': {key: 'dryRun', flag: true},
+        },
+        positionals: [{key: 'file'}],
+    },
 };
 
 export const COMMAND_NAMES = Object.keys(COMMANDS);
@@ -192,6 +266,17 @@ function defaults() {
         // weather
         weatherCommand: null,
         query: null,
+        // export/import/sync
+        file: null,
+        folder: null,
+        prefer: 'local',
+        dryRun: false,
+        // plugin
+        pluginCommand: null,
+        index: null,
+        yes: false,
+        source: null,
+        ids: [],
     };
 }
 
@@ -448,8 +533,14 @@ function parseCommandTokens(state, tokens, spec, prog) {
             return;
         }
         if (index >= positionals.length) {
-            const missing = spec.positionals.slice(index).map(item => item.key);
-            throw new UsageError(prog, `the following arguments are required: ${missing.join(', ')}`);
+            const remaining = spec.positionals.slice(index);
+            if (remaining.some(item => !item.optional)) {
+                const missing = remaining.map(item => item.key);
+                throw new UsageError(prog, `the following arguments are required: ${missing.join(', ')}`);
+            }
+            for (const item of remaining)
+                state[item.key] = item.fallback ?? null;
+            break;
         }
         assignPositional(state, definition, positionals[index], prog);
     }
@@ -557,7 +648,9 @@ function optionUsage(name, definition) {
 
 function positionalUsage(item) {
     const base = item.choices ? choiceText(item.choices) : item.key;
-    return item.multiple ? `[${base} ...]` : base;
+    if (item.multiple)
+        return `[${base} ...]`;
+    return item.optional ? `[${base}]` : base;
 }
 
 function commandUsage(prefix, spec) {

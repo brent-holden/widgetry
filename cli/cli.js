@@ -104,6 +104,7 @@ async function main(argv) {
         return await runCommand(args.command, {
             args,
             path,
+            effectivePath,
             extensionDir: library.dir,
             config: library.config,
             store: library.store,
