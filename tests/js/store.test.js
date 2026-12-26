@@ -481,6 +481,8 @@ describe('store: close', () => {
         GLib.file_set_contents(`${path}.lock`, await myLock('stuck'));
         store.apply(ops.setField('a', 'title', 'Never'));
         const started = GLib.get_monotonic_time();
+        // Keep the lock held: a timer that removes it can fire before close()
+        // starts waiting on a loaded machine, turning this into a saved edit.
         await store.close();
         assert((GLib.get_monotonic_time() - started) / 1000 < 1500, 'close took too long');
         const lost = statuses.find(status => status.kind === 'lost');
