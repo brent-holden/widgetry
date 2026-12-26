@@ -155,6 +155,30 @@ def test_version(capsys):
     assert exit_info.value.code == 0
     assert "Widgetry" in capsys.readouterr().out
 
+
+def test_desktop_path_notice(config_file, capsys, monkeypatch, tmp_path):
+    xdg = tmp_path / "xdg"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.delenv("WIDGETRY_CONFIG", raising=False)
+    monkeypatch.delenv("WIDGETRY_CONFIG_DIR", raising=False)
+    desktop = xdg / "widgetry" / "config.json"
+
+    status, out, error = run(["--config", str(config_file), "path"], capsys)
+    assert status == 0
+    assert out.strip() == str(config_file)
+    assert error.strip() == f"the desktop reads {desktop}"
+
+    status, out, error = run(["--config", str(desktop), "path"], capsys)
+    assert status == 0
+    assert out.strip() == str(desktop)
+    assert error == ""
+
+    monkeypatch.setenv("WIDGETRY_CONFIG", str(config_file))
+    status, out, error = run(["path"], capsys)
+    assert status == 0
+    assert out.strip() == str(config_file)
+    assert error.strip() == f"the desktop reads {desktop}"
+
 def test_cli_waits_for_the_lock_then_exits_75(config_file, capsys):
     import time
 

@@ -179,6 +179,18 @@ export function defaultConfig() {
     };
 }
 
+// The configuration a script starts from: the desktop's appearance, no
+// widgets. The Python CLI used Config() here so `add` never silently created
+// the editor's starter layout.
+export function emptyConfig() {
+    const base = defaultConfig();
+    return {
+        schema_version: CONFIG_SCHEMA,
+        appearance: base.appearance,
+        widgets: [],
+    };
+}
+
 // The same rule as widgetry/model.py. Ids become file and unit names later,
 // so anything else (for example "../x") is dropped, never repaired.
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -186,7 +198,18 @@ const STACK_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 const SIZES = ['small', 'medium', 'large'];
 export const SIZE_WIDTHS = {small: 180, medium: 250, large: 340};
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
-const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+export const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+// The CLI's `add` choices, in the same order as model.py's WIDGET_TYPES.
+export const WIDGET_TYPES = [
+    'clock', 'cpu', 'memory', 'disk', 'network', 'battery', 'temperature',
+    'uptime', 'system', 'note', 'fact', 'weather', 'wind', 'template',
+    'command', 'netperf', 'now_playing', 'calendar', 'processes', 'gpu',
+    'world_clock', 'cores', 'disk_io', 'sky', 'devices', 'updates', 'stocks',
+    'rss', 'server_status', 'air_quality', 'sports', 'iss', 'stargazing',
+    'transit', 'next_meeting', 'github', 'home_assistant', 'pihole',
+    'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
+    'clipboard', 'photo', 'plugin', 'radar',
+];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 export const MAX_WIDGETS = 40;
@@ -460,11 +483,19 @@ function integer(value, name, low, high) {
     return value;
 }
 
+// Python prints float bounds with a trailing .0 (86400.0, 1.0); match it in
+// validation messages so the CLI's errors read like the Python CLI's.
+function numberText(value) {
+    return Number.isInteger(value) ? `${value}.0` : `${value}`;
+}
+
 function number(value, name, low, high) {
-    if (typeof value !== 'number' || !Number.isFinite(value))
+    if (typeof value !== 'number')
         throw new Invalid(`${name} must be a number`);
-    if (value < low || value > high)
-        throw new Invalid(`${name} must be between ${low} and ${high}`);
+    // Python's `not low <= value <= high` also catches NaN and infinities, so
+    // they get the range message rather than "must be a number".
+    if (!Number.isFinite(value) || value < low || value > high)
+        throw new Invalid(`${name} must be between ${numberText(low)} and ${numberText(high)}`);
     return value;
 }
 

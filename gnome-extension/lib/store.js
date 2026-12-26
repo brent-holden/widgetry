@@ -10,10 +10,21 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-import {CONFIG_SCHEMA, MAX_CONFIG_BYTES, defaultConfig, validateConfig} from './config.js';
+import {
+    CONFIG_SCHEMA, MAX_CONFIG_BYTES, defaultConfig, emptyConfig, validateConfig,
+} from './config.js';
 import {decodeText, isDirectoryAsync, makeDirectories} from './io.js';
 
 export const LIB_API = 1;
+
+// Another Widgetry writer held the configuration lock past the caller's
+// timeout (the CLI uses this to exit 75/EX_TEMPFAIL).
+export class ConfigBusy extends Error {
+    constructor(message = 'configuration is busy') {
+        super(message);
+        this.name = 'ConfigBusy';
+    }
+}
 
 const STAMP_ATTRIBUTES = 'etag::value,unix::inode,unix::device,standard::size';
 const FIRST_WAIT_MS = 25;
@@ -257,7 +268,8 @@ export class ConfigStore {
     // onStatus({kind, message}) reports waiting, read-only, dropped edits and
     // errors. `hooks` lets tests interleave external writers.
     constructor({path = defaultConfigPath(), tool = 'prefs', onChange = null, onStatus = null,
-        timer = GLIB_TIMER, hooks = {}, lockPatienceMs = LOCK_PATIENCE_MS, closeDrainMs = CLOSE_DRAIN_MS} = {}) {
+        timer = GLIB_TIMER, hooks = {}, lockPatienceMs = LOCK_PATIENCE_MS, closeDrainMs = CLOSE_DRAIN_MS,
+        useStarter = true, lockTimeoutMs = 0} = {}) {
         this.path = path;
         this._file = path; // the resolved target (see resolveLinks)
         this.lockPath = `${path}.lock`;
@@ -268,11 +280,23 @@ export class ConfigStore {
         this._hooks = hooks;
         this._lockPatienceMs = lockPatienceMs;
         this._closeDrainMs = closeDrainMs;
+        // The CLI starts from an empty layout and waits a bounded time for
+        // another writer; prefs keeps the starter layout and waits forever.
+        this._useStarter = useStarter;
+        this._lockTimeoutMs = lockTimeoutMs;
         this._closing = false;
         this._closed = null;
-        this.config = defaultConfig();
+        this.config = useStarter ? defaultConfig() : emptyConfig();
         this.readOnly = false;
         this.readOnlyReason = null;
+        // True only when a valid configuration was read from an existing file.
+        this.loadedFromDisk = false;
+        // Set only when an existing file could not be loaded at all. A valid
+        // config on a read-only file/folder is not a load error: reads still
+        // work, only writes are refused.
+        this.loadError = null;
+        // The last error swallowed by flush() (ConfigBusy for a lock timeout).
+        this.lastError = null;
         this._stamp = null;
         this._text = null;
         this._queue = [];
@@ -326,16 +350,18 @@ export class ConfigStore {
         for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
             const before = await stamp(this._file);
             if (before.key === 'absent') {
-                return {config: defaultConfig(), text: null, stamp: before,
-                    readOnly: await this._notWritable(false)};
+                return {config: this._useStarter ? defaultConfig() : emptyConfig(), text: null, stamp: before,
+                    loadedFromDisk: false, readOnly: await this._notWritable(false)};
             }
             if (before.size > MAX_CONFIG_BYTES)
-                return {invalid: `the configuration is larger than ${MAX_CONFIG_BYTES} bytes`, stamp: before};
+                return {invalid: `the configuration is larger than ${MAX_CONFIG_BYTES} bytes`, stamp: before,
+                    loadedFromDisk: false};
             let bytes;
             try {
                 bytes = await readFile(this._file);
             } catch (error) {
-                return {invalid: `cannot read the configuration: ${error.message}`, stamp: before};
+                return {invalid: `cannot read the configuration: ${error.message}`, stamp: before,
+                    loadedFromDisk: false};
             }
             const after = await stamp(this._file);
             if (bytes === null || after.key !== before.key)
@@ -345,27 +371,36 @@ export class ConfigStore {
             try {
                 raw = JSON.parse(text);
             } catch (error) {
-                return {invalid: `the configuration is not valid JSON: ${error.message}`, stamp: after};
+                return {invalid: `the configuration is not valid JSON: ${error.message}`, stamp: after,
+                    loadedFromDisk: false};
             }
             if (Number.isInteger(raw?.schema_version) && raw.schema_version > CONFIG_SCHEMA)
-                return {invalid: `the configuration is from a newer Widgetry (schema ${raw.schema_version})`, stamp: after};
+                return {invalid: `the configuration is from a newer Widgetry (schema ${raw.schema_version})`,
+                    stamp: after, loadedFromDisk: false};
             const result = validateConfig(raw, zoneExists);
             if (!result.ok)
-                return {invalid: `the configuration is invalid: ${result.error}`, stamp: after};
-            return {config: result.config, text, stamp: after, readOnly: await this._notWritable(true)};
+                return {invalid: `the configuration is invalid: ${result.error}`, stamp: after,
+                    loadedFromDisk: false};
+            return {config: result.config, text, stamp: after, loadedFromDisk: true,
+                readOnly: await this._notWritable(true)};
         }
-        return {invalid: 'the configuration keeps changing while it is read', retry: true};
+        return {invalid: 'the configuration keeps changing while it is read', retry: true,
+            loadedFromDisk: false};
     }
 
     _adopt(read, external) {
         if (read.invalid) {
             this.readOnly = true;
             this.readOnlyReason = read.invalid;
+            this.loadError = read.invalid;
+            this.loadedFromDisk = false;
             this._stamp = read.stamp ?? null;
             this._status('readonly', read.invalid);
         } else {
             this._stamp = read.stamp;
             this._text = read.text;
+            this.loadError = null;
+            this.loadedFromDisk = read.loadedFromDisk === true;
             if (read.readOnly) { // valid but not writable: show it, refuse edits
                 this._queue = [];
                 this._drags.clear();
@@ -395,6 +430,8 @@ export class ConfigStore {
 
     // First read. A missing file means the starter layout (written on the first edit).
     async load() {
+        this.loadError = null;
+        this.loadedFromDisk = false;
         this._adopt(await this._read(), false);
         return this.config;
     }
@@ -463,7 +500,9 @@ export class ConfigStore {
     }
 
     // Writes everything queued, including a pending drag. Resolves when done.
-    flush() {
+    // `retry: false` joins a flush already in flight without scheduling
+    // another pass; the CLI uses it after apply(), which started the flush.
+    flush({retry = true} = {}) {
         if (this._dragTimer) {
             this._timer.cancel(this._dragTimer);
             this._dragTimer = 0;
@@ -474,9 +513,11 @@ export class ConfigStore {
             this._drags.clear();
         }
         if (this._flushing) {
-            this._again = true;
+            if (retry)
+                this._again = true;
             return this._flushing;
         }
+        this.lastError = null;
         this._flushing = (async () => {
             do {
                 this._again = false;
@@ -484,11 +525,19 @@ export class ConfigStore {
             } while (this._again && this._queue.length && !this.readOnly && !this._destroyed);
             // (closing keeps _destroyed false until close() has drained the queue)
         })().catch(error => {
+            this.lastError = error;
             this._status('error', `could not save: ${error.message}`);
         }).finally(() => {
             this._flushing = null;
         });
         return this._flushing;
+    }
+
+    // Resolves when every flush started so far has finished, without starting
+    // another one. Useful after apply(), which already kicks off a flush.
+    async idle() {
+        while (this._flushing)
+            await this._flushing;
     }
 
     // Past the close deadline: stop waiting and report what is left.
@@ -531,6 +580,8 @@ export class ConfigStore {
                 await this._breakLock(held);
                 continue;
             }
+            if (this._lockTimeoutMs > 0 && this._timer.now() - started >= this._lockTimeoutMs)
+                throw new ConfigBusy();
             this.stats.lock_waits++;
             if (this._destroyed)
                 throw new Error('the store was closed while waiting for the lock');
@@ -601,6 +652,7 @@ export class ConfigStore {
         try {
             lock = await this._acquire();
         } catch (error) {
+            this.lastError = error;
             if (permissionDenied(error))
                 await this._becomeReadOnly('the configuration folder is read-only');
             else if (!this._destroyed && !this._closing)
@@ -622,6 +674,7 @@ export class ConfigStore {
                 if (external)
                     this.stats.conflicts++;
                 if (read.invalid || read.readOnly) {
+                    this.lastError = new Error(read.invalid ?? read.readOnly);
                     this._adopt(read, true); // clears the queue for a read-only file
                     this._queue = [];
                     return;
@@ -638,6 +691,7 @@ export class ConfigStore {
                 const checked = validateConfig(result, zoneExists);
                 if (!checked.ok) {
                     this._queue.splice(0, ops.length);
+                    this.lastError = new Error(checked.error);
                     this._status('invalid', `changes were not saved: ${checked.error}`);
                     this._adopt(read, true);
                     return;
@@ -665,12 +719,14 @@ export class ConfigStore {
                         continue;
                     }
                     if (permissionDenied(error)) {
+                        this.lastError = error;
                         deniedReason = 'the configuration file is read-only';
                         return;
                     }
                     throw error;
                 }
                 this.stats.writes++;
+                this.loadedFromDisk = true;
                 this._queue.splice(0, ops.length);
                 this._text = text;
                 // The etag GIO returned is our file's. If the file already has
