@@ -122,6 +122,31 @@ def test_every_widget_draws_in_every_theme(kind, theme):
     assert any(surface.get_data())
 
 
+@pytest.mark.parametrize("kind", ["cpu", "memory", "disk", "battery", "temperature", "gpu"])
+@pytest.mark.parametrize("theme", list(THEMES))
+def test_gauge_ring_has_no_stray_line_from_the_title(kind, theme):
+    """arc() must start a new sub-path, not stroke from the title's last point."""
+
+    model = {"layout": "gauge", "kind": kind, "title": kind.title(), "value": "34%",
+             "primary": "primary", "secondary": "secondary", "fraction": 0.34,
+             "history": []}
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 250, 170)
+    draw_card(cairo.Context(surface), model, 250,
+              palette(theme, "blue", 0.9, dark_system=True))
+    data = bytes(surface.get_data())
+    stride = surface.get_stride()
+
+    def pixel(x, y):
+        offset = y * stride + x * 4
+        return tuple(data[offset:offset + 4])
+
+    # The unfixed renderer stroked a 7px track-coloured line from the title's
+    # current point (~31,17.5) to the ring's arc start (~82,74). These points
+    # sit on that line; (120, y) is the same background gradient with no ink.
+    for x, y in ((44, 33), (45, 33), (46, 33), (60, 50)):
+        assert pixel(x, y) == pixel(120, y), (kind, theme, (x, y), pixel(x, y), pixel(120, y))
+
+
 WEATHER = {
     "temperature": -3.4, "apparent": -7.0, "humidity": 80, "wind": 12.0,
     "code": 2, "is_day": True, "units": "celsius",

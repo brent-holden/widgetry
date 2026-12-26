@@ -841,7 +841,10 @@ const DRAWERS = {
                 ? (model.status === 'Playing' ? '❚❚' : '▶')
                 : {previous: '◀', next: '▶'}[action.id];
             cr.setSourceRGBA(...colors.accent, 0.22);
-            pill(cr, action.x, action.y, action.width, action.height, 8);
+            // A rounded square covering the whole hit box (cards.py does the
+            // same); pill() assumes radius = height / 2 and drew 16px of 22.
+            cr.newPath();
+            rounded(cr, action.x, action.y, action.width, action.height, 8);
             cr.fill();
             show(cr, makeLayout(cr, label, 11, 700), action.x + 5, action.y + 2, fg, shadow);
         }

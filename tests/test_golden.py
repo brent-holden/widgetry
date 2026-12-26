@@ -82,10 +82,23 @@ def pinned_env(monkeypatch):
     time.tzset()
 
 
-def python_model(case: dict, monkeypatch) -> dict:
+def python_widget(case: dict, font: dict | None = None) -> Widget:
+    """The Widget a fixture case describes, optionally with a font override.
+
+    Font fields are not part of the display contract, so the golden model
+    comparison leaves them unset; tests/test_visual_diff.py passes them to
+    exercise the per-widget font path.
+    """
+
+    font = font or {}
+    return Widget(id="golden", type=case["type"], title=case["title"], width=case["width"],
+                  options={**default_options(case["type"]), **case["options"]},
+                  font_family=font.get("font_family"), font_scale=font.get("font_scale"))
+
+
+def python_model(case: dict, monkeypatch, font: dict | None = None) -> dict:
     now = datetime.fromisoformat(case["now"])
-    widget = Widget(id="golden", type=case["type"], title=case["title"], width=case["width"],
-                    options={**default_options(case["type"]), **case["options"]})
+    widget = python_widget(case, font)
     history = History()
     for key, values in case["history"].items():
         for value in values:
