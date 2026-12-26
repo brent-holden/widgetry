@@ -32,6 +32,7 @@ const extensionDir = Gio.File.new_for_path(env('WIDGETRY_PREFS_EXTENSION'));
 const {CONFIGURATOR_PATH, CONFIGURATOR_INTERFACE, CONFIGURATOR_PREFS_NAME} =
     await import(extensionDir.get_child('lib/editorlink.js').get_uri());
 const {cardOrigin} = await import(extensionDir.get_child('lib/scene.js').get_uri());
+const {VERSION} = await import(extensionDir.get_child('lib/version.js').get_uri());
 const [, metadataBytes] = extensionDir.get_child('metadata.json').load_contents(null);
 const metadata = JSON.parse(new TextDecoder().decode(metadataBytes));
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
@@ -1104,7 +1105,7 @@ async function layoutSharing(dialog, editor) {
         const aboutPaths = await recordWrites(async () => {
             about = editor.showAbout();
             check(about instanceof Adw.AboutWindow, 'About is not an Adw.AboutWindow');
-            check(about.get_version() === '0.9.0', `About version: ${about.get_version()}`);
+            check(about.get_version() === VERSION, `About version: ${about.get_version()}`);
             about.close();
             await until(() => !about.get_mapped());
         });
