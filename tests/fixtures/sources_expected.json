@@ -1,0 +1,1256 @@
+{
+  "calls": [
+    {
+      "fn": "parseStock",
+      "args": [],
+      "file": "stock-aapl.json"
+    },
+    {
+      "fn": "parseStock",
+      "args": [],
+      "file": "stock-index.json"
+    },
+    {
+      "fn": "parseStock",
+      "args": [],
+      "file": "stock-error.json"
+    },
+    {
+      "fn": "parseStock",
+      "args": [
+        "not json"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseFeed",
+      "args": [],
+      "file": "feed-rss.xml"
+    },
+    {
+      "fn": "parseFeed",
+      "args": [],
+      "file": "feed-atom.xml"
+    },
+    {
+      "fn": "parseFeed",
+      "args": [],
+      "file": "feed-html.xml"
+    },
+    {
+      "fn": "parseAirQuality",
+      "args": [],
+      "file": "airquality.json"
+    },
+    {
+      "fn": "parseAirQuality",
+      "args": [],
+      "file": "airquality-europe.json"
+    },
+    {
+      "fn": "parseAirQuality",
+      "args": [
+        "{\"current\": {}}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseScoreboard",
+      "args": [],
+      "file": "scoreboard.json"
+    },
+    {
+      "fn": "parseIss",
+      "args": [],
+      "file": "iss.json"
+    },
+    {
+      "fn": "parseKp",
+      "args": [],
+      "file": "kp-rows.json"
+    },
+    {
+      "fn": "parseKp",
+      "args": [],
+      "file": "kp-objects.json"
+    },
+    {
+      "fn": "parseClouds",
+      "args": [],
+      "file": "clouds.json"
+    },
+    {
+      "fn": "parseTransit",
+      "args": [
+        "mbta"
+      ],
+      "file": "mbta.json"
+    },
+    {
+      "fn": "parseTransit",
+      "args": [
+        "tfl"
+      ],
+      "file": "tfl.json"
+    },
+    {
+      "fn": "parseTransit",
+      "args": [
+        "transitous"
+      ],
+      "file": "transitous.json"
+    },
+    {
+      "fn": "parseTransit",
+      "args": [
+        "mbta"
+      ],
+      "file": "tfl.json"
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "Tue, 22 Dec 2026 08:00:00 +0000"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "Mon, 21 Dec 26 15:30 EST"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "2026-12-23T09:15:00.123+01:00"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "2026-12-23"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "2026-13-45T99:00:00Z"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseDate",
+      "args": [
+        "yesterday"
+      ],
+      "file": null
+    },
+    {
+      "fn": "groupDigits",
+      "args": [
+        1234567.891,
+        2
+      ],
+      "file": null
+    },
+    {
+      "fn": "groupDigits",
+      "args": [
+        -0.004,
+        2
+      ],
+      "file": null
+    },
+    {
+      "fn": "groupDigits",
+      "args": [
+        999.5,
+        0
+      ],
+      "file": null
+    },
+    {
+      "fn": "groupDigits",
+      "args": [
+        -12345,
+        0
+      ],
+      "file": null
+    },
+    {
+      "fn": "xmlText",
+      "args": [
+        "<![CDATA[<b>A</b> &amp; B]]> &#xZZ; &#65;&#x42; &bogus; x"
+      ],
+      "file": null
+    },
+    {
+      "fn": "hostOf",
+      "args": [
+        "https://user:pw@example.com:8443/a?b"
+      ],
+      "file": null
+    },
+    {
+      "fn": "aqiCategory",
+      "args": [
+        151,
+        "us"
+      ],
+      "file": null
+    },
+    {
+      "fn": "aqiCategory",
+      "args": [
+        45,
+        "european"
+      ],
+      "file": null
+    },
+    {
+      "fn": "auroraOutlook",
+      "args": [
+        6.0,
+        52.5
+      ],
+      "file": null
+    },
+    {
+      "fn": "auroraOutlook",
+      "args": [
+        2.0,
+        42.36
+      ],
+      "file": null
+    },
+    {
+      "fn": "distanceKm",
+      "args": [
+        42.36,
+        -71.06,
+        51.51,
+        -0.13
+      ],
+      "file": null
+    },
+    {
+      "fn": "formatCoordinate",
+      "args": [
+        -33.86,
+        151.21
+      ],
+      "file": null
+    },
+    {
+      "fn": "stockUrl",
+      "args": [
+        "^GSPC"
+      ],
+      "file": null
+    },
+    {
+      "fn": "transitUrl",
+      "args": [
+        "mbta",
+        "place-pktrm"
+      ],
+      "file": null
+    },
+    {
+      "fn": "transitUrl",
+      "args": [
+        "tfl",
+        "940GZZLUOXC"
+      ],
+      "file": null
+    },
+    {
+      "fn": "airQualityUrl",
+      "args": [
+        42.3601,
+        -71.0589
+      ],
+      "file": null
+    },
+    {
+      "fn": "cloudsUrl",
+      "args": [
+        42.3601,
+        -71.0589
+      ],
+      "file": null
+    },
+    {
+      "fn": "scoreboardUrl",
+      "args": [
+        "epl"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseGithubNotifications",
+      "args": [],
+      "file": "github.json"
+    },
+    {
+      "fn": "githubUrl",
+      "args": [
+        true
+      ],
+      "file": null
+    },
+    {
+      "fn": "githubHtmlUrl",
+      "args": [
+        "https://api.github.com/repos/a/b/commits/abc123",
+        "a/b"
+      ],
+      "file": null
+    },
+    {
+      "fn": "githubHtmlUrl",
+      "args": [
+        null,
+        "bad repo"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseHaState",
+      "args": [],
+      "file": "ha-sensor.json"
+    },
+    {
+      "fn": "parseHaState",
+      "args": [],
+      "file": "ha-light.json"
+    },
+    {
+      "fn": "haStateUrl",
+      "args": [
+        "http://homeassistant.local:8123/",
+        "sensor.x"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parsePiholeAuth",
+      "args": [],
+      "file": "pihole-auth.json"
+    },
+    {
+      "fn": "parsePiholeAuth",
+      "args": [
+        "{\"session\": {\"valid\": false, \"sid\": null}}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parsePiholeSummary",
+      "args": [],
+      "file": "pihole-summary.json"
+    },
+    {
+      "fn": "parsePiholeBlocking",
+      "args": [
+        "{\"blocking\": \"disabled\", \"timer\": 30}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "syncthingApiKey",
+      "args": [],
+      "file": "syncthing-config.xml"
+    },
+    {
+      "fn": "parseSyncthingFolders",
+      "args": [],
+      "file": "syncthing-folders.json"
+    },
+    {
+      "fn": "parseSyncthingStatus",
+      "args": [],
+      "file": "syncthing-status.json"
+    },
+    {
+      "fn": "parseSyncthingConnections",
+      "args": [
+        "MYID-0000"
+      ],
+      "file": null
+    },
+    {
+      "fn": "imapQuote",
+      "args": [
+        "pa\"ss\\word"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseImapStatus",
+      "args": [
+        "* STATUS \"INBOX\" (MESSAGES 231 UNSEEN 3)"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseImapStatus",
+      "args": [
+        "* STATUS Archive (messages 9)"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseParcel",
+      "args": [
+        "Boots=1Z999AA10123456784"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseParcel",
+      "args": [
+        "9400111899223397623910"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseParcel",
+      "args": [
+        "bad=no"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseShip24",
+      "args": [],
+      "file": "ship24.json"
+    },
+    {
+      "fn": "parseTodo",
+      "args": [],
+      "file": "todo.txt"
+    },
+    {
+      "fn": "hostnameOf",
+      "args": [
+        "http://127.0.0.1:8384/"
+      ],
+      "file": null
+    },
+    {
+      "fn": "pickPhoto",
+      "args": [
+        [
+          "b.jpg",
+          "a.png",
+          "Ü.webp",
+          "c.JPEG",
+          "zz.jpg",
+          "Ab.png"
+        ],
+        0,
+        true
+      ],
+      "file": null
+    },
+    {
+      "fn": "pickPhoto",
+      "args": [
+        [
+          "b.jpg",
+          "a.png",
+          "Ü.webp",
+          "c.JPEG",
+          "zz.jpg",
+          "Ab.png"
+        ],
+        3,
+        true
+      ],
+      "file": null
+    },
+    {
+      "fn": "pickPhoto",
+      "args": [
+        [
+          "b.jpg",
+          "a.png",
+          "Ü.webp",
+          "c.JPEG",
+          "zz.jpg",
+          "Ab.png"
+        ],
+        7,
+        false
+      ],
+      "file": null
+    },
+    {
+      "fn": "pickPhoto",
+      "args": [
+        [],
+        1,
+        true
+      ],
+      "file": null
+    },
+    {
+      "fn": "isPhoto",
+      "args": [
+        "Holiday.JPG"
+      ],
+      "file": null
+    },
+    {
+      "fn": "isPhoto",
+      "args": [
+        ".hidden.png"
+      ],
+      "file": null
+    },
+    {
+      "fn": "isPhoto",
+      "args": [
+        "notes.txt"
+      ],
+      "file": null
+    },
+    {
+      "fn": "fileUri",
+      "args": [
+        "/home/me/To Do/ä#1.txt"
+      ],
+      "file": null
+    },
+    {
+      "fn": "fileUri",
+      "args": [
+        "relative/path"
+      ],
+      "file": null
+    },
+    {
+      "fn": "hostnameOf",
+      "args": [
+        "http://[::1]:8384"
+      ],
+      "file": null
+    },
+    {
+      "fn": "hostnameOf",
+      "args": [
+        "https://user@NAS.lan"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseSyncthingMyId",
+      "args": [
+        "{\"myID\": \"ABCDEFG-HIJKLMN-OPQRSTU\"}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseSyncthingMyId",
+      "args": [
+        "{\"myID\": \"x\"}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "dejaDupState",
+      "args": [
+        "2026-12-23T02:37:33.052323-05",
+        "",
+        true,
+        7
+      ],
+      "file": null
+    },
+    {
+      "fn": "dejaDupState",
+      "args": [
+        "",
+        "2026-12-23T02:13:23-05",
+        false,
+        7
+      ],
+      "file": null
+    },
+    {
+      "fn": "forecastUrl",
+      "args": [
+        42.3601,
+        -71.0589
+      ],
+      "file": null
+    },
+    {
+      "fn": "windMapUrl",
+      "args": [
+        42.3601,
+        -71.0589
+      ],
+      "file": null
+    },
+    {
+      "fn": "radarPageUrl",
+      "args": [
+        52.52,
+        13.405,
+        "regional"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseRadarMaps",
+      "args": [],
+      "file": "radar-maps.json"
+    },
+    {
+      "fn": "parseRadarMaps",
+      "args": [
+        "{\"host\": \"http://evil\", \"radar\": {\"past\": []}}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "parseRadarMaps",
+      "args": [
+        "{\"host\": \"https://t.example\", \"radar\": {\"past\": [{\"time\": 5, \"path\": \"/v2/radar/ok1\"}, {\"time\": 9, \"path\": \"../x\"}]}}"
+      ],
+      "file": null
+    },
+    {
+      "fn": "radarTiles",
+      "args": [
+        42.3601,
+        -71.0589,
+        7
+      ],
+      "file": null
+    },
+    {
+      "fn": "radarTiles",
+      "args": [
+        52.52,
+        179.9,
+        5
+      ],
+      "file": null
+    },
+    {
+      "fn": "radarTiles",
+      "args": [
+        89.0,
+        0.0,
+        5
+      ],
+      "file": null
+    },
+    {
+      "fn": "basemapUrl",
+      "args": [
+        "light",
+        7,
+        38,
+        47
+      ],
+      "file": null
+    },
+    {
+      "fn": "radarTileUrl",
+      "args": [
+        "https://tilecache.rainviewer.com",
+        "/v2/radar/abc",
+        7,
+        38,
+        47
+      ],
+      "file": null
+    }
+  ],
+  "results": [
+    {
+      "symbol": "AAPL",
+      "name": "Apple Inc.",
+      "currency": "USD",
+      "price": 254.49,
+      "change": 3.3100000000000023,
+      "change_percent": 1.3177800780316913
+    },
+    {
+      "symbol": "^GSPC",
+      "name": "S&P 500",
+      "currency": "USD",
+      "price": 6012.4,
+      "change": -31.700000000000728,
+      "change_percent": -0.5244784169686261
+    },
+    null,
+    null,
+    {
+      "title": "Fedora Magazine",
+      "items": [
+        {
+          "title": "Contribute at the Fedora Linux 46 Test Week & more",
+          "link": "https://fedoramagazine.org/contribute-test-week/",
+          "published": 1797926400
+        },
+        {
+          "title": "Announcing Fedora 45 – “ready”",
+          "link": "https://fedoramagazine.org/announcing-45/",
+          "published": 1797885000
+        },
+        {
+          "title": "Undated “tips” — part 2",
+          "link": "https://fedoramagazine.org/?p=123",
+          "published": null
+        },
+        {
+          "title": "Bad link",
+          "link": "",
+          "published": 1797760800
+        }
+      ]
+    },
+    {
+      "title": "GNOME Blogs",
+      "items": [
+        {
+          "title": "GTK 4.22 <released>",
+          "link": "https://blogs.gnome.org/gtk/4-22/",
+          "published": 1798013700
+        },
+        {
+          "title": "Shell extensions review",
+          "link": "https://blogs.gnome.org/shell/review/",
+          "published": 1797980400
+        }
+      ]
+    },
+    {
+      "title": "",
+      "items": []
+    },
+    {
+      "us_aqi": 57,
+      "european_aqi": 31,
+      "pm2_5": 14.2,
+      "pm10": 19.8,
+      "ozone": 48,
+      "pollen": {
+        "grass": null,
+        "birch": null,
+        "alder": 0,
+        "ragweed": null,
+        "mugwort": null,
+        "olive": null
+      }
+    },
+    {
+      "us_aqi": 31,
+      "european_aqi": 18,
+      "pm2_5": 5.3,
+      "pm10": 9.1,
+      "ozone": 82.5,
+      "pollen": {
+        "grass": 34.6,
+        "birch": 212,
+        "alder": 0.4,
+        "ragweed": 0,
+        "mugwort": 3.2,
+        "olive": null
+      }
+    },
+    null,
+    [
+      {
+        "home": "BUF",
+        "away": "NE",
+        "home_score": "24",
+        "away_score": "27",
+        "state": "post",
+        "detail": "Final",
+        "start": 1797876000
+      },
+      {
+        "home": "DEN",
+        "away": "KC",
+        "home_score": "10",
+        "away_score": "14",
+        "state": "in",
+        "detail": "Q3 4:12",
+        "start": 1798056900
+      },
+      {
+        "home": "SF",
+        "away": "DAL",
+        "home_score": "0",
+        "away_score": "0",
+        "state": "pre",
+        "detail": "12/24 - 8:20 PM EST",
+        "start": 1798161600
+      }
+    ],
+    {
+      "latitude": 44.0362,
+      "longitude": -63.5417,
+      "altitude": 419.27,
+      "velocity": 27569.9,
+      "visibility": "eclipsed"
+    },
+    4.67,
+    5.33,
+    [
+      [
+        1798066800,
+        90
+      ],
+      [
+        1798070400,
+        80
+      ],
+      [
+        1798074000,
+        60
+      ],
+      [
+        1798077600,
+        40
+      ],
+      [
+        1798081200,
+        20
+      ],
+      [
+        1798084800,
+        10
+      ],
+      [
+        1798088400,
+        5
+      ],
+      [
+        1798092000,
+        0
+      ],
+      [
+        1798095600,
+        0
+      ],
+      [
+        1798099200,
+        10
+      ],
+      [
+        1798102800,
+        30
+      ],
+      [
+        1798110000,
+        70
+      ]
+    ],
+    [
+      {
+        "line": "Red Line",
+        "destination": "Braintree",
+        "time": 1798054710,
+        "delay": null,
+        "cancelled": false
+      },
+      {
+        "line": "Red Line",
+        "destination": "Ashmont",
+        "time": 1798054860,
+        "delay": null,
+        "cancelled": false
+      },
+      {
+        "line": "77",
+        "destination": "",
+        "time": 1798055400,
+        "delay": null,
+        "cancelled": true
+      }
+    ],
+    [
+      {
+        "line": "Victoria",
+        "destination": "Walthamstow Central Underground Station",
+        "time": 1798054862,
+        "delay": null,
+        "cancelled": false
+      },
+      {
+        "line": "Victoria",
+        "destination": "Brixton Underground Station",
+        "time": 1798055052,
+        "delay": null,
+        "cancelled": false
+      }
+    ],
+    [
+      {
+        "line": "IC 43",
+        "destination": "Rzepin",
+        "time": 1798095060,
+        "delay": null,
+        "cancelled": false
+      },
+      {
+        "line": "RB10",
+        "destination": "Nauen, Bahnhof",
+        "time": 1798095120,
+        "delay": 240,
+        "cancelled": false
+      },
+      {
+        "line": "S5",
+        "destination": "S Mahlsdorf Bhf (Berlin)",
+        "time": 1798095300,
+        "delay": 0,
+        "cancelled": true
+      }
+    ],
+    null,
+    1797926400,
+    1797885000,
+    1798013700,
+    1797984000,
+    null,
+    null,
+    "1,234,567.89",
+    "0.00",
+    "1,000",
+    "-12,345",
+    "A & B AB &bogus; x",
+    "example.com:8443",
+    "Unhealthy",
+    "Moderate",
+    "Likely overhead when dark",
+    "Unlikely at your latitude",
+    5264.012838856083,
+    "33.9°S 151.2°E",
+    "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=1d",
+    "https://api-v3.mbta.com/predictions?filter%5Bstop%5D=place-pktrm&sort=departure_time&include=route,trip&page%5Blimit%5D=20",
+    "https://api.tfl.gov.uk/StopPoint/940GZZLUOXC/Arrivals",
+    "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=42.3601&longitude=-71.0589&current=us_aqi,european_aqi,pm2_5,pm10,ozone,grass_pollen,birch_pollen,alder_pollen,ragweed_pollen,mugwort_pollen,olive_pollen&timezone=auto",
+    "https://api.open-meteo.com/v1/forecast?latitude=42.3601&longitude=-71.0589&hourly=cloud_cover&forecast_days=2&timeformat=unixtime&timezone=auto",
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard",
+    [
+      {
+        "title": "Add rotating stacks",
+        "repo": "brent-holden/widgetry",
+        "type": "PullRequest",
+        "reason": "review_requested",
+        "updated": 1798053600,
+        "link": "https://github.com/brent-holden/widgetry/pull/42"
+      },
+      {
+        "title": "Crash when <b>offline</b>",
+        "repo": "gnome/gtk",
+        "type": "Issue",
+        "reason": "mention",
+        "updated": 1797933600,
+        "link": "https://github.com/gnome/gtk/issues/7001"
+      },
+      {
+        "title": "CI failed",
+        "repo": "brent-holden/looky",
+        "type": "CheckSuite",
+        "reason": "ci_activity",
+        "updated": 1797840000,
+        "link": "https://github.com/brent-holden/looky"
+      }
+    ],
+    "https://api.github.com/notifications?participating=true&per_page=50",
+    "https://github.com/a/b/commit/abc123",
+    "",
+    {
+      "entity": "sensor.living_room_temperature",
+      "name": "Living room",
+      "state": "21.4",
+      "unit": "°C"
+    },
+    {
+      "entity": "light.porch",
+      "name": "Porch light",
+      "state": "on",
+      "unit": ""
+    },
+    "http://homeassistant.local:8123/api/states/sensor.x",
+    "vFA+EP4MQ5JJvJg+3Q2Jnw=",
+    null,
+    {
+      "total": 48213,
+      "blocked": 9102,
+      "percent": 18.878,
+      "domains": 152340,
+      "clients": 14
+    },
+    "disabled",
+    "kAzE4qNnFx9Pr2sBdGvtJyLwH7uZmXcD",
+    [
+      {
+        "id": "abcd-1234",
+        "label": "Documents",
+        "paused": false
+      },
+      {
+        "id": "photos",
+        "label": "photos",
+        "paused": true
+      }
+    ],
+    {
+      "state": "syncing",
+      "need_bytes": 1073741824,
+      "global_bytes": 5368709120,
+      "need_items": 125,
+      "errors": 2
+    },
+    {
+      "devices": 2,
+      "connected": 1
+    },
+    "\"pa\\\"ss\\\\word\"",
+    {
+      "unread": 3,
+      "total": 231
+    },
+    null,
+    [
+      "Boots",
+      "1Z999AA10123456784"
+    ],
+    [
+      "9400111899223397623910",
+      "9400111899223397623910"
+    ],
+    null,
+    {
+      "milestone": "out_for_delivery",
+      "eta": 1798066800,
+      "event": "Out for delivery",
+      "location": "Boston, MA",
+      "event_time": 1798027500
+    },
+    [
+      {
+        "text": "Call the plumber +house",
+        "priority": "A",
+        "due": "2026-12-22",
+        "done": false,
+        "line": 1
+      },
+      {
+        "text": "Buy wrapping paper",
+        "priority": "",
+        "due": null,
+        "done": true,
+        "line": 2
+      },
+      {
+        "text": "Renew passport @errands",
+        "priority": "",
+        "due": "2026-12-23",
+        "done": false,
+        "line": 3
+      },
+      {
+        "text": "Write the year-end notes",
+        "priority": "B",
+        "due": "2026-12-30",
+        "done": false,
+        "line": 4
+      },
+      {
+        "text": "Send cards",
+        "priority": "C",
+        "due": null,
+        "done": false,
+        "line": 6
+      },
+      {
+        "text": "Done with priority",
+        "priority": "A",
+        "due": null,
+        "done": true,
+        "line": 7
+      },
+      {
+        "text": "Fix the bike due:not-a-date",
+        "priority": "",
+        "due": null,
+        "done": false,
+        "line": 8
+      },
+      {
+        "text": "Fix the bike",
+        "priority": "",
+        "due": null,
+        "done": false,
+        "line": 9
+      }
+    ],
+    "127.0.0.1",
+    "Ü.webp",
+    "a.png",
+    "a.png",
+    null,
+    true,
+    false,
+    false,
+    "file:///home/me/To%20Do/%C3%A4%231.txt",
+    "",
+    "::1",
+    "NAS.lan",
+    "ABCDEFG-HIJKLMN-OPQRSTU",
+    null,
+    {
+      "source": "dejadup",
+      "name": "Déjà Dup",
+      "last": 1797993453,
+      "last_run": null,
+      "period_days": 7
+    },
+    {
+      "source": "dejadup",
+      "name": "Déjà Dup",
+      "last": null,
+      "last_run": 1797992003,
+      "period_days": null
+    },
+    "https://www.yr.no/en/forecast/daily-table/42.360,-71.059",
+    "https://www.windy.com/?42.360,-71.059,8",
+    "https://www.rainviewer.com/map.html?loc=52.5200,13.4050,6",
+    {
+      "host": "https://tilecache.rainviewer.com",
+      "path": "/v2/radar/605dfefbfc7b",
+      "time": 1798135800
+    },
+    null,
+    {
+      "host": "https://t.example",
+      "path": "/v2/radar/ok1",
+      "time": 5
+    },
+    [
+      {
+        "x": 37,
+        "y": 46,
+        "left": -188,
+        "top": -183
+      },
+      {
+        "x": 38,
+        "y": 46,
+        "left": 68,
+        "top": -183
+      },
+      {
+        "x": 39,
+        "y": 46,
+        "left": 324,
+        "top": -183
+      },
+      {
+        "x": 37,
+        "y": 47,
+        "left": -188,
+        "top": 73
+      },
+      {
+        "x": 38,
+        "y": 47,
+        "left": 68,
+        "top": 73
+      },
+      {
+        "x": 39,
+        "y": 47,
+        "left": 324,
+        "top": 73
+      }
+    ],
+    [
+      {
+        "x": 30,
+        "y": 9,
+        "left": -253,
+        "top": -222
+      },
+      {
+        "x": 31,
+        "y": 9,
+        "left": 3,
+        "top": -222
+      },
+      {
+        "x": 0,
+        "y": 9,
+        "left": 259,
+        "top": -222
+      },
+      {
+        "x": 30,
+        "y": 10,
+        "left": -253,
+        "top": 34
+      },
+      {
+        "x": 31,
+        "y": 10,
+        "left": 3,
+        "top": 34
+      },
+      {
+        "x": 0,
+        "y": 10,
+        "left": 259,
+        "top": 34
+      },
+      {
+        "x": 30,
+        "y": 11,
+        "left": -253,
+        "top": 290
+      },
+      {
+        "x": 31,
+        "y": 11,
+        "left": 3,
+        "top": 290
+      },
+      {
+        "x": 0,
+        "y": 11,
+        "left": 259,
+        "top": 290
+      }
+    ],
+    [
+      {
+        "x": 15,
+        "y": 0,
+        "left": 0,
+        "top": 160
+      },
+      {
+        "x": 16,
+        "y": 0,
+        "left": 256,
+        "top": 160
+      }
+    ],
+    "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/2004-08-01/GoogleMapsCompatible_Level8/7/47/38.jpeg",
+    "https://tilecache.rainviewer.com/v2/radar/abc/256/7/38/47/2/1_1.png"
+  ]
+}

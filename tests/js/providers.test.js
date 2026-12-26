@@ -1,6 +1,9 @@
 import GLib from 'gi://GLib';
 
-import {Providers, runCommand} from '../../gnome-extension/lib/providers.js';
+import {
+    Providers, defaultGateway, latencySummary, normalizeDevice, parseDnfUpdates,
+    parsePing, runCommand,
+} from '../../gnome-extension/lib/providers.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {FakeRunner, sleep} from './helpers.js';
 
@@ -43,6 +46,41 @@ describe('runCommand', () => {
         assertEqual(status, -1);
         assertEqual(stdout, '');
         assert(elapsed < 2, `took ${elapsed} s`);
+    });
+});
+
+describe('provider helpers (frozen from Python parity)', () => {
+    it('summarizes latency like stats.py', () => {
+        assertEqual(latencySummary([10, 14, null, 12]), {
+            last: 12, average: 12, jitter: 3, loss: 0.25, quality: 'Poor',
+            samples: [10, 14, null, 12],
+        });
+        const cases = [[], [null, null], [8, 9, 8.5], [200, 210]];
+        assertEqual(cases.map(samples => latencySummary(samples).quality),
+            ['Measuring', 'Offline', 'Excellent', 'Poor']);
+    });
+
+    it('finds the default gateway like stats.py', () => {
+        const route = 'Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\n' +
+            'wlan0 00000000 0100A8C0 0003 0 0 600 0 0 0 0\n' +
+            'eth0 00000000 FE01A8C0 0003 0 0 100 0 0 0 0\n';
+        assertEqual(defaultGateway(route), '192.168.1.254');
+        assertEqual(defaultGateway(''), null);
+    });
+
+    it('parses ping and dnf output like stats.py', () => {
+        assertEqual(parsePing('64 bytes from x: icmp_seq=1 ttl=64 time=1.67 ms'), 1.67);
+        assertEqual(parsePing('1 packets transmitted, 0 received, 100% packet loss'), null);
+        assertEqual(parseDnfUpdates(JSON.stringify({upgrades: [{name: 'a'}, {name: 'a'}, {name: 'b'}]})), 2);
+        assertEqual(parseDnfUpdates('{}'), 0);
+        assertEqual(parseDnfUpdates('not json'), null);
+    });
+
+    it('normalizes a UPower device like providers.py', () => {
+        assertEqual(normalizeDevice({
+            Type: 5, Model: 'MX Master 4', Percentage: 85, State: 2, PowerSupply: false,
+        }), {name: 'MX Master 4', kind: 'Mouse', percent: 85, charging: false, full: false});
+        assertEqual(normalizeDevice({Type: 1, PowerSupply: true}), null);
     });
 });
 
