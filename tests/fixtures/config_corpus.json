@@ -1,0 +1,6821 @@
+{
+ "comment": "Frozen from tests/test_config_oracle.py by tests/fixtures/make_config_corpus.py. 'valid' is the Python Config.from_dict verdict; 'normalized' is the lenient lib/config.js snapshot. Only the starter's random UUIDs are canonicalized (to stable 12-hex ids). Regenerate while the Python oracle exists with: python3 tests/fixtures/make_config_corpus.py; after its deletion this file is frozen.",
+ "cases": [
+  {
+   "name": "starter",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1.0,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "000000000000",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 36,
+      "width": 250,
+      "refresh": 1.0,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "000000000001",
+      "type": "cpu",
+      "title": "CPU",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 190,
+      "width": 250,
+      "refresh": 2.0,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "000000000002",
+      "type": "memory",
+      "title": "Memory",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 350,
+      "width": 250,
+      "refresh": 2.0,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "000000000000",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 36,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "000000000001",
+      "type": "cpu",
+      "title": "CPU",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 190,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "000000000002",
+      "type": "memory",
+      "title": "Memory",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 36,
+      "y": 350,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "empty widgets",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": []
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "widgets missing",
+   "config": {
+    "schema_version": 1
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "appearance missing",
+   "config": {
+    "schema_version": 1,
+    "widgets": []
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "minimal widget",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "full appearance",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "transparent",
+     "accent": "purple",
+     "scale": 2,
+     "opacity": 0.25,
+     "blur": false
+    },
+    "widgets": []
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "transparent",
+     "accent": "purple",
+     "scale": 2,
+     "opacity": 0.25,
+     "blur": false,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "every type with defaults",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "t0",
+      "type": "clock"
+     },
+     {
+      "id": "t1",
+      "type": "cpu"
+     },
+     {
+      "id": "t2",
+      "type": "memory"
+     },
+     {
+      "id": "t3",
+      "type": "disk"
+     },
+     {
+      "id": "t4",
+      "type": "network"
+     },
+     {
+      "id": "t5",
+      "type": "battery"
+     },
+     {
+      "id": "t6",
+      "type": "temperature"
+     },
+     {
+      "id": "t7",
+      "type": "uptime"
+     },
+     {
+      "id": "t8",
+      "type": "system"
+     },
+     {
+      "id": "t9",
+      "type": "note"
+     },
+     {
+      "id": "t10",
+      "type": "fact"
+     },
+     {
+      "id": "t11",
+      "type": "weather"
+     },
+     {
+      "id": "t12",
+      "type": "netperf"
+     },
+     {
+      "id": "t13",
+      "type": "now_playing"
+     },
+     {
+      "id": "t14",
+      "type": "calendar"
+     },
+     {
+      "id": "t15",
+      "type": "processes"
+     },
+     {
+      "id": "t16",
+      "type": "gpu"
+     },
+     {
+      "id": "t17",
+      "type": "world_clock"
+     },
+     {
+      "id": "t18",
+      "type": "cores"
+     },
+     {
+      "id": "t19",
+      "type": "disk_io"
+     },
+     {
+      "id": "t20",
+      "type": "sky"
+     },
+     {
+      "id": "t21",
+      "type": "devices"
+     },
+     {
+      "id": "t22",
+      "type": "updates"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "t0",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "t1",
+      "type": "cpu",
+      "title": "CPU",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "t2",
+      "type": "memory",
+      "title": "Memory",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "t3",
+      "type": "disk",
+      "title": "Disk",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 30,
+      "enabled": true,
+      "options": {
+       "path": "/",
+       "show_bar": true
+      }
+     },
+     {
+      "id": "t4",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     },
+     {
+      "id": "t5",
+      "type": "battery",
+      "title": "Battery",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 30,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "t6",
+      "type": "temperature",
+      "title": "Temperature",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "show_bar": false
+      }
+     },
+     {
+      "id": "t7",
+      "type": "uptime",
+      "title": "Uptime",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {}
+     },
+     {
+      "id": "t8",
+      "type": "system",
+      "title": "System",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3600,
+      "enabled": true,
+      "options": {
+       "show_os": true,
+       "show_host": true
+      }
+     },
+     {
+      "id": "t9",
+      "type": "note",
+      "title": "Note",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3600,
+      "enabled": true,
+      "options": {
+       "text": "Remember something important.",
+       "align": "left"
+      }
+     },
+     {
+      "id": "t10",
+      "type": "fact",
+      "title": "Daily Discovery",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3600,
+      "enabled": true,
+      "options": {
+       "category": "mixed"
+      }
+     },
+     {
+      "id": "t11",
+      "type": "weather",
+      "title": "Weather",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 900,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": null,
+       "longitude": null,
+       "units": "auto",
+       "show_forecast": true
+      }
+     },
+     {
+      "id": "t12",
+      "type": "netperf",
+      "title": "Network Performance",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "target": "gateway",
+       "host": "",
+       "show_graph": true
+      }
+     },
+     {
+      "id": "t13",
+      "type": "now_playing",
+      "title": "Now Playing",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_art": true
+      }
+     },
+     {
+      "id": "t14",
+      "type": "calendar",
+      "title": "Calendar",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "show_month": true,
+       "days": 7,
+       "max_events": 4
+      }
+     },
+     {
+      "id": "t15",
+      "type": "processes",
+      "title": "Top Processes",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3,
+      "enabled": true,
+      "options": {
+       "sort": "cpu",
+       "count": 5,
+       "group": true
+      }
+     },
+     {
+      "id": "t16",
+      "type": "gpu",
+      "title": "GPU",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": true
+      }
+     },
+     {
+      "id": "t17",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [
+        "America/New_York",
+        "Europe/London",
+        "Asia/Tokyo"
+       ],
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "t18",
+      "type": "cores",
+      "title": "CPU Cores",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {}
+     },
+     {
+      "id": "t19",
+      "type": "disk_io",
+      "title": "Disk Activity",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_graph": true
+      }
+     },
+     {
+      "id": "t20",
+      "type": "sky",
+      "title": "Sun & Moon",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": null,
+       "longitude": null,
+       "show_moon": true
+      }
+     },
+     {
+      "id": "t21",
+      "type": "devices",
+      "title": "Device Batteries",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "include_system": false
+      }
+     },
+     {
+      "id": "t22",
+      "type": "updates",
+      "title": "Updates",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1800,
+      "enabled": true,
+      "options": {
+       "system": true,
+       "flatpak": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "bounds",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "monitor": 15,
+      "x": 0,
+      "y": 8192,
+      "width": 140,
+      "refresh": 0.25
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 15,
+      "anchor": "top-right",
+      "x": 0,
+      "y": 8192,
+      "width": 140,
+      "refresh": 0.25,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown top-level widget key ignored",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "colour": "red"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown root key ignored",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock"
+     }
+    ],
+    "extra": {
+     "a": 1
+    }
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "64-char id",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "weather with city",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "options": {
+       "location": "Oslo",
+       "latitude": 59.9,
+       "longitude": 10.7,
+       "units": "celsius"
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "title": "Weather",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 900,
+      "enabled": true,
+      "options": {
+       "location": "Oslo",
+       "latitude": 59.9,
+       "longitude": 10.7,
+       "units": "celsius",
+       "show_forecast": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "netperf custom host",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "options": {
+       "target": "custom",
+       "host": "example.org"
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "title": "Network Performance",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "target": "custom",
+       "host": "example.org",
+       "show_graph": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "netperf host with spaces stripped",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "options": {
+       "host": " 10.0.0.1 "
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "title": "Network Performance",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "target": "gateway",
+       "host": "",
+       "show_graph": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "world clock zones",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "options": {
+       "zones": [
+        "UTC",
+        "Asia/Tokyo"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [
+        "UTC",
+        "Asia/Tokyo"
+       ],
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "note 2000 chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "note",
+      "options": {
+       "text": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "note",
+      "title": "Note",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3600,
+      "enabled": true,
+      "options": {
+       "text": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9",
+       "align": "left"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "title 80 astral chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "disk absolute path",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "options": {
+       "path": "/home"
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "title": "Disk",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 30,
+      "enabled": true,
+      "options": {
+       "path": "/home",
+       "show_bar": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "processes options",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "processes",
+      "options": {
+       "sort": "memory",
+       "count": 10,
+       "group": false
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "processes",
+      "title": "Top Processes",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3,
+      "enabled": true,
+      "options": {
+       "sort": "memory",
+       "count": 10,
+       "group": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "calendar options",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "calendar",
+      "options": {
+       "days": 31,
+       "max_events": 1
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "calendar",
+      "title": "Calendar",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "show_month": true,
+       "days": 31,
+       "max_events": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "forty widgets",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w0",
+      "type": "clock"
+     },
+     {
+      "id": "w1",
+      "type": "clock"
+     },
+     {
+      "id": "w2",
+      "type": "clock"
+     },
+     {
+      "id": "w3",
+      "type": "clock"
+     },
+     {
+      "id": "w4",
+      "type": "clock"
+     },
+     {
+      "id": "w5",
+      "type": "clock"
+     },
+     {
+      "id": "w6",
+      "type": "clock"
+     },
+     {
+      "id": "w7",
+      "type": "clock"
+     },
+     {
+      "id": "w8",
+      "type": "clock"
+     },
+     {
+      "id": "w9",
+      "type": "clock"
+     },
+     {
+      "id": "w10",
+      "type": "clock"
+     },
+     {
+      "id": "w11",
+      "type": "clock"
+     },
+     {
+      "id": "w12",
+      "type": "clock"
+     },
+     {
+      "id": "w13",
+      "type": "clock"
+     },
+     {
+      "id": "w14",
+      "type": "clock"
+     },
+     {
+      "id": "w15",
+      "type": "clock"
+     },
+     {
+      "id": "w16",
+      "type": "clock"
+     },
+     {
+      "id": "w17",
+      "type": "clock"
+     },
+     {
+      "id": "w18",
+      "type": "clock"
+     },
+     {
+      "id": "w19",
+      "type": "clock"
+     },
+     {
+      "id": "w20",
+      "type": "clock"
+     },
+     {
+      "id": "w21",
+      "type": "clock"
+     },
+     {
+      "id": "w22",
+      "type": "clock"
+     },
+     {
+      "id": "w23",
+      "type": "clock"
+     },
+     {
+      "id": "w24",
+      "type": "clock"
+     },
+     {
+      "id": "w25",
+      "type": "clock"
+     },
+     {
+      "id": "w26",
+      "type": "clock"
+     },
+     {
+      "id": "w27",
+      "type": "clock"
+     },
+     {
+      "id": "w28",
+      "type": "clock"
+     },
+     {
+      "id": "w29",
+      "type": "clock"
+     },
+     {
+      "id": "w30",
+      "type": "clock"
+     },
+     {
+      "id": "w31",
+      "type": "clock"
+     },
+     {
+      "id": "w32",
+      "type": "clock"
+     },
+     {
+      "id": "w33",
+      "type": "clock"
+     },
+     {
+      "id": "w34",
+      "type": "clock"
+     },
+     {
+      "id": "w35",
+      "type": "clock"
+     },
+     {
+      "id": "w36",
+      "type": "clock"
+     },
+     {
+      "id": "w37",
+      "type": "clock"
+     },
+     {
+      "id": "w38",
+      "type": "clock"
+     },
+     {
+      "id": "w39",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w0",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w2",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w3",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w4",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w5",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w6",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w7",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w8",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w9",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w10",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w11",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w12",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w13",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w14",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w15",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w16",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w17",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w18",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w19",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w20",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w21",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w22",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w23",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w24",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w25",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w26",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w27",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w28",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w29",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w30",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w31",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w32",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w33",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w34",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w35",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w36",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w37",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w38",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w39",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "sky null coordinates",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "sky",
+      "options": {
+       "latitude": null,
+       "longitude": null
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "sky",
+      "title": "Sun & Moon",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": null,
+       "longitude": null,
+       "show_moon": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interfaces",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth0",
+        "wg0",
+        "enp0s31f6"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": [
+        "eth0",
+        "wg0",
+        "enp0s31f6"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interfaces eight",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "a",
+        "A-1_b.c",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "__proto__",
+        "eth0.100",
+        "wg-0",
+        "-",
+        "eth7"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": [
+        "a",
+        "A-1_b.c",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "__proto__",
+        "eth0.100",
+        "wg-0",
+        "-",
+        "eth7"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "Cantarell"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_family": "Cantarell"
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family 100 chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_family": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family empty means inherit",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": ""
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": 1.25
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_scale": 1.25
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale bounds",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": 0.5
+     },
+     {
+      "id": "w2",
+      "type": "clock",
+      "font_scale": 2.0
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_scale": 0.5
+     },
+     {
+      "id": "w2",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_scale": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family and scale",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "Inter",
+      "font_scale": 1.5
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      },
+      "font_family": "Inter",
+      "font_scale": 1.5
+     }
+    ]
+   }
+  },
+  {
+   "name": "root is a list",
+   "config": [],
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "root is a string",
+   "config": "config",
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "schema missing",
+   "config": {
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "schema 2",
+   "config": {
+    "schema_version": 2,
+    "appearance": {},
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "schema 0",
+   "config": {
+    "schema_version": 0,
+    "appearance": {},
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "schema string",
+   "config": {
+    "schema_version": "1",
+    "appearance": {},
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "schema bool",
+   "config": {
+    "schema_version": true,
+    "appearance": {},
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "widgets not a list",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": {
+     "a": 1
+    }
+   },
+   "valid": false,
+   "normalized": null
+  },
+  {
+   "name": "forty-one widgets",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w0",
+      "type": "clock"
+     },
+     {
+      "id": "w1",
+      "type": "clock"
+     },
+     {
+      "id": "w2",
+      "type": "clock"
+     },
+     {
+      "id": "w3",
+      "type": "clock"
+     },
+     {
+      "id": "w4",
+      "type": "clock"
+     },
+     {
+      "id": "w5",
+      "type": "clock"
+     },
+     {
+      "id": "w6",
+      "type": "clock"
+     },
+     {
+      "id": "w7",
+      "type": "clock"
+     },
+     {
+      "id": "w8",
+      "type": "clock"
+     },
+     {
+      "id": "w9",
+      "type": "clock"
+     },
+     {
+      "id": "w10",
+      "type": "clock"
+     },
+     {
+      "id": "w11",
+      "type": "clock"
+     },
+     {
+      "id": "w12",
+      "type": "clock"
+     },
+     {
+      "id": "w13",
+      "type": "clock"
+     },
+     {
+      "id": "w14",
+      "type": "clock"
+     },
+     {
+      "id": "w15",
+      "type": "clock"
+     },
+     {
+      "id": "w16",
+      "type": "clock"
+     },
+     {
+      "id": "w17",
+      "type": "clock"
+     },
+     {
+      "id": "w18",
+      "type": "clock"
+     },
+     {
+      "id": "w19",
+      "type": "clock"
+     },
+     {
+      "id": "w20",
+      "type": "clock"
+     },
+     {
+      "id": "w21",
+      "type": "clock"
+     },
+     {
+      "id": "w22",
+      "type": "clock"
+     },
+     {
+      "id": "w23",
+      "type": "clock"
+     },
+     {
+      "id": "w24",
+      "type": "clock"
+     },
+     {
+      "id": "w25",
+      "type": "clock"
+     },
+     {
+      "id": "w26",
+      "type": "clock"
+     },
+     {
+      "id": "w27",
+      "type": "clock"
+     },
+     {
+      "id": "w28",
+      "type": "clock"
+     },
+     {
+      "id": "w29",
+      "type": "clock"
+     },
+     {
+      "id": "w30",
+      "type": "clock"
+     },
+     {
+      "id": "w31",
+      "type": "clock"
+     },
+     {
+      "id": "w32",
+      "type": "clock"
+     },
+     {
+      "id": "w33",
+      "type": "clock"
+     },
+     {
+      "id": "w34",
+      "type": "clock"
+     },
+     {
+      "id": "w35",
+      "type": "clock"
+     },
+     {
+      "id": "w36",
+      "type": "clock"
+     },
+     {
+      "id": "w37",
+      "type": "clock"
+     },
+     {
+      "id": "w38",
+      "type": "clock"
+     },
+     {
+      "id": "w39",
+      "type": "clock"
+     },
+     {
+      "id": "w40",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w0",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w2",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w3",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w4",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w5",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w6",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w7",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w8",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w9",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w10",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w11",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w12",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w13",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w14",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w15",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w16",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w17",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w18",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w19",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w20",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w21",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w22",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w23",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w24",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w25",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w26",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w27",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w28",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w29",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w30",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w31",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w32",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w33",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w34",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w35",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w36",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w37",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w38",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     },
+     {
+      "id": "w39",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "duplicate ids",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "a",
+      "type": "clock"
+     },
+     {
+      "id": "a",
+      "type": "cpu"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "a",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "appearance not an object",
+   "config": {
+    "schema_version": 1,
+    "appearance": [],
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "bad theme",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "neon"
+    },
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "bad accent",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "accent": "pink"
+    },
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "scale too big",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "scale": 2.5
+    },
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 2,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "opacity string",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "opacity": "0.5"
+    },
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.5,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "blur number",
+   "config": {
+    "schema_version": 1,
+    "appearance": {
+     "blur": 1
+    },
+    "widgets": []
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "widget not an object",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     "clock"
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id missing",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id with slash",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "../x",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id with newline",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "abc\n",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id leading dash",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "-a",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id 65 chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "id number",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": 7,
+      "type": "clock"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "unknown type",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command"
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "prototype type",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "toString"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": []
+   }
+  },
+  {
+   "name": "title empty",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "   "
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "   ",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "title null",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": null
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "title 81 chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "title with NUL",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "a\u0000b"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "a\u0000b",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "monitor 16",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "monitor": 16
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 15,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "x negative",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "x": -1
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 0,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "x fraction",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "x": 1.5
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 1.5,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "width too small",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "width": 139
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 140,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "refresh too small",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "refresh": 0.1
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 0.25,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "refresh bool",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "refresh": true
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "enabled string",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "enabled": "yes"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad anchor",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "anchor": "center"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family 101 chars",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family number",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": 5
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family newline",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "Bad\nFamily"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font family soft hyphen",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_family": "Bad\u00adFamily"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale too small",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": 0.49
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale too big",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": 2.01
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale string",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": "1.0"
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "font scale bool",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "font_scale": true
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "options not an object",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "options": []
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown option",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "options": {
+       "colour": "red"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "boolean option as number",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "options": {
+       "show_date": 1
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": 1,
+       "show_seconds": false,
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad time format",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "options": {
+       "time_format": "36-hour"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "clock",
+      "title": "Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "show_date": true,
+       "show_seconds": false,
+       "time_format": "36-hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "count 11",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "processes",
+      "options": {
+       "count": 11
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "processes",
+      "title": "Top Processes",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3,
+      "enabled": true,
+      "options": {
+       "sort": "cpu",
+       "count": 10,
+       "group": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "days fraction",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "calendar",
+      "options": {
+       "days": 2.5
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "calendar",
+      "title": "Calendar",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "show_month": true,
+       "days": 3,
+       "max_events": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "host looks like an option",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "options": {
+       "host": "-f"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "title": "Network Performance",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "target": "gateway",
+       "host": "",
+       "show_graph": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "custom target without host",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "options": {
+       "target": "custom"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "netperf",
+      "title": "Network Performance",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "target": "custom",
+       "host": "",
+       "show_graph": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "zones empty",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "options": {
+       "zones": []
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [],
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "zones seven",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "options": {
+       "zones": [
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC",
+        "UTC"
+       ],
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "zone unknown",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "options": {
+       "zones": [
+        "Mars/Olympus"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [
+        "Mars/Olympus"
+       ],
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "zone without slash",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "options": {
+       "zones": [
+        "EST5EDT"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "world_clock",
+      "title": "World Clock",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 1,
+      "enabled": true,
+      "options": {
+       "zones": [
+        "EST5EDT"
+       ],
+       "time_format": "auto"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "relative disk path",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "options": {
+       "path": "home"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "title": "Disk",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 30,
+      "enabled": true,
+      "options": {
+       "path": "home",
+       "show_bar": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "empty disk path",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "options": {
+       "path": ""
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "disk",
+      "title": "Disk",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 30,
+      "enabled": true,
+      "options": {
+       "path": "",
+       "show_bar": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "note too long",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "note",
+      "options": {
+       "text": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "note",
+      "title": "Note",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 3600,
+      "enabled": true,
+      "options": {
+       "text": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+       "align": "left"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "latitude without longitude",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "options": {
+       "latitude": 10.0
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "title": "Weather",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 900,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": 10,
+       "longitude": null,
+       "units": "auto",
+       "show_forecast": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "latitude out of range",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "sky",
+      "options": {
+       "latitude": 91.0,
+       "longitude": 0.0
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "sky",
+      "title": "Sun & Moon",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 60,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": 91,
+       "longitude": 0,
+       "show_moon": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad units",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "options": {
+       "units": "kelvin"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "weather",
+      "title": "Weather",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 900,
+      "enabled": true,
+      "options": {
+       "location": "",
+       "latitude": null,
+       "longitude": null,
+       "units": "kelvin",
+       "show_forecast": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface with a space",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth 0"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface too long",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interfaces nine",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth0",
+        "eth1",
+        "eth2",
+        "eth3",
+        "eth4",
+        "eth5",
+        "eth6",
+        "eth7",
+        "eth8"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": [
+        "eth0",
+        "eth1",
+        "eth2",
+        "eth3",
+        "eth4",
+        "eth5",
+        "eth6",
+        "eth7"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interfaces not a list",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": "eth0"
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface empty",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        ""
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface slash",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth/0"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface unicode",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth\u00e9"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface newline",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        "eth0\n"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "network interface number",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "options": {
+       "interfaces": [
+        3
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "network",
+      "title": "Network",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 2,
+      "enabled": true,
+      "options": {
+       "show_bar": false,
+       "interfaces": []
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv ascii",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "hello"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "hello"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv soft hyphen",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\u00adb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\u00adb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv arabic letter mark",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\u061cb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\u061cb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv mongolian vowel separator",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\u180eb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\u180eb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv zero width space",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\u200bb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\u200bb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv bidi override",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\u202eb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\u202eb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv bom",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\ufeffb"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\ufeffb"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv lone surrogate",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "printf",
+        "a\ud800b"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "printf",
+        "a\ud800b"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv 512 astral",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": true,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "command argv 513 astral",
+   "config": {
+    "schema_version": 1,
+    "appearance": {},
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "options": {
+       "argv": [
+        "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+       ]
+      }
+     }
+    ]
+   },
+   "valid": false,
+   "normalized": {
+    "schema_version": 1,
+    "appearance": {
+     "theme": "auto",
+     "accent": "blue",
+     "scale": 1,
+     "opacity": 0.9,
+     "blur": true,
+     "power_saving": true
+    },
+    "widgets": [
+     {
+      "id": "w1",
+      "type": "command",
+      "title": "Command",
+      "monitor": 0,
+      "anchor": "top-right",
+      "x": 32,
+      "y": 32,
+      "width": 250,
+      "refresh": 5,
+      "enabled": true,
+      "options": {
+       "argv": [
+        "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+       ],
+       "timeout": 10,
+       "parse": "text",
+       "max_lines": 6,
+       "unit": ""
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
