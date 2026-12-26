@@ -1089,7 +1089,7 @@ Unchanged from revision 3:
 - **Replaced:** `gtk_smoke.py`, by the host smoke test.
 - **Kept in pytest:** the install, packaging, metadata, harness and JS
   wrapper tests.
-- Every Python test function is mapped in `dist/phase0b2/test-mapping.md`.
+- Every Python test function is mapped in `docs/phase0b2-test-mapping.md`.
 
 ### 5.7 Packaging (0b-2; install-path parity for `prefs/` already in 0b-1)
 
