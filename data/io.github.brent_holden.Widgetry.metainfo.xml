@@ -51,6 +51,12 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="0.9.0" date="2026-12-26">
+      <description>
+        <p>The command line is now GJS, and Settings is a complete editor with live gallery previews, layout export/import and Conky import. New: per-interface network selection, per-widget fonts with whole-card zoom, resize handles, manual stack turning, a weather provider interface, and approved command sources for plugins. Plugin downloads are pinned to declared hosts, and a visual-diff harness keeps the Python and Shell renderers identical.</p>
+        <p>The Python editor remains installed as widgetry-editor pending real-session sign-off for its retirement.</p>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-12-25">
       <description>
         <p>Widget placement gains alignment gravity: cards snap to nearby cards' edges and centres with guide lines, vertically first and then horizontally. Also fixes the editor freezing for several seconds after changing a widget's location.</p>
