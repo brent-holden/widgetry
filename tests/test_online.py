@@ -529,6 +529,8 @@ def test_plugin_command_runs_once_per_refresh(tmp_path, monkeypatch):
     approvals.approve(approvals.plugin_id("command-demo"), argv)
     calls = []
     done = threading.Event()
+    started = threading.Event()
+    release = threading.Event()
 
     def dispatch(function, *args):
         try:
@@ -538,12 +540,19 @@ def test_plugin_command_runs_once_per_refresh(tmp_path, monkeypatch):
 
     def command(received, timeout):
         calls.append((list(received), timeout))
+        if len(calls) == 1:
+            # Hold the first worker so the initial read is deterministically
+            # empty; a fast worker could otherwise finish before data() returns.
+            started.set()
+            release.wait(2)
         return 0, '{"value": 42}'
 
     background = Background(lambda: None, dispatch=dispatch)
     fetcher = online.Online(background, fetch=FakeHttp({}), command=command)
     card = widget("plugin", plugin="command-demo", settings={})
     assert fetcher.data(card) is None  # starts the first worker
+    assert started.wait(2)
+    release.set()
     assert done.wait(2)
     assert calls == [(argv, 15)]
 
