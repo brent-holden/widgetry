@@ -78,11 +78,16 @@ async function main(argv) {
     if (overridden)
         printerr(`the desktop reads ${desktop}`);
 
-    // The launcher (D1b) installs the bundled extension before loading lib/.
-    // It is deliberately exempt from the extension requirement.
+    // The launcher (D1b3) installs the bundled extension before loading lib/
+    // or opening prefs. It is deliberately exempt from the extension
+    // requirement, so a fresh Flatpak/install.sh --no-extension first run
+    // works. GTK/Adw are imported only inside this path.
     if (args.command === 'gui') {
-        printerr('widgetry: the graphical editor is not available in this build');
-        return EX_ERROR;
+        const {runGui} = await import('./launcher.js');
+        const result = await runGui();
+        if (result.message)
+            print(result.message);
+        return result.code;
     }
     // `path` only needs the resolver, so it also works without the extension.
     if (args.command === 'path') {
