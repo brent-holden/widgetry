@@ -439,6 +439,11 @@ export class Providers {
         return this._runner(argv, timeout, this._cancellable, this._processes);
     }
 
+    // Public bounded runner for API-2 plugin command sources.
+    run(argv, timeout) {
+        return this._run(argv, timeout);
+    }
+
     // The default route, re-read at most every 10 s.
     _defaultGateway() {
         this._throttle.get('gateway', GATEWAY_SECONDS, async () => {

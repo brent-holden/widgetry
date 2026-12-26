@@ -591,6 +591,19 @@ def _optional_size(value: Any) -> str | None:
     return value
 
 
+def has_forbidden_controls(value: str) -> bool:
+    """True when text has a Unicode control (Cc), format (Cf) or surrogate
+    (Cs) code point.
+
+    Lone surrogates are rejected because Python cannot UTF-8 encode them and
+    JavaScript would replace them with U+FFFD. Shared with plugins.py and
+    mirrored by lib/config.js hasForbiddenControls, so command argv and plugin
+    command permissions have one policy.
+    """
+
+    return any(unicodedata.category(char) in ("Cc", "Cf", "Cs") for char in value)
+
+
 def _optional_font_family(value: Any) -> str | None:
     """A Pango family name, or None to inherit. Empty means inherit."""
 
@@ -602,7 +615,7 @@ def _optional_font_family(value: Any) -> str | None:
         return None
     if len(value) > 100:
         raise ValidationError("font_family exceeds 100 characters")
-    if any(unicodedata.category(char) in ("Cc", "Cf") for char in value):
+    if has_forbidden_controls(value):
         raise ValidationError("font_family must contain only printable characters")
     return value
 
@@ -677,7 +690,7 @@ def _validate_options(widget_type: str, raw: Any) -> dict[str, Any]:
             for arg in value:
                 if not isinstance(arg, str) or not 1 <= len(arg) <= 512:
                     raise ValidationError("each command argument must be 1-512 characters")
-                if any(unicodedata.category(char) in ("Cc", "Cf") for char in arg):
+                if has_forbidden_controls(arg):
                     raise ValidationError("command arguments cannot contain control characters")
                 argv.append(arg)
             result[key] = argv

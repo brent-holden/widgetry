@@ -155,6 +155,8 @@ function problem(data, service, secret = 'token') {
         'sandboxed': ['On the desktop', "The Flatpak preview can't read your files; the desktop card can"],
         'no-plugin': ['Plugin not installed', 'Install it with widgetry plugin install'],
         'not-approved': ['Plugin changed', 'Review it again with widgetry plugin update'],
+        'command-not-approved': ['Command not approved',
+            'Approve it with widgetry plugin approve <id>'],
         'blocked': ['Redirect blocked', 'The plugin tried to leave its declared hosts'],
     };
     const [value, primary] = messages[error] ?? ['Error', `${service} failed`];

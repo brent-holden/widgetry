@@ -96,7 +96,9 @@ export class Desktop {
         this._actors = new Map();
         this._weather = new WeatherService(() => this._refreshType('weather'));
         this._providers = new Providers(type => this._refreshType(type));
-        this._online = new Online(type => this._refreshType(type));
+        this._online = new Online(type => this._refreshType(type), {
+            command: (argv, timeout) => this._providers.run(argv, timeout),
+        });
         this._art = new ArtLoader(() => this._refreshType('now_playing'));
         this._photoArt = new ArtLoader(() => {
             this._refreshType('photo');

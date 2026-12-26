@@ -319,11 +319,17 @@ class Online:
 
     def __init__(self, background: Any, fetch: Fetcher = http,
                  imap: Callable[..., Any] | None = None,
-                 provider: dict[str, Any] = OPEN_METEO):
+                 provider: dict[str, Any] = OPEN_METEO,
+                 command: Callable[[list[str], float], tuple[int, str]] | None = None):
         self._background = background
         self._fetch = fetch
         self._imap = imap or imap_status
         self._weather_provider = OPEN_METEO if provider is None else provider
+        if command is None:
+            from .providers import run_command
+
+            command = run_command
+        self._command = command
         self._pihole_sids: dict[str, str] = {}
         self._plugin_refresh: dict[str, int] = {}
 
@@ -639,12 +645,26 @@ class Online:
                 return _error(error)
             self._plugin_refresh[plugin_id] = manifest["refresh"]
             settings = plugins.effective_settings(manifest, options["settings"])
-            if manifest["source"]["type"] == "file":
-                raw = read_local(manifest["source"]["path"])
+            source = manifest["source"]
+            if source["type"] == "command":
+                from . import approvals
+
+                argv = source["argv"]
+                if not approvals.is_approved(approvals.plugin_id(plugin_id), argv):
+                    return _error("command-not-approved")
+                status, output = self._command(argv, 15)
+                if status != 0:
+                    return _error("bad-reply")
+                if source["format"] == "text":
+                    return {"manifest": manifest, "json": plugins.text_data(output),
+                            "updated_at": time.time()}
+                text = output
+            elif source["type"] == "file":
+                raw = read_local(source["path"])
                 if raw is None:
                     return _error("sandboxed" if sandboxed() else "no-file")
                 text = raw.decode("utf-8", errors="replace")
-                if manifest["source"]["format"] == "text":
+                if source["format"] == "text":
                     return {"manifest": manifest, "json": plugins.text_data(text), "updated_at": time.time()}
             else:
                 try:

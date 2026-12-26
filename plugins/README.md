@@ -1,7 +1,10 @@
 # Widgetry plugins
 
-A plugin is one `manifest.json`. It cannot run code: it declares where its
-data comes from and how the card shows it. Install one with
+A plugin is one `manifest.json`. It declares where its data comes from and
+how the card shows it. API 1 plugins cannot run code. API 2 plugins may also
+declare a static command, which runs only after you approve its exact
+argument list. Commands run on this computer with your user permissions: they
+can read your files and secrets and use the network. Install one with
 
 ```bash
 widgetry plugin install ./my-plugin/        # a folder or a manifest file
@@ -17,7 +20,7 @@ widgetry plugin install hacker-news         # a name from index.json
 | [crypto-price](crypto-price/manifest.json) | A coin's spot price (big value) | `api.coinbase.com` |
 | [status-file](status-file/manifest.json) | Lines your scripts write (list) | `~/.cache/widgetry-status.txt` |
 
-## Manifest (API 1)
+## Manifest (API 1 and API 2)
 
 ```json
 {
@@ -64,6 +67,32 @@ widgetry plugin install hacker-news         # a name from index.json
 - `{"type": "file", "path": "~/…", "format": "json"}`: a local JSON file
   (at most 1 MB). With `"format": "text"`, `data.text` is the text and
   `data.lines` its non-blank lines (up to 50).
+
+### API 2 command sources
+
+An API 2 manifest may declare up to four static commands and use one as its
+source:
+
+```json
+{
+  "api": 2,
+  "permissions": {"hosts": [], "files": [], "commands": [["my-script", "--json"]]},
+  "source": {"type": "command", "argv": ["my-script", "--json"], "format": "json"}
+}
+```
+
+- `permissions.commands`: up to 4 argv arrays; each has 1–16 arguments of
+  1–512 printable characters (no Unicode control/format characters).
+- `source.argv` must deep-equal one of those arrays. There is no
+  `{settings.*}` interpolation: the command is static.
+- `source.format` is `json` (default) or `text`, like a file source.
+- **Commands are not sandboxed.** An approved command runs on this computer
+  with your user permissions and can read your files and secrets and use the
+  network. Review the exact argv before approving it.
+- Review and approval are separate. After installing, run
+  `widgetry plugin approve <id>` to approve the exact argv. The command does
+  not run until then, and changing the argv requires a new approval. Removing
+  the plugin revokes its approval. Install/update never auto-approve.
 
 ### Views
 

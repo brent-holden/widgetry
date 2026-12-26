@@ -2,10 +2,13 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {approve, pluginApprovalId, revoke} from '../../gnome-extension/lib/approvals.js';
 import {liveModel} from '../../gnome-extension/lib/livecards.js';
 import {BLOCKED, Online} from '../../gnome-extension/lib/online.js';
-import {listPluginsSync, loadPlugin} from '../../gnome-extension/lib/plugins.js';
-import {assertEqual, describe, it} from './harness.js';
+import {
+    formatArgv, listPluginsSync, loadPlugin, permissionsChanged, reviewLines, validateManifest,
+} from '../../gnome-extension/lib/plugins.js';
+import {assert, assertEqual, describe, it} from './harness.js';
 import {sleep} from './helpers.js';
 
 const PROJECT = GLib.path_get_dirname(GLib.path_get_dirname(GLib.path_get_dirname(
@@ -103,6 +106,215 @@ async function withDirs(root, body) {
         }
     }
 }
+
+function commandManifest() {
+    const argv = ['my-script', '--json'];
+    return {
+        api: 2,
+        id: 'command-demo',
+        name: 'Command Demo',
+        description: '',
+        version: '1.0.0',
+        author: '',
+        homepage: '',
+        icon: 'application-x-addon-symbolic',
+        refresh: 600,
+        permissions: {hosts: [], files: [], commands: [argv]},
+        settings: [],
+        source: {type: 'command', argv, format: 'json'},
+        view: {layout: 'big', value: '{data.value}'},
+    };
+}
+
+function throwsPlugin(fn) {
+    try {
+        fn();
+    } catch (error) {
+        return error.message;
+    }
+    return null;
+}
+
+async function until(predicate) {
+    for (let i = 0; i < 100 && !predicate(); i++)
+        await sleep(10);
+}
+
+describe('plugin API 2', () => {
+    it('accepts a declared command and rejects API 1 command permissions', () => {
+        const manifest = validateManifest(commandManifest());
+        assertEqual(manifest.permissions.commands, [['my-script', '--json']]);
+        assertEqual(manifest.source, {type: 'command', argv: ['my-script', '--json'], format: 'json'});
+        const review = reviewLines(manifest);
+        assertEqual(review.includes('Runs: ["my-script","--json"]'), true);
+        assertEqual(review.includes('Runs on this computer with your user permissions.'), true);
+        assertEqual(review.includes('It can read your files and secrets and use the network.'), true);
+        assertEqual(review.some(line => /^May (contact|read)/.test(line) || line.includes('cannot')), false);
+        assertEqual(formatArgv(['tool', '--opt value']), '["tool","--opt value"]');
+        assertEqual(formatArgv(['a\u2028b']), '["a\\u2028b"]');
+        assertEqual(permissionsChanged(null, manifest), true);
+        assertEqual(permissionsChanged(manifest, manifest), false);
+
+        const api1 = commandManifest();
+        api1.api = 1;
+        assertEqual(throwsPlugin(() => validateManifest(api1)),
+            'permissions may only list hosts and files');
+        const api1Empty = commandManifest();
+        api1Empty.api = 1;
+        api1Empty.permissions = {hosts: [], files: [], commands: []};
+        assertEqual(throwsPlugin(() => validateManifest(api1Empty)),
+            'permissions may only list hosts and files');
+        const api1Source = commandManifest();
+        api1Source.api = 1;
+        api1Source.permissions = {hosts: [], files: []};
+        api1Source.source = {type: 'command', argv: ['my-script', '--json'], format: 'json'};
+        assertEqual(throwsPlugin(() => validateManifest(api1Source)),
+            'source.type must be http-json or file');
+        const api2Empty = commandManifest();
+        api2Empty.permissions = {hosts: ['example.com'], files: [], commands: []};
+        api2Empty.source = {type: 'http-json', url: 'https://example.com/data'};
+        assertEqual(validateManifest(api2Empty).permissions.commands, []);
+    });
+
+    it('rejects undeclared or malformed command argv', () => {
+        const notListed = commandManifest();
+        notListed.permissions.commands = [['other']];
+        assertEqual(throwsPlugin(() => validateManifest(notListed)),
+            'source.argv must be one of permissions.commands');
+        const tooMany = commandManifest();
+        tooMany.permissions.commands = [['my-script', '--json'], ['a'], ['b'], ['c'], ['d']];
+        assertEqual(throwsPlugin(() => validateManifest(tooMany)),
+            'permissions.commands must be up to 4 argument lists');
+        const empty = commandManifest();
+        empty.permissions.commands = [[]];
+        assertEqual(throwsPlugin(() => validateManifest(empty)),
+            'each command must be 1-16 arguments');
+        const tooManyArgs = commandManifest();
+        tooManyArgs.permissions.commands = [Array.from({length: 17}, (_unused, i) => `a${i}`)];
+        assertEqual(throwsPlugin(() => validateManifest(tooManyArgs)),
+            'each command must be 1-16 arguments');
+        const emptyArg = commandManifest();
+        emptyArg.permissions.commands = [['x', '']];
+        assertEqual(throwsPlugin(() => validateManifest(emptyArg)),
+            'command arguments must be 1-512 printable characters');
+        const notAList = commandManifest();
+        notAList.permissions.commands = 'my-script';
+        assertEqual(throwsPlugin(() => validateManifest(notAList)),
+            'permissions.commands must be up to 4 argument lists');
+        const unknownType = commandManifest();
+        unknownType.source = {type: 'carrier-pigeon'};
+        assertEqual(throwsPlugin(() => validateManifest(unknownType)),
+            'source.type must be http-json, file or command');
+        for (const char of ['\u00ad', '\u061c', '\u180e', '\u200b', '\u202e', '\ufeff', '\ud800']) {
+            const bad = commandManifest();
+            bad.permissions.commands = [['x', `a${char}b`]];
+            bad.source.argv = ['x', `a${char}b`];
+            assertEqual(throwsPlugin(() => validateManifest(bad)),
+                'command arguments must be 1-512 printable characters');
+        }
+    });
+
+    it('runs an approved command source and never spawns before approval', async () => {
+        const root = sandbox('hacker-news');
+        const manifest = commandManifest();
+        const argv = manifest.source.argv;
+        await withDirs(root, async () => {
+            installManifest(root, 'command-demo', manifest);
+            const calls = [];
+            const online = new Online(() => {}, {
+                command: (received, timeout) => {
+                    calls.push([received, timeout]);
+                    return Promise.resolve([0, '{"value":42}']);
+                },
+            });
+            const widget = {
+                id: 'command-widget', type: 'plugin', refresh: 600,
+                options: {plugin: 'command-demo', settings: {}},
+            };
+            online.data(widget);
+            for (let i = 0; i < 50 && !online.data(widget); i++)
+                await sleep(10);
+            assertEqual(online.data(widget).error, 'command-not-approved');
+            assertEqual(calls, []);
+            const problem = liveModel('plugin', widget.options, new Date(),
+                online.data(widget), '24h');
+            assertEqual([problem.value, problem.primary],
+                ['Command not approved', 'Approve it with widgetry plugin approve <id>']);
+
+            assert(approve(pluginApprovalId('command-demo'), argv));
+            online.refresh(widget);
+            online.data(widget);
+            for (let i = 0; i < 50 && !online.data(widget)?.manifest; i++)
+                await sleep(10);
+            const data = online.data(widget);
+            assertEqual(data.json, {value: 42});
+            assertEqual(calls, [[argv, 15]]);
+            // Cached reads do not spawn; an explicit refresh runs once more.
+            for (let i = 0; i < 3; i++)
+                assertEqual(online.data(widget).json, {value: 42});
+            assertEqual(calls, [[argv, 15]]);
+            online.refresh(widget);
+            online.data(widget);
+            for (let i = 0; i < 50 && calls.length < 2; i++)
+                await sleep(10);
+            assertEqual(calls, [[argv, 15], [argv, 15]]);
+            online.destroy();
+            revoke(pluginApprovalId('command-demo'));
+        });
+    });
+
+    it('keeps approval across same-argv updates and requires it for a changed argv', async () => {
+        const root = sandbox('hacker-news');
+        const manifest = commandManifest();
+        const argv = manifest.source.argv;
+        await withDirs(root, async () => {
+            installManifest(root, 'command-demo', manifest);
+            const calls = [];
+            const online = new Online(() => {}, {
+                command: (received, timeout) => {
+                    calls.push([received, timeout]);
+                    return Promise.resolve([0, '{"value":42}']);
+                },
+            });
+            const widget = {
+                id: 'command-update', type: 'plugin', refresh: 600,
+                options: {plugin: 'command-demo', settings: {}},
+            };
+            assert(approve(pluginApprovalId('command-demo'), argv));
+            online.data(widget);
+            await until(() => online.data(widget)?.json);
+            assertEqual(calls, [[argv, 15]]);
+
+            // A metadata-only update keeps the exact-argv grant.
+            const updated = commandManifest();
+            updated.name = 'Command Demo 2';
+            updated.version = '1.1.0';
+            installManifest(root, 'command-demo', updated);
+            online.refresh(widget);
+            online.data(widget);
+            await until(() => calls.length === 2);
+            assertEqual(calls, [[argv, 15], [argv, 15]]);
+
+            // A different argv is a different capability: no spawn until
+            // it is approved on its own.
+            const changed = commandManifest();
+            changed.permissions.commands = [argv, ['other', '--flag']];
+            changed.source = {type: 'command', argv: ['other', '--flag'], format: 'json'};
+            installManifest(root, 'command-demo', changed);
+            online.refresh(widget);
+            online.data(widget);
+            await until(() => online.data(widget)?.error === 'command-not-approved');
+            assertEqual(calls.length, 2);
+            assert(approve(pluginApprovalId('command-demo'), ['other', '--flag']));
+            online.refresh(widget);
+            online.data(widget);
+            await until(() => calls.length === 3);
+            assertEqual(calls[2], [['other', '--flag'], 15]);
+            online.destroy();
+            revoke(pluginApprovalId('command-demo'));
+        });
+    });
+});
 
 describe('plugins on the desktop', () => {
     it('loads only plugins whose review still matches', async () => {

@@ -1,4 +1,4 @@
-// Community widgets: declarative plugins (API 1). Mirrors widgetry/plugins.py
+// Community widgets: declarative plugins (API 2). Mirrors widgetry/plugins.py
 // (models use this side's camelCase keys, e.g. headlineDetail)
 // (tests/test_plugins.py requires the two to agree): manifest checks,
 // templates, settings, the source address and the card model. Installing
@@ -7,9 +7,10 @@
 
 import GLib from 'gi://GLib';
 
+import {hasForbiddenControls} from './config.js';
 import {readTextAsync} from './io.js';
 
-export const API = 1;
+export const API = 2;
 export const MAX_MANIFEST = 64 * 1024;
 const MAX_TEXT = 200;
 const MAX_ROWS = 10;
@@ -30,6 +31,41 @@ const isObject = value => value !== null && typeof value === 'object' && !Array.
 const isInt = value => Number.isInteger(value);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f]/;
+
+// Structural equality for JSON values (permissions and sources).
+function jsonEqual(a, b) {
+    if (a === b)
+        return true;
+    if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object')
+        return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+            a.every((item, index) => jsonEqual(item, b[index]));
+    }
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    return aKeys.length === bKeys.length &&
+        aKeys.every(key => Object.hasOwn(b, key) && jsonEqual(a[key], b[key]));
+}
+
+function commandArgv(value, what) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > 16)
+        throw new PluginError(`${what} must be 1-16 arguments`);
+    return value.map(arg => {
+        const length = typeof arg === 'string' ? [...arg].length : 0;
+        if (typeof arg !== 'string' || length < 1 || length > 512 || hasForbiddenControls(arg))
+            throw new PluginError('command arguments must be 1-512 printable characters');
+        return arg;
+    });
+}
+
+// JSON with ASCII escapes, so argument boundaries are unambiguous and the
+// review stays on one line (U+2028/U+2029 and other non-ASCII are escaped).
+// Matches Python's json.dumps(..., separators=(",", ":")).
+export function formatArgv(argv) {
+    return JSON.stringify(argv).replace(/[\u007f-\uffff]/g, char =>
+        `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
 
 // -- Templates ----------------------------------------------------------------
 function splitTemplate(template) {
@@ -275,8 +311,10 @@ export function validateManifest(raw) {
         refresh: integer(raw.refresh ?? 600, 'refresh', 60, 86400),
     };
     const permissions = raw.permissions ?? {};
-    if (!isObject(permissions) || Object.keys(permissions).some(key => key !== 'hosts' && key !== 'files'))
-        throw new PluginError('permissions may only list hosts and files');
+    const allowed = api >= 2 ? ['hosts', 'files', 'commands'] : ['hosts', 'files'];
+    if (!isObject(permissions) || Object.keys(permissions).some(key => !allowed.includes(key)))
+        throw new PluginError(api >= 2 ? 'permissions may only list hosts, files and commands'
+            : 'permissions may only list hosts and files');
     const hosts = permissions.hosts ?? [];
     const files = permissions.files ?? [];
     if (!Array.isArray(hosts) || hosts.length > 8 || !hosts.every(host => typeof host === 'string' && HOST_RE.test(host)))
@@ -284,6 +322,12 @@ export function validateManifest(raw) {
     if (!Array.isArray(files) || files.length > 8)
         throw new PluginError('permissions.files must be up to 8 paths');
     manifest.permissions = {hosts: [...hosts], files: files.map(localPath)};
+    if (api >= 2) {
+        const commands = permissions.commands === undefined ? [] : permissions.commands;
+        if (!Array.isArray(commands) || commands.length > 4)
+            throw new PluginError('permissions.commands must be up to 4 argument lists');
+        manifest.permissions.commands = commands.map(argv => commandArgv(argv, 'each command'));
+    }
 
     const settings = raw.settings ?? [];
     if (!Array.isArray(settings) || settings.length > 12)
@@ -318,8 +362,18 @@ export function validateManifest(raw) {
         if (format !== 'json' && format !== 'text')
             throw new PluginError('source.format must be json or text');
         manifest.source = {type: 'file', path: source.path, format};
+    } else if (api >= 2 && source.type === 'command') {
+        const argv = commandArgv(source.argv, 'source.argv');
+        if (!manifest.permissions.commands.some(entry => jsonEqual(entry, argv)))
+            throw new PluginError('source.argv must be one of permissions.commands');
+        const format = source.format === undefined ? 'json' : source.format;
+        if (format !== 'json' && format !== 'text')
+            throw new PluginError('source.format must be json or text');
+        // Static argv only: no {settings.*} interpolation for commands.
+        manifest.source = {type: 'command', argv: [...argv], format};
     } else {
-        throw new PluginError('source.type must be http-json or file');
+        throw new PluginError(api >= 2 ? 'source.type must be http-json, file or command'
+            : 'source.type must be http-json or file');
     }
 
     const view = raw.view;
@@ -373,6 +427,159 @@ export function parseManifest(text) {
         throw new PluginError(`the manifest is not valid JSON: ${error.message}`);
     }
     return validateManifest(raw);
+}
+
+// Python's str()/repr() for the JSON values an index may carry. JSON.parse
+// loses the literal form of numbers (1.0 becomes 1), so Python's parse_index
+// normalizes integral floats the same way.
+function normalizeExponent(text) {
+    return text.replace(/e([+-])(\d)$/, 'e$10$2');
+}
+
+function pythonNumber(value) {
+    if (!Number.isFinite(value))
+        return String(value);
+    if (Number.isInteger(value)) {
+        // BigInt gives the exact integer a Python float converts to, even for
+        // 1e20 and beyond; String() would use exponent notation instead.
+        try {
+            return BigInt(value).toString();
+        } catch (_error) {
+            return String(value);
+        }
+    }
+    const magnitude = Math.abs(value);
+    if (magnitude !== 0 && magnitude < 1e-4)
+        return normalizeExponent(value.toExponential());
+    return normalizeExponent(String(value));
+}
+
+// Python's str.isprintable(): everything except Other (Cc/Cf/Cs/Co/Cn) and
+// separators other than the ASCII space.
+function pythonPrintable(char) {
+    if (char === ' ')
+        return true;
+    return !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u.test(char);
+}
+
+function pythonEscape(char) {
+    const code = char.codePointAt(0);
+    if (char === '\n')
+        return '\\n';
+    if (char === '\r')
+        return '\\r';
+    if (char === '\t')
+        return '\\t';
+    if (pythonPrintable(char))
+        return char;
+    if (code <= 0xff)
+        return `\\x${code.toString(16).padStart(2, '0')}`;
+    if (code <= 0xffff)
+        return `\\u${code.toString(16).padStart(4, '0')}`;
+    return `\\U${code.toString(16).padStart(8, '0')}`;
+}
+
+function pythonQuote(text) {
+    const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
+    let out = quote;
+    for (const char of text) {
+        if (char === '\\')
+            out += '\\\\';
+        else if (char === quote)
+            out += `\\${char}`;
+        else
+            out += pythonEscape(char);
+    }
+    return `${out}${quote}`;
+}
+
+function pythonRepr(value) {
+    if (typeof value === 'string')
+        return pythonQuote(value);
+    if (value === null)
+        return 'None';
+    if (value === true)
+        return 'True';
+    if (value === false)
+        return 'False';
+    if (typeof value === 'number')
+        return pythonNumber(value);
+    if (Array.isArray(value))
+        return `[${value.map(pythonRepr).join(', ')}]`;
+    if (isObject(value)) {
+        return `{${Object.entries(value).map(([key, item]) =>
+            `${pythonQuote(key)}: ${pythonRepr(item)}`).join(', ')}}`;
+    }
+    return String(value);
+}
+
+function pythonStr(value) {
+    return typeof value === 'string' ? value : pythonRepr(value);
+}
+
+function codePoints(text, maximum) {
+    return [...text].slice(0, maximum).join('');
+}
+
+export function parseIndex(text) {
+    let raw;
+    try {
+        raw = JSON.parse(text);
+    } catch (_error) {
+        throw new PluginError('the plugin index is not valid JSON');
+    }
+    if (!isObject(raw) || raw.format !== 'widgetry-plugin-index' ||
+            !(raw.version === 1 || raw.version === true))
+        throw new PluginError('not a Widgetry plugin index');
+    const result = [];
+    const items = raw.plugins === undefined ? [] : raw.plugins;
+    if (!Array.isArray(items))
+        throw new PluginError('not a Widgetry plugin index');
+    for (const item of items) {
+        if (isObject(item) && typeof item.id === 'string' && ID_RE.test(item.id) &&
+                typeof item.manifest === 'string' && /^https?:\/\//.test(item.manifest)) {
+            result.push({
+                id: item.id,
+                name: codePoints(pythonStr(item.name === undefined ? item.id : item.name), 60),
+                description: codePoints(
+                    pythonStr(item.description === undefined ? '' : item.description), MAX_TEXT),
+                manifest: item.manifest,
+                sha256: pythonStr(item.sha256 === undefined ? '' : item.sha256),
+            });
+        }
+    }
+    return result;
+}
+
+// The review text shown by the CLI and preferences. Mirrors review_lines().
+export function reviewLines(manifest) {
+    const lines = [`${manifest.name} ${manifest.version}` +
+        (manifest.author ? ` by ${manifest.author}` : '')];
+    if (manifest.description)
+        lines.push(manifest.description);
+    const source = manifest.source;
+    if (source.type === 'command') {
+        lines.push(`Runs: ${formatArgv(source.argv)}`);
+        lines.push('Runs on this computer with your user permissions.');
+        lines.push('It can read your files and secrets and use the network.');
+        lines.push(`Refreshes at most every ${manifest.refresh} s.`);
+        return lines;
+    }
+    if (source.type === 'http-json')
+        lines.push(`Fetches: ${source.url}`);
+    else
+        lines.push(`Reads: ${source.path} (${source.format})`);
+    lines.push(`May contact: ${manifest.permissions.hosts.join(', ') || 'nothing'}`);
+    lines.push(`May read: ${manifest.permissions.files.join(', ') || 'no files'}`);
+    lines.push(`Refreshes at most every ${manifest.refresh} s. It cannot run commands.`);
+    return lines;
+}
+
+// True when a re-review must show different access. commands is part of the
+// permission set for API 2.
+export function permissionsChanged(old, now) {
+    return old === null || old === undefined ||
+        !jsonEqual(old.permissions, now.permissions) || !jsonEqual(old.source, now.source);
 }
 
 // -- Settings, addresses and the card ----------------------------------------
@@ -490,6 +697,11 @@ function check(id, manifestText, grantsText) {
     } catch (_error) {
         return {manifest: null, error: 'bad-reply'};
     }
+}
+
+// The CLI uses the same review check as loadPlugin.
+export function checkPlugin(id, manifestText, grantsText) {
+    return check(id, manifestText, grantsText);
 }
 
 // {manifest, error}: error is no-plugin, not-approved or bad-reply.

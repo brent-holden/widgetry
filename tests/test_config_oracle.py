@@ -160,6 +160,18 @@ CORPUS = [
         "interfaces": ["eth0\n"]}))),
     ("network interface number", _with(_w(type_="network", options={
         "interfaces": [3]}))),
+    # Shared command-argv policy: one code point per case.
+    ("command argv ascii", _with(_w(type_="command", options={"argv": ["printf", "hello"]}))),
+    ("command argv soft hyphen", _with(_w(type_="command", options={"argv": ["printf", "a­b"]}))),
+    ("command argv arabic letter mark", _with(_w(type_="command", options={"argv": ["printf", "a؜b"]}))),
+    ("command argv mongolian vowel separator", _with(_w(type_="command", options={
+        "argv": ["printf", "a᠎b"]}))),
+    ("command argv zero width space", _with(_w(type_="command", options={"argv": ["printf", "a​b"]}))),
+    ("command argv bidi override", _with(_w(type_="command", options={"argv": ["printf", "a‮b"]}))),
+    ("command argv bom", _with(_w(type_="command", options={"argv": ["printf", "a﻿b"]}))),
+    ("command argv lone surrogate", _with(_w(type_="command", options={"argv": ["printf", "a\ud800b"]}))),
+    ("command argv 512 astral", _with(_w(type_="command", options={"argv": ["😀" * 512]}))),
+    ("command argv 513 astral", _with(_w(type_="command", options={"argv": ["😀" * 513]}))),
 ]
 
 # Known gap, not in the corpus: JSON cannot tell 2 from 2.0 in GJS, so

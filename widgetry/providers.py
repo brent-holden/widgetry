@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import subprocess
 import threading
@@ -54,18 +55,84 @@ def _command_result(argv: list[str], timeout: float) -> dict[str, Any]:
 
 
 def run_command(argv: list[str], timeout: float = COMMAND_TIMEOUT) -> tuple[int, str]:
-    """Run argv without a shell; return (exit status, stdout) or (-1, "")."""
+    """Run argv without a shell; return (exit status, stdout) or (-1, "").
+
+    stdout is captured only up to ``MAX_OUTPUT`` bytes. A process that writes
+    more is killed and reported as -1, matching the GJS runner; stderr is
+    discarded so it cannot grow memory without bound.
+    """
 
     if os.environ.get("WIDGETRY_NO_HOST_ACCESS") or shutil.which(argv[0]) is None:
         return -1, ""
     try:
-        completed = subprocess.run(
-            argv, capture_output=True, timeout=timeout, check=False,
+        process = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             env={**os.environ, "LC_ALL": "C"},
+            bufsize=0,
         )
     except (OSError, subprocess.SubprocessError):
         return -1, ""
-    return completed.returncode, completed.stdout[:MAX_OUTPUT].decode("utf-8", "replace")
+
+    chunks = bytearray()
+    status = -1
+    deadline = time.monotonic() + timeout
+
+    def kill() -> None:
+        try:
+            process.kill()
+        except OSError:
+            pass
+
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                kill()
+                break
+            readable, _, _ = select.select([process.stdout], [], [], min(remaining, 0.1))
+            if not readable:
+                continue
+            try:
+                chunk = os.read(process.stdout.fileno(), 65536)
+            except OSError:
+                chunk = b""
+            if not chunk:
+                # EOF: the child may have closed stdout but still be running
+                # (a shell "exit" or a daemon), so wait only until the same
+                # deadline rather than blocking forever.
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    kill()
+                    break
+                try:
+                    status = process.wait(timeout=remaining)
+                    if status < 0:  # killed by a signal, like JS's get_if_exited()
+                        status = -1
+                except subprocess.TimeoutExpired:
+                    kill()
+                    status = -1
+                break
+            room = MAX_OUTPUT - len(chunks)
+            if len(chunk) > room:
+                chunks.extend(chunk[:room])
+                kill()
+                break
+            chunks.extend(chunk)
+    finally:
+        # Bounded even if the child is unkillable: never hang the worker.
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            kill()
+            try:
+                process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
+        if process.stdout is not None:
+            process.stdout.close()
+    return status, bytes(chunks).decode("utf-8", "replace")
 
 
 class Background:
@@ -410,7 +477,12 @@ class Providers:
 
         self.background = Background(on_update, dispatch)
         self.netperf = NetPerf(self.background)
-        self.online = Online(self.background)
+        self.online = Online(self.background, command=self.run)
+
+    def run(self, argv: list[str], timeout: float = COMMAND_TIMEOUT) -> tuple[int, str]:
+        """The bounded, shell-free runner shared with Command widgets."""
+
+        return run_command(argv, timeout)
 
     def command(self, widget: Any) -> dict[str, Any] | None:
         from . import approvals

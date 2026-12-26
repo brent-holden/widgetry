@@ -12,7 +12,7 @@ import {approve, isApproved} from '../lib/approvals.js';
 import {ACCENTS, LIST_OPTIONS, MAX_LIST_ITEMS, SIZE_WIDTHS, TEXT_PATTERNS} from '../lib/config.js';
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
-import {effectiveSettings, listPluginsSync, textSettingOk} from '../lib/plugins.js';
+import {effectiveSettings, formatArgv, listPluginsSync, textSettingOk} from '../lib/plugins.js';
 import {readTextAsync} from '../lib/io.js';
 import {formatFixed, parseNetworkInterfaces} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -571,7 +571,14 @@ function pluginRows(widget, ctx) {
     const manifest = available.find(item => item.id === current);
     if (!manifest)
         return rows;
-    const source = manifest.source.type === 'http-json' ? `Fetches ${manifest.source.url}` : `Reads ${manifest.source.path}`;
+    let source;
+    if (manifest.source.type === 'http-json')
+        source = `Fetches ${manifest.source.url}`;
+    else if (manifest.source.type === 'file')
+        source = `Reads ${manifest.source.path}`;
+    else
+        source = `Runs ${formatArgv(manifest.source.argv)}; runs with your user permissions ` +
+            'and can read your files and secrets and use the network';
     const about = new Adw.ActionRow({use_markup: false, subtitle_lines: 4});
     // Set after use_markup: addresses contain "&".
     about.set_title(`${manifest.name} ${manifest.version}`);

@@ -333,7 +333,7 @@ export const OPTION_SPEC = {
         ],
     },
     plugin: {
-        description: 'Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch from the hosts and read the files it declares, and cannot run commands.',
+        description: 'Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch the hosts and read the files it declares. API 2 plugins may also run a declared command with your user permissions after approval; commands can read your files and secrets and use the network.',
         rows: [{key: 'plugin', keys: ['plugin', 'settings'], kind: 'plugin', label: 'Plugin'}],
     },
     radar: {
