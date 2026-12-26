@@ -7,6 +7,10 @@
 #   tests/shell/run.sh        exit 0 pass, 1 failure, 77 skipped (GNOME Shell
 #                             exited before loading any extension)
 #
+# WIDGETRY_HARNESS_MONITORS=2 adds a second 1024x768 virtual monitor beside
+# the default 1280x800 one and runs the dual-monitor placement/overview checks.
+# The default stays one monitor.
+#
 # Nothing touches the real session: HOME and XDG directories are temporary,
 # GSettings uses a keyfile there, the session and system buses are private
 # and activate no services, and WIDGETRY_NO_HOST_ACCESS /
@@ -21,7 +25,16 @@ UUID="widgetry@brent-holden.github.io"
 HELPER="helper@widgetry.test"
 ARTEFACTS="${WIDGETRY_HARNESS_OUT:-$ROOT/dist/phase0a/harness}"
 STARTUP_SECONDS="${WIDGETRY_HARNESS_STARTUP_SECONDS:-45}"
+MONITORS="${WIDGETRY_HARNESS_MONITORS:-1}"
 CEILING_MS=16
+
+case "$MONITORS" in
+    1|2) ;;
+    *)
+        echo "WIDGETRY_HARNESS_MONITORS must be 1 or 2 (got '$MONITORS')" >&2
+        exit 1
+        ;;
+esac
 
 skip() {
     echo "SKIP: $*" >&2
@@ -56,6 +69,7 @@ cp -r "$ROOT/tests/shell/$HELPER" "$XDG_DATA_HOME/gnome-shell/extensions/"
 mkdir -p "$XDG_CONFIG_HOME/widgetry" "$XDG_CACHE_HOME/widgetry/weather" "$XDG_CONFIG_HOME/glib-2.0/settings"
 cp "$ROOT/tests/shell/config.json" "$XDG_CONFIG_HOME/widgetry/config.json"
 cp "$ROOT/tests/shell/extra-config.json" "$WORK/extra-config.json"
+cp "$ROOT/tests/shell/dual-monitor-config.json" "$WORK/dual-monitor-config.json"
 python3 - "$XDG_CACHE_HOME/widgetry/weather/59.910_10.750_celsius.json" <<'PY'
 import json, sys, time
 day = [{"date": time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400 * n)),
@@ -86,6 +100,8 @@ export GSETTINGS_BACKEND=keyfile NO_AT_BRIDGE=1 GTK_A11Y=none
 export WIDGETRY_DEBUG_TIMING=0
 export HELPER_OUT="$WORK/out"
 export HELPER_EXTRA_CONFIG="$WORK/extra-config.json"
+export HELPER_DUAL_CONFIG="$WORK/dual-monitor-config.json"
+export HELPER_MONITORS="$MONITORS"
 export WIDGETRY_TEST=1 WIDGETRY_PREFS_PROBE="$WORK/out/prefs-probe.json"
 SERVICES="$WORK/services"
 mkdir -p "$SERVICES"
@@ -105,6 +121,9 @@ start_private_buses "$WORK" "$SERVICES" || skip "could not start a private D-Bus
 
 # 4. Run the Shell; the helper ends it.
 command=(timeout 90 gnome-shell --headless --wayland --no-x11 --virtual-monitor 1280x800)
+if [[ "$MONITORS" == 2 ]]; then
+    command+=(--virtual-monitor 1024x768)
+fi
 if [[ "${WIDGETRY_HARNESS_UNSHARE:-}" == 1 ]]; then
     command=(unshare -rn "${command[@]}")
 fi

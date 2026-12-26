@@ -1,0 +1,78 @@
+{
+ "schema_version": 1,
+ "appearance": {
+  "theme": "dark",
+  "accent": "teal",
+  "scale": 0.75,
+  "opacity": 0.9,
+  "blur": true
+ },
+ "widgets": [
+  {
+   "id": "d-note-0",
+   "type": "note",
+   "title": "Monitor 0 Note",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 24,
+   "width": 160,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "text": "Monitor 0",
+    "align": "left"
+   }
+  },
+  {
+   "id": "d-clock-0",
+   "type": "clock",
+   "title": "Monitor 0 Clock",
+   "monitor": 0,
+   "anchor": "bottom-left",
+   "x": 24,
+   "y": 24,
+   "width": 160,
+   "refresh": 1,
+   "enabled": true,
+   "options": {
+    "show_date": true,
+    "show_seconds": false,
+    "time_format": "24-hour"
+   }
+  },
+  {
+   "id": "d-note-1",
+   "type": "note",
+   "title": "Monitor 1 Note",
+   "monitor": 1,
+   "anchor": "top-left",
+   "x": 24,
+   "y": 24,
+   "width": 160,
+   "refresh": 2,
+   "enabled": true,
+   "options": {
+    "text": "Monitor 1",
+    "align": "left"
+   }
+  },
+  {
+   "id": "d-clock-1",
+   "type": "clock",
+   "title": "Monitor 1 Clock",
+   "monitor": 1,
+   "anchor": "bottom-right",
+   "x": 24,
+   "y": 24,
+   "width": 160,
+   "refresh": 1,
+   "enabled": true,
+   "options": {
+    "show_date": true,
+    "show_seconds": false,
+    "time_format": "24-hour"
+   }
+  }
+ ]
+}

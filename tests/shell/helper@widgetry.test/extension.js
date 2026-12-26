@@ -12,7 +12,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const UUID = 'widgetry@brent-holden.github.io';
 const ACTIVE = 1; // ExtensionState.ACTIVE (ENABLED before GNOME 45)
-const MONITOR = {width: 1280, height: 800};
+const EXPECTED_MONITORS = Math.max(1,
+    Number.parseInt(GLib.getenv('HELPER_MONITORS') ?? '1', 10) || 1);
 const TIMING_WINDOW_MS = 10000;
 // Expected layouts per widget type. Some depend on the host's hardware
 // (battery, thermal zones, GPU) or on how far loading has got.
@@ -210,28 +211,87 @@ class FakeConfigurator {
     }
 }
 
+function monitorIndex(widget) {
+    const count = Main.layoutManager.monitors?.length ?? 0;
+    const requested = Math.max(0, Math.trunc(Number(widget.monitor) || 0));
+    return Math.min(requested, Math.max(0, count - 1));
+}
+
+function sameMonitor(a, b) {
+    return a && b && a.x === b.x && a.y === b.y &&
+        a.width === b.width && a.height === b.height;
+}
+
+function checkEntry(entry, stage, context) {
+    const {background, monitors, scale, placements} = context;
+    const {actor, widget, model} = entry;
+    const name = `${stage} ${widget.id} (${widget.type})`;
+    if (!check(model, `${name}: no model`))
+        return;
+    check(LAYOUTS[widget.type].includes(model.layout), `${name}: layout ${model.layout}`);
+    check(typeof model.title === 'string' && model.title.length > 0, `${name}: empty title`);
+    for (const bad of badStrings(model))
+        check(false, `${name}: ${bad}`);
+    check(actor.get_parent() === background, `${name}: not in the background group`);
+    const [width, height] = actor.get_size();
+    check(width > 0 && height > 0, `${name}: size ${width}x${height}`);
+
+    // A visible rotating stack member is positioned with its leader's
+    // monitor and width (scene.stackPlacements), not its own config fields.
+    const stacked = placements?.get(widget.id) ?? null;
+    const index = stacked
+        ? Math.min(Math.max(0, Math.trunc(Number(stacked.monitor) || 0)),
+            Math.max(0, monitors.length - 1))
+        : monitorIndex(widget);
+    const monitor = monitors[index];
+    if (!check(Boolean(monitor), `${name}: no monitor ${index}`))
+        return;
+    check(sameMonitor(entry.monitor, monitor),
+        `${name}: assigned to monitor ${entry.monitor?.index}, expected ${index}`);
+    const cardX = monitor.x + entry.cardX;
+    const cardY = monitor.y + entry.cardY;
+    const cardWidth = stacked ? stacked.width : widget.width * scale;
+    const cardHeight = stacked ? stacked.height : entry.height * scale;
+    // The actor also contains the shadow margin, which is intentionally
+    // allowed to hang past a monitor edge (for example a bottom-right
+    // x=0,y=0 card). Check the visible card body instead of the full actor.
+    check(cardX >= monitor.x - 1 && cardY >= monitor.y - 1 &&
+        cardX + cardWidth <= monitor.x + monitor.width + 1 &&
+        cardY + cardHeight <= monitor.y + monitor.height + 1,
+    `${name}: card body ${cardWidth}x${cardHeight}+${cardX}+${cardY} is outside ` +
+        `monitor ${index} (${monitor.x},${monitor.y} ${monitor.width}x${monitor.height})`);
+    const area = Main.layoutManager.getWorkAreaForMonitor(index);
+    check(cardX >= area.x - 1 && cardY >= area.y - 1 &&
+        cardX + cardWidth <= area.x + area.width + 1 &&
+        cardY + cardHeight <= area.y + area.height + 1,
+    `${name}: card ${cardWidth}x${cardHeight}+${cardX}+${cardY} is outside ` +
+        `monitor ${index}'s work area (${area.x},${area.y} ${area.width}x${area.height})`);
+}
+
 function checkEntries(stage) {
-    const background = Main.layoutManager._backgroundGroup;
-    for (const entry of entries()) {
-        const {actor, widget, model} = entry;
-        const name = `${stage} ${widget.id} (${widget.type})`;
-        if (!check(model, `${name}: no model`))
-            continue;
-        check(LAYOUTS[widget.type].includes(model.layout), `${name}: layout ${model.layout}`);
-        check(typeof model.title === 'string' && model.title.length > 0, `${name}: empty title`);
-        for (const bad of badStrings(model))
-            check(false, `${name}: ${bad}`);
-        check(actor.get_parent() === background, `${name}: not in the background group`);
-        const [x, y] = actor.get_position();
-        const [width, height] = actor.get_size();
-        check(width > 0 && height > 0, `${name}: size ${width}x${height}`);
-        check(x >= 0 && y >= 0 && x + width <= MONITOR.width && y + height <= MONITOR.height,
-            `${name}: ${width}x${height}+${x}+${y} is outside the monitor`);
-    }
+    const context = {
+        background: Main.layoutManager._backgroundGroup,
+        monitors: Main.layoutManager.monitors || [],
+        scale: desktop()?._config?.appearance?.scale ?? 1,
+        placements: desktop()?._stackPlacements ?? null,
+    };
+    for (const entry of entries())
+        checkEntry(entry, stage, context);
 }
 
 async function run() {
     await waitForStartup();
+    const monitors = Main.layoutManager.monitors || [];
+    const monitorInfo = monitors.map((monitor, index) => {
+        const area = Main.layoutManager.getWorkAreaForMonitor(index);
+        return {
+            index, x: monitor.x, y: monitor.y, width: monitor.width, height: monitor.height,
+            workArea: {x: area.x, y: area.y, width: area.width, height: area.height},
+        };
+    });
+    log(`monitors ${JSON.stringify(monitorInfo)}`);
+    check(monitors.length === EXPECTED_MONITORS,
+        `expected ${EXPECTED_MONITORS} Meta monitor(s), have ${monitors.length}`);
     const extension = Main.extensionManager.lookup(UUID);
     check(extension?.state === ACTIVE, `Widgetry state is ${extension?.state}, error ${extension?.error}`);
     const config = readConfig();
@@ -309,6 +369,8 @@ async function run() {
 
     await stackTurning();
     await extraCoverage();
+    await overviewVisibility();
+    await dualMonitorPlacement();
     configStamp = fileStamp(configPath); // the helper's last write
 
     if (GLib.getenv('HELPER_PREFS') === '1')
@@ -640,6 +702,24 @@ async function stackTurning() {
     check(after && after !== before, `cycleStack did not change the visible member (${before} -> ${after})`);
     check(shell._stackHidden.size === 2 && !shell._stackHidden.has(after),
         'cycleStack did not hide exactly the other two members');
+    // The visible non-leader is laid out at the leader's width/monitor, so
+    // check it against the stack placement, not its own config fields. Auto
+    // rotation may have moved the index, so turn until a non-leader shows.
+    let turned = visibleStack()[0];
+    for (let i = 0; i < 3 && turned?.widget.id === 'h-stack-a'; i++) {
+        check(shell.cycleStack('h-stack-b', 1), 'cycleStack refused to reach a non-leader');
+        turned = visibleStack()[0];
+    }
+    check(turned && turned.widget.id !== 'h-stack-a',
+        'the rotated stack did not show a non-leader');
+    if (turned) {
+        checkEntry(turned, 'stack-turned', {
+            background: Main.layoutManager._backgroundGroup,
+            monitors: Main.layoutManager.monitors || [],
+            scale: shell._config.appearance.scale,
+            placements: shell._stackPlacements,
+        });
+    }
     steps.push('stack-cycle');
 
     // Turnable cards take clicks, and expose a whole-card stack target.
@@ -898,6 +978,171 @@ async function extraCoverage() {
         entries().some(entry => entry.widget.id === 'h-stack-c'),
     'the demo stack members did not return after the extra coverage pass');
     steps.push('extra-coverage');
+}
+
+// The Shell hides desktop actors for the overview and shows them again on
+// the way out; the extension also forces a refresh when that happens.
+async function overviewVisibility(label = 'overview', expectedMonitors = null) {
+    const shell = desktop();
+    if (!check(Boolean(shell), `${label}: no desktop`))
+        return;
+    const actors = entries().map(entry => entry.actor);
+    if (!check(actors.length > 0, `${label}: no widget actors`))
+        return;
+    const byMonitor = new Map();
+    for (const entry of entries()) {
+        const index = entry.monitor?.index ?? -1;
+        if (!byMonitor.has(index))
+            byMonitor.set(index, []);
+        byMonitor.get(index).push(entry.actor);
+    }
+    log(`${label}: actors on monitors ${JSON.stringify([...byMonitor.keys()].sort())}`);
+    if (expectedMonitors) {
+        for (const index of expectedMonitors)
+            check(byMonitor.has(index), `${label}: no widget actor on monitor ${index}`);
+    }
+    const scene = shell._scene;
+    const original = scene.updateDue;
+    const forced = [];
+    scene.updateDue = function (nowMs, force) {
+        if (force === true)
+            forced.push(nowMs);
+        return original.call(this, nowMs, force);
+    };
+    try {
+        Main.overview.show();
+        check(await until(() => Main.overview.visible, 5000), `${label}: overview did not show`);
+        for (const [index, monitorActors] of byMonitor) {
+            check(await until(() => monitorActors.every(actor => !actor.visible), 5000),
+                `${label}: widget actors on monitor ${index} stayed visible in the overview`);
+        }
+        forced.length = 0;
+        Main.overview.hide();
+        check(await until(() => !Main.overview.visible, 5000), `${label}: overview did not hide`);
+        const restored = () => entries()
+            .filter(entry => !shell._stackHidden.has(entry.widget.id))
+            .every(entry => entry.actor.visible);
+        check(await until(restored, 5000),
+            `${label}: widget actors did not return after the overview`);
+        check(await until(() => forced.length > 0, 2000),
+            `${label}: updateDue did not run after the overview was hidden`);
+        steps.push(label);
+    } finally {
+        if (Main.overview.visible)
+            Main.overview.hide();
+        scene.updateDue = original;
+    }
+}
+
+// Places widgets on both virtual monitors, checks their work areas, then
+// moves one to the other monitor through the config and checks that the same
+// actor follows it. Only meaningful with WIDGETRY_HARNESS_MONITORS=2.
+async function dualMonitorPlacement() {
+    if (EXPECTED_MONITORS !== 2)
+        return;
+    const path = GLib.getenv('HELPER_DUAL_CONFIG');
+    if (!check(Boolean(path), 'dual-monitor: no config path'))
+        return;
+    const original = readConfig();
+    try {
+        const [, bytes] = GLib.file_get_contents(path);
+        const dual = JSON.parse(new TextDecoder().decode(bytes));
+        writeFile(configPath, JSON.stringify(dual));
+        const loaded = await until(() => entries().length === dual.widgets.length &&
+            entries().every(entry => entry.model && entry.monitor), 10000);
+        check(loaded, `dual-monitor: config did not load (${entries().length} widgets)`);
+        if (!loaded)
+            return;
+        await settled();
+        checkEntries('dual-monitor');
+
+        const monitors = Main.layoutManager.monitors || [];
+        const scale = desktop()?._config?.appearance?.scale ?? 1;
+        const byId = id => entries().find(entry => entry.widget.id === id);
+        // Derive positions from the actual Meta monitor geometry. Mutter may
+        // arrange the virtual monitors side by side, stacked, or in reverse
+        // order, so never assume monitor 1 is to the right of monitor 0.
+        const centerOnMonitor = (entry, index) => {
+            const monitor = monitors[index];
+            if (!monitor || !entry?.actor)
+                return false;
+            const [ax, ay] = entry.actor.get_position();
+            const [aw, ah] = entry.actor.get_size();
+            const cx = ax + aw / 2;
+            const cy = ay + ah / 2;
+            return cx >= monitor.x && cx < monitor.x + monitor.width &&
+                cy >= monitor.y && cy < monitor.y + monitor.height;
+        };
+        const expectedCard = (entry, index) => {
+            const area = Main.layoutManager.getWorkAreaForMonitor(index);
+            const widget = entry.widget;
+            const cardWidth = widget.width * scale;
+            const cardHeight = entry.height * scale;
+            return {
+                x: widget.anchor.endsWith('right')
+                    ? area.x + area.width - cardWidth - widget.x : area.x + widget.x,
+                y: widget.anchor.startsWith('bottom')
+                    ? area.y + area.height - cardHeight - widget.y : area.y + widget.y,
+            };
+        };
+        const checkPlacement = (entry, index, label) => {
+            if (!check(Boolean(entry), `${label}: missing`))
+                return;
+            const expected = expectedCard(entry, index);
+            const actualX = monitors[index].x + entry.cardX;
+            const actualY = monitors[index].y + entry.cardY;
+            check(Math.abs(actualX - expected.x) <= 1 && Math.abs(actualY - expected.y) <= 1,
+                `${label}: card at ${actualX},${actualY}, expected ${expected.x},${expected.y} ` +
+                `on monitor ${index}`);
+            check(centerOnMonitor(entry, index),
+                `${label}: actor centre is not on monitor ${index}`);
+        };
+
+        const note0 = byId('d-note-0');
+        const note1 = byId('d-note-1');
+        const clock1 = byId('d-clock-1');
+        check(note0?.monitor?.index === 0,
+            `d-note-0 is on monitor ${note0?.monitor?.index}, expected 0`);
+        check(note1?.monitor?.index === 1,
+            `d-note-1 is on monitor ${note1?.monitor?.index}, expected 1`);
+        check(clock1?.monitor?.index === 1,
+            `d-clock-1 is on monitor ${clock1?.monitor?.index}, expected 1`);
+        checkPlacement(note0, 0, 'd-note-0');
+        checkPlacement(note1, 1, 'd-note-1');
+        checkPlacement(clock1, 1, 'd-clock-1');
+
+        // Run the overview checks while the dual config is loaded so the
+        // monitor 1 actors are covered too.
+        await overviewVisibility('overview-dual', [0, 1]);
+
+        // A config-only monitor change is a reposition, not a rebuild.
+        const actor = clock1.actor;
+        const startedOnMonitor1 = centerOnMonitor(clock1, 1);
+        const moved = readConfig();
+        const widget = moved.widgets.find(item => item.id === 'd-clock-1');
+        Object.assign(widget, {monitor: 0, anchor: 'top-right', x: 24, y: 24});
+        writeFile(configPath, JSON.stringify(moved));
+        const movedOk = await until(() => {
+            const entry = byId('d-clock-1');
+            return entry?.monitor?.index === 0 && entry.actor === actor &&
+                centerOnMonitor(entry, 0);
+        }, 5000);
+        check(movedOk, 'the widget did not move to monitor 0 through the config');
+        check(byId('d-clock-1')?.actor === actor,
+            'moving a widget between monitors rebuilt its actor');
+        check(startedOnMonitor1,
+            'the moved widget did not start on monitor 1');
+        check(entries().length === dual.widgets.length,
+            'moving a widget between monitors changed the widget count');
+        checkPlacement(byId('d-clock-1'), 0, 'd-clock-1 moved');
+        checkEntries('dual-monitor-moved');
+        steps.push('dual-monitor');
+    } finally {
+        writeFile(configPath, JSON.stringify(original));
+        await until(() => entries().length === original.widgets.length &&
+            entries().every(entry => entry.model), 10000);
+        await settled();
+    }
 }
 
 let started = false;
