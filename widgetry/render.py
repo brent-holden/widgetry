@@ -1012,11 +1012,15 @@ def _draw_card_body(cr, model: dict[str, Any], width: float, colors: dict[str, A
         cr.set_line_width(7)
         cr.set_line_cap(1)
         cr.set_source_rgba(*colors["track"])
+        # new_path: the title's show_layout leaves a current point, and arc()
+        # would otherwise stroke a line from it (lib/render.js does the same).
+        cr.new_path()
         cr.arc(cx, cy, radius, 0, 2 * math.pi)
         cr.stroke()
         fraction = max(0.0, min(1.0, model["fraction"] or 0.0))
         if fraction > 0.004:
             cr.set_source_rgba(*color, 1.0)
+            cr.new_path()
             cr.arc(cx, cy, radius, -math.pi / 2, -math.pi / 2 + 2 * math.pi * fraction)
             cr.stroke()
         value = _layout(cr, model["value"], 17, 700, width=radius * 2, align="center", tabular=True)

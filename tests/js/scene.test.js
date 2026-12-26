@@ -1,8 +1,10 @@
 // lib/scene.js and lib/calendar-copy.js (PARITY_PLAN.md 5.4.3).
 import Cairo from 'cairo';
+import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
 
 import {CalendarCopy, parseCalendarCopy} from '../../gnome-extension/lib/calendar-copy.js';
+import {mediaActionRects} from '../../gnome-extension/lib/cards.js';
 import {defaultConfig, newWidget} from '../../gnome-extension/lib/config.js';
 import {WIDGET_TYPES} from '../../gnome-extension/lib/optionspec.js';
 import {
@@ -957,6 +959,40 @@ describe('Scene preview', () => {
             }
         }
         scene.destroy();
+    });
+});
+
+describe('Now Playing controls', () => {
+    it('paints the full 22px media button hit boxes', () => {
+        const model = {
+            layout: 'media', kind: 'now_playing', title: 'Now Playing',
+            value: 'Midnight City', primary: 'M83', secondary: 'Spotify',
+            status: 'Paused', fraction: null, elapsed: '', remaining: '',
+            showArt: false, actions: ['previous', 'playpause', 'next'],
+        };
+        const surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, 250, 160);
+        const cr = new Cairo.Context(surface);
+        drawCard(cr, model, 250, palette('dark', 'blue', 0.9));
+        cr.$dispose();
+        const path = `${GLib.get_tmp_dir()}/widgetry-media-${GLib.uuid_string_random()}.png`;
+        surface.writeToPNG(path);
+        const pixbuf = GdkPixbuf.Pixbuf.new_from_file(path);
+        const pixels = pixbuf.get_pixels();
+        const stride = pixbuf.get_rowstride();
+        const channels = pixbuf.get_n_channels();
+        const alpha = (x, y) => pixels[y * stride + x * channels + 3];
+        for (const rect of mediaActionRects(250)) {
+            assertEqual([rect.width, rect.height], [22, 22], rect.id);
+            const x = Math.round(rect.x + rect.width / 2);
+            // pill(..., 8) only covered y..y+16 of the 22px box; the fixed
+            // rounded() fill reaches the bottom edge (y+17 is still button,
+            // y+22 is the card background below it).
+            const onButton = alpha(x, rect.y + 17);
+            const below = alpha(x, rect.y + 22);
+            assert(onButton > below + 5,
+                `${rect.id}: button alpha ${onButton} at y+17, background ${below} at y+22`);
+        }
+        GLib.unlink(path);
     });
 });
 

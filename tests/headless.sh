@@ -41,7 +41,23 @@ export PYTHONDONTWRITEBYTECODE=1
 # network, ping, package tools or host system bus.
 
 cd "$ROOT"
-python3 -m pytest
+# The visual diff runs on its own after the suite (which includes the golden
+# model tests), so its pass/fail and report are visible in the log.
+python3 -m pytest --ignore=tests/test_visual_diff.py
+# Python vs Shell renderer pixel diff (Item 4): 234 golden cases plus font
+# cases, dark and light. Writes dist/visual-diff/ (report.json, diff images).
+# The drift self-check overrides must never redirect the real gate.
+unset WIDGETRY_VISUAL_DIFF_DRIFT WIDGETRY_VISUAL_DIFF_SCRIPT WIDGETRY_VISUAL_DIFF_OUT
+python3 -m pytest -rs tests/test_visual_diff.py
+if command -v gjs >/dev/null 2>&1; then
+    python3 - "$ROOT/dist/visual-diff/report.json" <<'EOF'
+import json, sys
+report = json.load(open(sys.argv[1]))
+assert report["failures"] == 0, report["failures"]
+print(f"VISUAL_DIFF_OK {report['renders']} renders, "
+      f"max mean_abs_error {report['max_mean_abs_error']}, max bad_pixels {report['max_bad_pixels']}")
+EOF
+fi
 python3 tests/gtk_smoke.py
 # The extension's preferences in GNOME Shell's real prefs host code; it sets
 # up its own private environment (a skip, exit 77, fails here too).
