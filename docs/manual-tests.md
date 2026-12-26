@@ -78,6 +78,15 @@ extension's settings window first (one prefs window per host).
       several results, and the card updates (this is the only part that
       contacts Open-Meteo).
 - [ ] Presets and the Appearance page.
+- [ ] Layout group: **Export Layout…** writes a file with no passwords or
+      local paths; **Import Layout…** offers Add Widgets and Replace, keeps
+      local settings for a replaced widget of the same type, and notes any
+      widget that still needs a local file or command. Removed widgets lose
+      their stored secrets.
+- [ ] **Import Conky Config…** turns a `.conkyrc` into a Template widget with
+      its anchor/size, replaces `exec`/Lua directives with `?exec` rather than
+      running them, and reports warnings.
+- [ ] **About Widgetry** opens from the Presets group and shows 0.9.0.
 - [ ] Concurrent edits: with the Widgetry app open, change a widget in
       Settings, then change something in the app: the app reloads and says
       its last change was not saved; nothing from Settings is lost.

@@ -319,3 +319,25 @@ export function confirmEnableAll(onEnable) {
         'All extensions are turned off. Turning them on starts every extension you enabled, including Widgetry.',
         'enable', 'Turn On', false, onEnable);
 }
+
+// Importing a whole layout: add its widgets to this one, or replace the
+// layout and appearance (the Python editor's Import Layout dialog).
+export function confirmImportLayout(count, onChoose) {
+    const dialog = new Adw.AlertDialog({
+        heading: 'Import Layout',
+        body: `The file has ${count} widget(s). Add them to this layout, ` +
+            'or replace this layout and its appearance?',
+    });
+    dialog.add_response('cancel', 'Cancel');
+    dialog.add_response('replace', 'Replace');
+    dialog.add_response('add', 'Add Widgets');
+    dialog.set_response_appearance('replace', Adw.ResponseAppearance.DESTRUCTIVE);
+    dialog.set_response_appearance('add', Adw.ResponseAppearance.SUGGESTED);
+    dialog.set_default_response('add');
+    dialog.set_close_response('cancel');
+    dialog.connect('response', (_dialog, response) => {
+        if (response === 'add' || response === 'replace')
+            onChoose(response);
+    });
+    return dialog;
+}

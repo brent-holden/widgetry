@@ -3,7 +3,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {
-    LatestWriter, ensurePrivateDir, listDirAsync, readTextAsync, writePrivateAsync,
+    LatestWriter, ensurePrivateDir, listDirAsync, readBytesAsync, readBytesLimitedAsync,
+    readTextAsync, writePrivateAsync, writeTextAsync,
 } from '../../gnome-extension/lib/io.js';
 import {WeatherService, cacheKey} from '../../gnome-extension/lib/weather.js';
 import {assert, assertEqual, describe, it} from './harness.js';
@@ -42,6 +43,41 @@ describe('io helpers', () => {
             assertEqual(await readTextAsync(`${directory}/missing`), null);
             assertEqual(await listDirAsync(directory), ['x.json']);
             assertEqual(await listDirAsync(`${root}/nope`), []);
+        } finally {
+            remove(root);
+        }
+    });
+
+    it('reads a bounded prefix and reports oversized files', async () => {
+        const root = scratch();
+        try {
+            const path = `${root}/big.bin`;
+            GLib.file_set_contents(path, new Uint8Array(200000).fill(65));
+            const limited = await readBytesLimitedAsync(path, 1000);
+            assertEqual(limited, {bytes: new Uint8Array(0), tooLarge: true});
+            const all = await readBytesLimitedAsync(path, 300000);
+            assertEqual(all.tooLarge, false);
+            assertEqual(all.bytes.length, 200000);
+            assertEqual((await readBytesAsync(path)).length, 200000);
+            assertEqual(await readBytesLimitedAsync(`${root}/missing`, 10), null);
+            const exact = `${root}/exact.bin`;
+            GLib.file_set_contents(exact, new Uint8Array(10).fill(66));
+            assertEqual((await readBytesLimitedAsync(exact, 10)).tooLarge, false);
+            assertEqual((await readBytesLimitedAsync(exact, 9)).tooLarge, true);
+        } finally {
+            remove(root);
+        }
+    });
+
+    it('writes shared exports with the requested mode', async () => {
+        const root = scratch();
+        try {
+            const path = `${root}/layout.json`;
+            await writeTextAsync(path, '{"layout":true}\n');
+            assertEqual(mode(path), 0o644);
+            assertEqual(await readTextAsync(path), '{"layout":true}\n');
+            await writeTextAsync(path, 'private', 0o600);
+            assertEqual(mode(path), 0o600);
         } finally {
             remove(root);
         }
