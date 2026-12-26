@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Widgetry: widgets for your GNOME desktop</title>
-  <meta name="description" content="Clocks, system stats, weather, wind, calendars and notes on your GNOME desktop, placed with a live drag-to-place editor.">
+  <title>Widgetry: a GNOME Shell extension for desktop widgets</title>
+  <meta name="description" content="Widgetry is a GNOME Shell extension that puts clocks, system stats, weather, calendars and notes on your desktop, with a drag-to-place Settings window.">
   <style>
-    /* The page colours are Widgetry's own: the two <branding> values from its
-       AppStream metainfo. The recreated desktop keeps Adwaita's greys so the
-       widget cards read as they do on a real GNOME session. */
+    /* The page colours are Widgetry's own blue. The recreated desktop keeps
+       Adwaita's greys so the widget cards read as they do on a real GNOME
+       session. */
     :root {
       color-scheme: light dark;
       --bg: #99c1f1;
@@ -74,6 +74,12 @@
       margin: 0 auto 2rem; max-width: 35rem;
       font-size: 1.15rem; color: var(--dim);
       text-align: center; text-wrap: pretty;
+    }
+    .badge {
+      display: block; width: max-content; margin: 0 auto 1.1rem;
+      padding: .28rem .85rem; border: 1px solid var(--line); border-radius: 999px;
+      color: var(--dim); font-size: .82rem; font-weight: 700;
+      letter-spacing: .05em; text-transform: uppercase;
     }
 
     /* ---- the recreated desktop ---------------------------------------- */
@@ -280,10 +286,12 @@
     <span class="wordmark">Widgetry</span>
   </div>
 
+  <p class="badge">GNOME Shell extension · GNOME 46–51</p>
   <h1>Your desktop, at a glance.</h1>
   <p class="lede">
-    Clocks, system stats, weather, wind, calendars and notes, drawn right on
-    your GNOME wallpaper. Drag them where you want them and they stay put.
+    Widgetry is a <strong>GNOME Shell extension</strong> that draws clocks,
+    system stats, weather, wind, calendars and notes right on your GNOME
+    wallpaper. Drag them where you want them and they stay put.
   </p>
 
   <!-- Placeholder readings: Widgetry shows your own clock, sensors and forecast. -->
@@ -336,7 +344,7 @@
 
   <div class="term">
     <div class="term-head">
-      <span aria-hidden="true">Terminal</span>
+      <span aria-hidden="true">Install the GNOME extension</span>
       <button class="copy" type="button" aria-label="Copy the install command">
         <svg class="i-copy" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="5.2" y="5.2" width="8.6" height="8.6" rx="1.6"/><path d="M10.8 5.2V3.8a1.6 1.6 0 0 0-1.6-1.6H3.8a1.6 1.6 0 0 0-1.6 1.6v5.4a1.6 1.6 0 0 0 1.6 1.6h1.4"/></g></svg>
         <svg class="i-done" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8.4 6.2 11.6 13.2 4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -349,28 +357,28 @@
   </div>
 
   <ol class="steps">
-    <li><div><strong>Paste the command above into a terminal.</strong><span>It installs the app and switches on its desktop extension, just for you. No sudo.</span></div></li>
-    <li><div><strong>Log out and back in.</strong><span>Only the first time: GNOME picks up new extensions at login.</span></div></li>
-    <li><div><strong>Open Widgetry and drag your widgets into place.</strong><span>Click Add Widget for more. Changes show on your desktop as you make them.</span></div></li>
+    <li><div><strong>Paste the command above into a terminal.</strong><span>It downloads the latest release and installs the Widgetry GNOME extension just for you. No app, Flatpak, or sudo.</span></div></li>
+    <li><div><strong>Log out and back in (first install only).</strong><span>GNOME Shell discovers new extensions at login. The installer queues Widgetry to be enabled.</span></div></li>
+    <li><div><strong>Open Settings from the Extensions app.</strong><span>Add widgets, drag them on the live preview, and watch the real desktop update as you go.</span></div></li>
   </ol>
 
   <div class="cta">
     <div class="cta-actions">
-      <a class="install" href="install.sh">Read the install script</a>
+      <a class="install" href="https://github.com/brent-holden/widgetry/releases/latest/download/widgetry@brent-holden.github.io.shell-extension.zip">Download the extension zip</a>
       <a class="source-btn" href="https://github.com/brent-holden/widgetry"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>View source on GitHub</a>
     </div>
-    <p class="note-p">The app comes from <a href="https://brent-holden.github.io/widgetry/widgetry.flatpakrepo">Widgetry's signed Flatpak repository</a>, so updates arrive with <code>flatpak update</code> and GNOME Software. Run the command again to update the desktop extension too; add <code>-s -- --uninstall</code> after <code>bash</code> to remove everything.</p>
-    <p class="note-p">Prefer a native package? <a href="https://github.com/brent-holden/widgetry/releases/latest">RPM, DEB and Arch packages</a> install the app and the Shell extension system-wide.</p>
-    <p class="req">Needs GNOME 46 or newer and Flatpak.</p>
+    <p class="note-p">Widgetry is a <strong>GNOME Shell extension</strong>, not a standalone app. The <a href="install.sh">install script</a> downloads the zip from GitHub and installs it in your per-user extension folder. Run the same command again to update.</p>
+    <p class="note-p">Upgrading from 0.9? The old Flatpak and RPM/DEB/Arch packages are retired. Follow the <a href="https://github.com/brent-holden/widgetry#upgrading-from-09-or-earlier">upgrade instructions</a> first.</p>
+    <p class="req">Needs GNOME 46–51. No Flatpak, package manager, or sudo.</p>
   </div>
 
   <ul class="features">
     <li><h2>48 kinds of widget</h2><p>Clocks and world time, system stats, weather, wind and rain radar, calendar and meetings, stocks, news, sports, transit, GitHub, email, Home Assistant, parcels, tasks, a focus timer, a photo frame and more.</p></li>
     <li><h2>Click to act</h2><p>Rows open their page, buttons run the timer, and a click on a title refreshes it.</p></li>
     <li><h2>Community plugins</h2><p>Add cards from simple manifests. Each one fetches only the hosts it declares, and you review it before it runs.</p></li>
-    <li><h2>Drag to place</h2><p>Move widgets in the editor's live preview or right on the desktop. They snap to a grid and stay anchored to their corner.</p></li>
+    <li><h2>Drag to place</h2><p>Move widgets in Settings' live preview or right on the desktop. They snap to a grid and stay anchored to their corner.</p></li>
     <li><h2>Your colours</h2><p>Light, dark or frosted glass, any accent and opacity, globally or per widget.</p></li>
-    <li><h2>Light on the shell</h2><p>Widgets are drawn by a small Shell extension that reads one JSON file. Nothing runs that you didn't approve.</p></li>
+    <li><h2>GNOME Shell native</h2><p>It is one GNOME Shell extension and one JSON file. There is no background daemon or separate app, and nothing runs that you didn't approve.</p></li>
   </ul>
 
   <footer>
