@@ -201,8 +201,10 @@ and opacity.
 GNOME on Wayland does not allow an ordinary app window to pin itself below
 other windows. Widgetry therefore installs two cooperating pieces:
 
-1. `widgetry` — the GTK4/libadwaita editor and CLI. It writes
-   `~/.config/widgetry/config.json` atomically.
+1. `widgetry` — the GJS command line. `widgetry gui` opens the extension's
+   Settings window, which writes `~/.config/widgetry/config.json` atomically.
+   The Python editor is still installed as `widgetry-editor` until its
+   retirement is signed off.
 2. `widgetry@brent-holden.github.io` — a GNOME Shell extension that reads that
    file, watches it, and renders widgets in the desktop background layer.
 
@@ -266,7 +268,7 @@ Run the CLI with `flatpak run io.github.brent_holden.Widgetry <command>`.
 Dependencies on Fedora:
 
 ```bash
-sudo dnf install python3 python3-gobject python3-cairo gtk4 libadwaita
+sudo dnf install gjs python3 python3-gobject python3-cairo gtk4 libadwaita
 ```
 
 Then:
@@ -317,20 +319,21 @@ checkout of the release tag so the repository carries released code.
 
 ### Running from `main`
 
-If you install Widgetry from a checkout of `main`, you'll find two editors:
-the **Widgetry** app in your app grid, and **Settings** for Widgetry in the
-Extensions app (after logging out and back in once).
+If you install Widgetry from a checkout of `main`, the `widgetry` command is
+the GJS CLI. `widgetry gui` opens **Settings** for Widgetry in the Extensions
+app (after logging out and back in once). The Python editor is still installed
+as `widgetry-editor` until its retirement is signed off.
 
-- Use the **Widgetry app** for now; the new Settings window is still being
-  finished. Settings already has the widget gallery, every widget form, the
+- Settings has the widget gallery with live previews, every widget form, the
   draggable desktop preview, presets, appearance, layout export/import, Conky
   config import and About.
 - Both edit the same file safely: if you change something in one while the
-  other is open, the Widgetry app reloads and tells you that its last change
+  other is open, the Python editor reloads and tells you that its last change
   was not saved.
-- The Widgetry app will be removed when the new Settings window and the GJS
-  command line are finished; until then both remain documented.
-- Released packages contain only the Widgetry app.
+- The Python editor will be removed in a later release once the GJS CLI and
+  Settings have had real-session sign-off; until then both remain documented.
+- Released packages contain the GJS CLI and Settings plus the retained Python
+  editor.
 
 ## Visual editor
 
