@@ -16,6 +16,8 @@ import {
 import * as statsLib from '../../gnome-extension/lib/stats.js';
 import * as configLib from '../../gnome-extension/lib/config.js';
 import * as pythonLib from '../../gnome-extension/lib/python.js';
+import * as layoutsLib from '../../gnome-extension/lib/layouts.js';
+import {pluginApprovalId} from '../../gnome-extension/lib/approvals.js';
 import {
     defaultConfig, emptyConfig,
 } from '../../gnome-extension/lib/config.js';
@@ -23,6 +25,7 @@ import {
     ConfigStore, ops, serialize, startTime,
 } from '../../gnome-extension/lib/store.js';
 import {assert, assertEqual, assertThrows, describe, it} from './harness.js';
+import {sleep} from './helpers.js';
 
 // The CLI injects the extension's shared helpers; use them in direct tests
 // of the exported scalar/repr helpers too.
@@ -121,7 +124,7 @@ function withPrivateEnv(body) {
     };
 }
 
-async function runCli(priv, args, extraEnv = {}, entry = CLI) {
+function spawnCli(priv, args, extraEnv = {}, entry = CLI) {
     let env = [...priv.env];
     for (const [name, value] of Object.entries(extraEnv)) {
         if (value === null)
@@ -134,7 +137,7 @@ async function runCli(priv, args, extraEnv = {}, entry = CLI) {
     });
     launcher.set_environ(env);
     const child = launcher.spawnv(['gjs', '-m', entry, ...args]);
-    return new Promise((resolve, reject) => {
+    const done = new Promise((resolve, reject) => {
         child.communicate_utf8_async(null, null, (self, result) => {
             try {
                 const [, stdout, stderr] = self.communicate_utf8_finish(result);
@@ -148,6 +151,20 @@ async function runCli(priv, args, extraEnv = {}, entry = CLI) {
             }
         });
     });
+    return {child, done};
+}
+
+async function runCli(priv, args, extraEnv = {}, entry = CLI) {
+    return spawnCli(priv, args, extraEnv, entry).done;
+}
+
+async function waitForFile(path, timeoutMs = 10000) {
+    const deadline = GLib.get_monotonic_time() / 1000 + timeoutMs;
+    while (!exists(path)) {
+        if (GLib.get_monotonic_time() / 1000 > deadline)
+            throw new Error(`timed out waiting for ${path}`);
+        await sleep(5);
+    }
 }
 
 // A loopback HTTP server for hermetic weather tests. Routes map a path to a
@@ -1608,7 +1625,7 @@ describe('cli module boundaries', () => {
     it('keeps GTK, GDK and libadwaita out of the CLI core', () => {
         for (const name of [
             'cli.js', 'args.js', 'commands.js', 'extension.js', 'version.js',
-            'snapshot.js',
+            'snapshot.js', 'plugins.js', 'stdio.js', 'errno.js',
         ]) {
             const source = read(`${ROOT}/cli/${name}`);
             assert(!/gi:\/\/(Gtk|Gdk|Adw)['?]/.test(source), `${name} imports a GUI toolkit`);
@@ -1634,4 +1651,708 @@ it('agrees with lib/config.js on widget types and presets', async () => {
         assertEqual(args.PRESETS, config.PRESETS);
         assertEqual(args.ANCHORS, config.ANCHORS);
     });
+});
+// A loopback server whose handler controls status, headers and body.
+function rawLoopback(handler) {
+    const server = new Soup.Server({});
+    server.add_handler(null, (_server, message) => handler(message));
+    if (!server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY))
+        throw new Error('could not start the loopback server');
+    const uri = server.get_uris()[0];
+    return {
+        base: `http://127.0.0.1:${uri.get_port()}`,
+        port: uri.get_port(),
+        close() {
+            server.disconnect();
+        },
+    };
+}
+
+function reply(message, status, payload = null, headers = {}) {
+    message.set_status(status, null);
+    for (const [name, value] of Object.entries(headers))
+        message.get_response_headers().append(name, value);
+    if (payload !== null) {
+        const body = new TextEncoder().encode(
+            typeof payload === 'string' ? payload : JSON.stringify(payload));
+        message.set_response('application/json', Soup.MemoryUse.COPY, body);
+    }
+}
+
+const networkEnv = {
+    WIDGETRY_NO_HOST_ACCESS: null,
+    WIDGETRY_WEATHER_OFFLINE: null,
+    // Soup's proxy resolver reads the system GSettings schemas.
+    XDG_DATA_DIRS: '/usr/share',
+};
+
+function demoManifest() {
+    return {
+        api: 1,
+        id: 'demo',
+        name: 'Demo',
+        description: 'A demo',
+        version: '1.0.0',
+        author: '',
+        homepage: '',
+        icon: 'application-x-addon-symbolic',
+        refresh: 600,
+        permissions: {hosts: [], files: ['~/.cache/demo.txt']},
+        settings: [],
+        source: {type: 'file', path: '~/.cache/demo.txt', format: 'text'},
+        view: {layout: 'list', items: 'data.lines', row: {label: '{item}'}, empty: 'Nothing'},
+    };
+}
+
+function commandManifest() {
+    const argv = ['my-script', '--json'];
+    return {
+        api: 2,
+        id: 'command-demo',
+        name: 'Command Demo',
+        description: '',
+        version: '1.0.0',
+        author: '',
+        homepage: '',
+        icon: 'application-x-addon-symbolic',
+        refresh: 600,
+        permissions: {hosts: [], files: [], commands: [argv]},
+        settings: [],
+        source: {type: 'command', argv, format: 'json'},
+        view: {layout: 'big', value: '{data.value}'},
+    };
+}
+
+function seedCredentials(priv, widgets) {
+    const dir = `${priv.paths.state}/widgetry`;
+    GLib.mkdir_with_parents(dir, 0o700);
+    GLib.file_set_contents(`${dir}/credentials.json`, JSON.stringify({version: 1, widgets}));
+}
+
+function approvedEntries(priv) {
+    const path = `${priv.paths.state}/widgetry/approvals.json`;
+    if (!exists(path))
+        return [];
+    return Object.values(readJson(path).approvals);
+}
+
+function hasApproval(priv, id, argv) {
+    return approvedEntries(priv).some(entry => entry.id === id &&
+        JSON.stringify(entry.argv) === JSON.stringify(argv));
+}
+
+describe('cli layouts and Conky', () => {
+    it('exports a bundle to a file and standard output', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        const command = configLib.newWidget('command', {id: 'command1'});
+        command.options.argv = ['/bin/echo', 'secret'];
+        config.widgets = [configLib.newWidget('clock', {id: 'clock1'}), command];
+        seed(priv, config);
+        const out = `${priv.paths.root}/layout.json`;
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'export', out]);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, `Exported 2 widget(s) to ${out}\n`);
+        const bundle = readJson(out);
+        assertEqual(bundle.format, 'widgetry-layout');
+        assertEqual(bundle.widgets.map(widget => widget.id), ['clock1', 'command1']);
+        assertEqual(bundle.widgets[1].options.argv, []);
+        assert(!read(out).includes('/bin/echo'));
+
+        result = await runCli(priv, ['--config', priv.configPath, 'export']);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.endsWith('\n'));
+        assertEqual(JSON.parse(result.out).widgets.length, 2);
+    }));
+
+    it('imports add/replace with notes and forgets removed secrets', withPrivateEnv(async priv => {
+        const source = emptyConfig();
+        const tasks = configLib.newWidget('tasks', {id: 'tasks1'});
+        tasks.options.file = '/elsewhere/todo.txt';
+        source.widgets = [tasks, configLib.newWidget('clock', {id: 'clock1'})];
+        const bundlePath = `${priv.paths.root}/bundle.json`;
+        GLib.file_set_contents(bundlePath, layoutsLib.dumps(layoutsLib.exportBundle(source)));
+
+        const target = emptyConfig();
+        const mine = configLib.newWidget('tasks', {id: 'tasks1'});
+        mine.options.file = '/mine/todo.txt';
+        target.widgets = [mine, configLib.newWidget('weather', {id: 'weather1'})];
+        seed(priv, target);
+        seedCredentials(priv, {
+            tasks1: {token: {value: 'keep', bound: ''}},
+            weather1: {token: {value: 'drop', bound: ''}},
+        });
+
+        // Add: a colliding id gets a fresh id and a local-setting note.
+        let result = await runCli(priv, ['--config', priv.configPath, 'import', bundlePath]);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.startsWith('Imported 2 widget(s)\n'));
+        assert(result.out.includes('needs a local setting in Widgetry'));
+        let config = readJson(priv.configPath);
+        assertEqual(config.widgets.length, 4);
+        assertEqual(config.widgets[0].options.file, '/mine/todo.txt');
+
+        // Replace: local options survive for matching types, removed secrets go.
+        result = await runCli(priv,
+            ['--config', priv.configPath, 'import', bundlePath, '--replace']);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.startsWith('Replaced the layout with 2 widget(s)\n'));
+        config = readJson(priv.configPath);
+        assertEqual(config.widgets.map(widget => widget.id), ['tasks1', 'clock1']);
+        assertEqual(config.widgets[0].options.file, '/mine/todo.txt');
+        const credentials = readJson(`${priv.paths.state}/widgetry/credentials.json`);
+        assertEqual(Object.keys(credentials.widgets), ['tasks1']);
+    }));
+
+    it('syncs a shared folder, reports and honours dry runs', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('clock', {id: 'clock1'})];
+        seed(priv, config);
+        const shared = `${priv.paths.root}/shared`;
+        GLib.mkdir_with_parents(shared, 0o700);
+
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'sync', shared, '--dry-run']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out,
+            "Shared this computer's changes\n(dry run: nothing was changed)\n");
+        assert(!exists(`${shared}/${layoutsLib.SYNC_FILE}`));
+
+        result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, "Shared this computer's changes\n");
+        assert(exists(`${shared}/${layoutsLib.SYNC_FILE}`));
+
+        result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'Already in sync\n');
+
+        result = await runCli(priv,
+            ['--config', priv.configPath, 'sync', `${priv.paths.root}/missing`]);
+        assertEqual(result.code, 1);
+        assert(result.err.includes('not a folder'));
+    }));
+
+    it('forgets secrets for widgets removed by sync', withPrivateEnv(async priv => {
+        const config = emptyConfig();
+        config.widgets = [
+            configLib.newWidget('clock', {id: 'keep', title: 'Keep'}),
+            configLib.newWidget('weather', {id: 'gone', title: 'Gone'}),
+        ];
+        seed(priv, config);
+        const shared = `${priv.paths.root}/shared`;
+        GLib.mkdir_with_parents(shared, 0o700);
+        let result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+
+        // Another computer removed the weather widget from the shared file;
+        // our local copy still matches the recorded sync base.
+        const keepOnly = emptyConfig();
+        keepOnly.widgets = [configLib.newWidget('clock', {id: 'keep', title: 'Keep'})];
+        GLib.file_set_contents(`${shared}/${layoutsLib.SYNC_FILE}`,
+            layoutsLib.dumps(layoutsLib.exportBundle(keepOnly)));
+        seedCredentials(priv, {
+            keep: {token: {value: 'a', bound: ''}},
+            gone: {token: {value: 'b', bound: ''}},
+        });
+        result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.includes('Removed: Gone (gone)'), result.out);
+        assertEqual(readJson(priv.configPath).widgets.map(widget => widget.id), ['keep']);
+        assertEqual(Object.keys(readJson(
+            `${priv.paths.state}/widgetry/credentials.json`).widgets), ['keep']);
+    }));
+
+    it('honours sync conflict preference', withPrivateEnv(async priv => {
+        const writeConfig = (path, title) => {
+            const config = emptyConfig();
+            config.widgets = [configLib.newWidget('clock', {id: 'clock1', title})];
+            GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+            GLib.file_set_contents(path, serialize(config));
+        };
+        const shared = `${priv.paths.root}/shared`;
+        GLib.mkdir_with_parents(shared, 0o700);
+        writeConfig(priv.configPath, 'Base');
+        let result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+
+        // Both sides changed the same field: local wins by default.
+        writeConfig(priv.configPath, 'Mine');
+        const bundle = JSON.parse(read(`${shared}/${layoutsLib.SYNC_FILE}`));
+        bundle.widgets[0].title = 'Theirs';
+        GLib.file_set_contents(`${shared}/${layoutsLib.SYNC_FILE}`, JSON.stringify(bundle));
+        result = await runCli(priv, ['--config', priv.configPath, 'sync', shared]);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out,
+            "Changed on both sides: Mine (clock1)\nShared this computer's changes\n");
+        assertEqual(readJson(priv.configPath).widgets[0].title, 'Mine');
+
+        // A separate config/shared pair for the remote preference.
+        const otherConfig = `${priv.paths.root}/other/config.json`;
+        const otherShared = `${priv.paths.root}/other-shared`;
+        GLib.mkdir_with_parents(otherShared, 0o700);
+        writeConfig(otherConfig, 'Base');
+        result = await runCli(priv, ['--config', otherConfig, 'sync', otherShared]);
+        assertEqual(result.code, 0, result.err);
+        writeConfig(otherConfig, 'Mine');
+        const otherBundle = JSON.parse(read(`${otherShared}/${layoutsLib.SYNC_FILE}`));
+        otherBundle.widgets[0].title = 'Theirs';
+        GLib.file_set_contents(
+            `${otherShared}/${layoutsLib.SYNC_FILE}`, JSON.stringify(otherBundle));
+        result = await runCli(priv,
+            ['--config', otherConfig, 'sync', otherShared, '--prefer', 'remote']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out,
+            'Updated: Theirs (clock1)\nChanged on both sides: Theirs (clock1)\n');
+        assertEqual(readJson(otherConfig).widgets[0].title, 'Theirs');
+    }));
+
+    it('treats an empty sync folder as the current directory', withPrivateEnv(async priv => {
+        const work = `${priv.paths.root}/work`;
+        GLib.mkdir_with_parents(work, 0o700);
+        const config = emptyConfig();
+        config.widgets = [configLib.newWidget('clock', {id: 'clock1'})];
+        const path = `${work}/config.json`;
+        GLib.file_set_contents(path, serialize(config));
+        const previous = GLib.get_current_dir();
+        GLib.chdir(work);
+        try {
+            let result = await runCli(priv, ['--config', path, 'sync', '']);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, "Shared this computer's changes\n");
+            assert(exists(`${work}/${layoutsLib.SYNC_FILE}`));
+            result = await runCli(priv, ['--config', path, 'sync', '']);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, 'Already in sync\n');
+        } finally {
+            GLib.chdir(previous);
+        }
+    }));
+
+    it('imports a Conky file as a Template widget with warnings', withPrivateEnv(async priv => {
+        const source = `${priv.paths.root}/demo.conkyrc`;
+        GLib.file_set_contents(source,
+            "conky.config = { alignment = 'top_left', gap_x = 12 };\n" +
+            'conky.text = [[\nCPU ${cpu}% ${exec echo hi}\n]];\n');
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'import-conky', source, '--dry-run']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'CPU ${cpu}% ?exec\n');
+        assert(result.err.includes('warning: Command and Lua directives were replaced'));
+        assert(!exists(priv.configPath));
+
+        result = await runCli(priv, ['--config', priv.configPath, 'import-conky', source]);
+        assertEqual(result.code, 0, result.err);
+        assert(/^Imported [0-9a-f]{12} \(demo\)\n$/.test(result.out), result.out);
+        assert(result.err.includes('warning: Command and Lua directives were replaced'));
+        const config = readJson(priv.configPath);
+        assertEqual(config.widgets.length, 1);
+        assertEqual(config.widgets[0].type, 'template');
+        assertEqual(config.widgets[0].title, 'demo');
+        assertEqual(config.widgets[0].anchor, 'top-left');
+        assertEqual(config.widgets[0].x, 12);
+        assertEqual(config.widgets[0].options.template, 'CPU ${cpu}% ?exec');
+        assertEqual(config.widgets[0].options.align, 'left');
+    }));
+
+    it('prints every Conky warning in parser order', withPrivateEnv(async priv => {
+        const source = `${priv.paths.root}/warn.conkyrc`;
+        GLib.file_set_contents(source,
+            "conky.config = { alignment = 'somewhere_odd' };\n" +
+            'conky.text = [[\n${exec echo hi}\n${lua foo}\n]];\n');
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'import-conky', source, '--dry-run']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, '?exec\n?exec\n');
+        assertEqual(result.err,
+            'warning: Command and Lua directives were replaced with ?exec; ' +
+            'use an approved Command widget instead\n' +
+            "warning: Unknown alignment 'somewhere_odd'; using top-left\n");
+
+        const empty = `${priv.paths.root}/empty.conkyrc`;
+        GLib.file_set_contents(empty, "conky.config = { alignment = 'nowhere' };\n");
+        result = await runCli(priv,
+            ['--config', priv.configPath, 'import-conky', empty, '--dry-run']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, '\n');
+        assertEqual(result.err,
+            'warning: No Conky TEXT section was found\n' +
+            "warning: Unknown alignment 'nowhere'; using top-left\n");
+    }));
+});
+
+describe('cli plugin management', () => {
+    it('installs, lists, updates, approves and removes a local plugin', withPrivateEnv(async priv => {
+        const folder = `${priv.paths.root}/command-demo`;
+        GLib.mkdir_with_parents(folder, 0o700);
+        const manifest = commandManifest();
+        GLib.file_set_contents(`${folder}/manifest.json`, JSON.stringify(manifest));
+        const argv = manifest.source.argv;
+
+        // Non-tty install without --yes refuses before writing anything.
+        let result = await runCli(priv, ['plugin', 'install', folder]);
+        assertEqual(result.code, 1);
+        assert(result.out.includes('Install command-demo?'));
+        assert(result.out.includes('Runs: ["my-script","--json"]'));
+        assertEqual(result.err, 'widgetry: rerun with --yes to accept these permissions\n');
+        assert(!exists(`${priv.paths.data}/widgetry/plugins/command-demo`));
+
+        result = await runCli(priv, ['plugin', 'install', folder, '--yes']);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.includes(
+            'Installed Command Demo. Add it in Widgetry: Add Widget → Community Widget'));
+        assert(!hasApproval(priv, pluginApprovalId('command-demo'), argv));
+        assertEqual(readJson(`${priv.paths.state}/widgetry/plugins.json`)
+            .plugins['command-demo'].source, `${folder}/manifest.json`);
+
+        result = await runCli(priv, ['plugin', 'list']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'command-demo\t1.0.0\tCommand Demo\n');
+
+        result = await runCli(priv, ['plugin', 'approve', 'command-demo']);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.includes('Approved command-demo: ["my-script","--json"]'));
+        assert(hasApproval(priv, pluginApprovalId('command-demo'), argv));
+
+        // Metadata-only update keeps the exact-argv approval.
+        manifest.name = 'Command Demo 2';
+        manifest.version = '1.1.0';
+        GLib.file_set_contents(`${folder}/manifest.json`, JSON.stringify(manifest));
+        result = await runCli(priv, ['plugin', 'update', 'command-demo']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out, 'command-demo: updated to 1.1.0\n');
+        assert(hasApproval(priv, pluginApprovalId('command-demo'), argv));
+
+        // A changed command needs a fresh review; installing it never grants
+        // the new argv, and the old grant stays bound to the old argv.
+        const changed = commandManifest();
+        changed.version = '1.2.0';
+        changed.permissions.commands = [argv, ['other']];
+        changed.source.argv = ['other'];
+        GLib.file_set_contents(`${folder}/manifest.json`, JSON.stringify(changed));
+        result = await runCli(priv, ['plugin', 'update', 'command-demo']);
+        assertEqual(result.code, 1);
+        assert(result.out.includes('command-demo asks for different access:'));
+        assertEqual(result.err, 'widgetry: rerun with --yes to accept these permissions\n');
+        // The refused review must not have changed the installed manifest.
+        const installedBeforeYes = readJson(
+            `${priv.paths.data}/widgetry/plugins/command-demo/manifest.json`);
+        assertEqual(installedBeforeYes.version, '1.1.0');
+        assertEqual(installedBeforeYes.source.argv, argv);
+        result = await runCli(priv, ['plugin', 'update', 'command-demo', '--yes']);
+        assertEqual(result.code, 0, result.err);
+        assert(result.out.includes('command-demo asks for different access:'));
+        assert(result.out.endsWith('command-demo: updated to 1.2.0\n'));
+        assert(hasApproval(priv, pluginApprovalId('command-demo'), argv));
+        assert(!hasApproval(priv, pluginApprovalId('command-demo'), ['other']));
+
+        result = await runCli(priv, ['plugin', 'remove', 'command-demo']);
+        assertEqual(result.code, 0, result.err);
+        assertEqual(result.out,
+            "Removed command-demo. Widgets that used it show 'Plugin not installed'.\n");
+        assert(!hasApproval(priv, pluginApprovalId('command-demo'), argv));
+        assert(!exists(`${priv.paths.data}/widgetry/plugins/command-demo`));
+        result = await runCli(priv, ['plugin', 'list']);
+        assertEqual(result.out, 'No plugins installed. See: widgetry plugin available\n');
+
+        // Reinstalling must not inherit the removed installation's approval.
+        result = await runCli(priv, ['plugin', 'install', folder, '--yes']);
+        assertEqual(result.code, 0, result.err);
+        assert(!hasApproval(priv, pluginApprovalId('command-demo'), argv));
+        assert(!hasApproval(priv, pluginApprovalId('command-demo'), ['other']));
+        result = await runCli(priv, ['plugin', 'approve', 'command-demo']);
+        assertEqual(result.code, 0, result.err);
+        assert(hasApproval(priv, pluginApprovalId('command-demo'), ['other']));
+    }));
+
+    it('reads a local index and installs by id with sha256 verification', withPrivateEnv(async priv => {
+        let manifest = demoManifest();
+        let base = '';
+        let sha = GLib.compute_checksum_for_string(
+            GLib.ChecksumType.SHA256, JSON.stringify(manifest), -1);
+        const server = loopback({
+            '/index.json': () => ({
+                format: 'widgetry-plugin-index',
+                version: 1,
+                plugins: [{
+                    id: 'demo', name: 'Demo', description: 'A demo',
+                    manifest: `${base}/manifest.json`, sha256: sha,
+                }],
+            }),
+            '/manifest.json': () => manifest,
+        });
+        base = server.base;
+        try {
+            let result = await runCli(priv,
+                ['plugin', 'available', '--index', `${base}/index.json`], networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, 'demo\tDemo\tA demo\n');
+
+            result = await runCli(priv,
+                ['plugin', 'install', 'demo', '--yes', '--index', `${base}/index.json`],
+                networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(readJson(
+                `${priv.paths.data}/widgetry/plugins/demo/manifest.json`).id, 'demo');
+            assertEqual(readJson(`${priv.paths.state}/widgetry/plugins.json`)
+                .plugins.demo.source, 'index:demo');
+
+            // A changed manifest with the same index hash is refused.
+            manifest = {...manifest, version: '2.0.0'};
+            result = await runCli(priv,
+                ['plugin', 'install', 'demo', '--yes', '--index', `${base}/index.json`],
+                networkEnv);
+            assertEqual(result.code, 1);
+            assertEqual(result.err,
+                'widgetry: demo does not match the index; try again later\n');
+
+            // Updating the index hash makes the update succeed.
+            sha = GLib.compute_checksum_for_string(
+                GLib.ChecksumType.SHA256, JSON.stringify(manifest), -1);
+            result = await runCli(priv,
+                ['plugin', 'update', 'demo', '--index', `${base}/index.json`], networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, 'demo: updated to 2.0.0\n');
+        } finally {
+            server.close();
+        }
+    }));
+
+    it('installs from a direct URL and updates from the recorded source', withPrivateEnv(async priv => {
+        let manifest = demoManifest();
+        const server = rawLoopback(message => {
+            if (message.get_uri().get_path() === '/manifest.json')
+                reply(message, 200, manifest);
+            else
+                reply(message, 404, 'not found');
+        });
+        try {
+            const url = `${server.base}/manifest.json`;
+            let result = await runCli(priv,
+                ['plugin', 'install', url, '--yes'], networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(readJson(`${priv.paths.state}/widgetry/plugins.json`)
+                .plugins.demo.source, url);
+
+            manifest = {...manifest, version: '1.1.0'};
+            result = await runCli(priv, ['plugin', 'update', 'demo'], networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, 'demo: updated to 1.1.0\n');
+            assertEqual(readJson(
+                `${priv.paths.data}/widgetry/plugins/demo/manifest.json`).version, '1.1.0');
+        } finally {
+            server.close();
+        }
+    }));
+
+    it('refuses approve for missing, non-command and changed plugins', withPrivateEnv(async priv => {
+        let result = await runCli(priv, ['plugin', 'approve', 'missing']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err, 'widgetry: missing: not installed\n');
+
+        const folder = `${priv.paths.root}/demo-plugin`;
+        GLib.mkdir_with_parents(folder, 0o700);
+        GLib.file_set_contents(`${folder}/manifest.json`, JSON.stringify(demoManifest()));
+        result = await runCli(priv, ['plugin', 'install', folder, '--yes']);
+        assertEqual(result.code, 0, result.err);
+        result = await runCli(priv, ['plugin', 'approve', 'demo']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err, 'widgetry: demo does not use a command source\n');
+
+        const commandFolder = `${priv.paths.root}/command-plugin`;
+        GLib.mkdir_with_parents(commandFolder, 0o700);
+        GLib.file_set_contents(
+            `${commandFolder}/manifest.json`, JSON.stringify(commandManifest()));
+        result = await runCli(priv, ['plugin', 'install', commandFolder, '--yes']);
+        assertEqual(result.code, 0, result.err);
+        const installed = `${priv.paths.data}/widgetry/plugins/command-demo/manifest.json`;
+        GLib.file_set_contents(installed,
+            JSON.stringify({...commandManifest(), name: 'Edited'}));
+        result = await runCli(priv, ['plugin', 'approve', 'command-demo']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            'widgetry: command-demo: changed since it was reviewed; ' +
+            'run widgetry plugin update\n');
+    }));
+
+    it('pins index and manifest redirects to the declared host', withPrivateEnv(async priv => {
+        const manifest = demoManifest();
+        let index = null;
+        let port = 0;
+        const server = rawLoopback(message => {
+            const path = message.get_uri().get_path();
+            if (path === '/index.json') {
+                reply(message, 200, index);
+            } else if (path === '/same-index') {
+                reply(message, 302, null, {Location: '/index.json'});
+            } else if (path === '/cross-index') {
+                reply(message, 302, null,
+                    {Location: `http://localhost:${port}/index.json`});
+            } else if (path === '/manifest.json') {
+                reply(message, 200, manifest);
+            } else if (path === '/same-manifest') {
+                reply(message, 302, null, {Location: '/manifest.json'});
+            } else if (path === '/cross-manifest') {
+                reply(message, 302, null,
+                    {Location: `http://localhost:${port}/manifest.json`});
+            } else {
+                reply(message, 404, 'not found');
+            }
+        });
+        port = server.port;
+        index = {
+            format: 'widgetry-plugin-index',
+            version: 1,
+            plugins: [{
+                id: 'demo', name: 'Demo', description: 'A demo',
+                manifest: `${server.base}/manifest.json`, sha256: '',
+            }],
+        };
+        try {
+            let result = await runCli(priv,
+                ['plugin', 'available', '--index', `${server.base}/same-index`], networkEnv);
+            assertEqual(result.code, 0, result.err);
+            assertEqual(result.out, 'demo\tDemo\tA demo\n');
+
+            result = await runCli(priv,
+                ['plugin', 'available', '--index', `${server.base}/cross-index`], networkEnv);
+            assertEqual(result.code, 1);
+            assertEqual(result.err, 'widgetry: redirected to an undeclared host\n');
+
+            result = await runCli(priv,
+                ['plugin', 'install', `${server.base}/same-manifest`, '--yes'], networkEnv);
+            assertEqual(result.code, 0, result.err);
+
+            result = await runCli(priv,
+                ['plugin', 'install', `${server.base}/cross-manifest`], networkEnv);
+            assertEqual(result.code, 1);
+            assertEqual(result.err, 'widgetry: redirected to an undeclared host\n');
+        } finally {
+            server.close();
+        }
+    }));
+});
+
+describe('cli review regressions', () => {
+    it('rejects BOM-prefixed manifests and indexes like Python', withPrivateEnv(async priv => {
+        const folder = `${priv.paths.root}/bom-plugin`;
+        GLib.mkdir_with_parents(folder, 0o700);
+        GLib.file_set_contents(`${folder}/manifest.json`,
+            `﻿${JSON.stringify(commandManifest())}`);
+        let result = await runCli(priv, ['plugin', 'install', folder, '--yes']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            'widgetry: the manifest is not valid JSON: Unexpected UTF-8 BOM ' +
+            '(decode using utf-8-sig): line 1 column 1 (char 0)\n');
+        assert(!exists(`${priv.paths.data}/widgetry/plugins/command-demo`));
+
+        const index = `${priv.paths.root}/index.json`;
+        GLib.file_set_contents(index, `﻿${JSON.stringify({
+            format: 'widgetry-plugin-index', version: 1, plugins: [],
+        })}`);
+        result = await runCli(priv, ['plugin', 'available', '--index', index]);
+        assertEqual(result.code, 1);
+        assertEqual(result.err, 'widgetry: the plugin index is not valid JSON\n');
+    }));
+
+    it('does not treat Object.prototype names as installed plugins', withPrivateEnv(async priv => {
+        const cases = [
+            ['constructor', 'constructor is not installed'],
+            ['toString', "not a plugin id: 'toString'"],
+            ['hasOwnProperty', "not a plugin id: 'hasOwnProperty'"],
+            ['valueOf', "not a plugin id: 'valueOf'"],
+            ['__proto__', "not a plugin id: '__proto__'"],
+        ];
+        for (const [id, message] of cases) {
+            const result = await runCli(priv, ['plugin', 'remove', id]);
+            assertEqual(result.code, 1, id);
+            assertEqual(result.err, `widgetry: ${message}\n`, id);
+        }
+    }));
+
+    it('keeps a concurrent add while sync holds the config lock', withPrivateEnv(async priv => {
+        for (let iteration = 0; iteration < 10; iteration++) {
+            const config = emptyConfig();
+            config.widgets = Array.from({length: 39}, (_unused, index) =>
+                configLib.newWidget('clock', {id: `clock${index}`, title: `Clock ${index}`}));
+            seed(priv, config);
+            const shared = `${priv.paths.root}/shared-${iteration}`;
+            GLib.mkdir_with_parents(shared, 0o700);
+            const syncing = spawnCli(priv, ['--config', priv.configPath, 'sync', shared]);
+            await waitForFile(`${shared}/${layoutsLib.SYNC_FILE}`);
+            const added = await runCli(priv,
+                ['--config', priv.configPath, 'add', 'note', '--title', 'Concurrent']);
+            assertEqual(added.code, 0, added.err);
+            const synced = await syncing.done;
+            assertEqual(synced.code, 0, synced.err);
+            const titles = readJson(priv.configPath).widgets.map(widget => widget.title);
+            assert(titles.includes('Concurrent'), `iteration ${iteration}: note was lost`);
+        }
+    }));
+
+    it('maps layout and plugin file errors to Python errno text', withPrivateEnv(async priv => {
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'import', `${priv.paths.root}/missing.json`]);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            `widgetry: [Errno 2] No such file or directory: '${priv.paths.root}/missing.json'\n`);
+
+        result = await runCli(priv,
+            ['--config', priv.configPath, 'export', '/proc/x/y.json']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err, "widgetry: [Errno 2] No such file or directory: '/proc/x'\n");
+
+        const manifest = `${priv.paths.root}/unreadable.json`;
+        GLib.file_set_contents(manifest, JSON.stringify(demoManifest()));
+        const info = new Gio.FileInfo();
+        info.set_attribute_uint32('unix::mode', 0);
+        Gio.File.new_for_path(manifest).set_attributes_from_info(
+            info, Gio.FileQueryInfoFlags.NONE, null);
+        result = await runCli(priv, ['plugin', 'install', manifest, '--yes']);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            `widgetry: [Errno 13] Permission denied: '${manifest}'\n`);
+    }));
+});
+
+describe('cli review round 2', () => {
+    it('maps directory and non-directory import errors to Python errnos', withPrivateEnv(async priv => {
+        const directory = `${priv.paths.root}/adir`;
+        GLib.mkdir_with_parents(directory, 0o700);
+        let result = await runCli(priv,
+            ['--config', priv.configPath, 'import', directory]);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            `widgetry: [Errno 21] Is a directory: '${directory}'\n`);
+
+        const file = `${priv.paths.root}/afile`;
+        GLib.file_set_contents(file, 'x');
+        result = await runCli(priv,
+            ['--config', priv.configPath, 'import', `${file}/child`]);
+        assertEqual(result.code, 1);
+        assertEqual(result.err,
+            `widgetry: [Errno 20] Not a directory: '${file}/child'\n`);
+    }));
+
+    it('reports shared-folder sync errors with the shared path', withPrivateEnv(async priv => {
+        seed(priv, emptyConfig());
+        const shared = `${priv.paths.root}/shared`;
+        GLib.mkdir_with_parents(shared, 0o700);
+        const info = new Gio.FileInfo();
+        info.set_attribute_uint32('unix::mode', 0o555);
+        Gio.File.new_for_path(shared).set_attributes_from_info(
+            info, Gio.FileQueryInfoFlags.NONE, null);
+        try {
+            const result = await runCli(priv,
+                ['--config', priv.configPath, 'sync', shared]);
+            assertEqual(result.code, 1);
+            assert(result.err.startsWith(
+                `widgetry: [Errno 13] Permission denied: '${shared}/`), result.err);
+            assert(!result.err.includes('configuration folder is read-only'), result.err);
+        } finally {
+            info.set_attribute_uint32('unix::mode', 0o700);
+            Gio.File.new_for_path(shared).set_attributes_from_info(
+                info, Gio.FileQueryInfoFlags.NONE, null);
+        }
+    }));
 });

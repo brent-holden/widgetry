@@ -305,6 +305,10 @@ export class ConfigStore {
         this._lastDragFlush = -Infinity;
         this._flushing = null;
         this._again = false;
+        // Set while withLock() owns the shared lock, so a flush started by
+        // apply() inside the callback writes under that lock instead of
+        // trying to acquire it again.
+        this._heldLock = null;
         this._sleeps = new Set();
         this._destroyed = false;
         this.stats = {lock_waits: 0, conflicts: 0, stamp_retries: 0, writes: 0, lock_lost: 0};
@@ -441,11 +445,15 @@ export class ConfigStore {
     // commands that only read the config but must still serialize with
     // writers (Python wraps them in config_lock too).
     async withLock(body) {
+        if (this._heldLock)
+            return body();
         await this._resolve();
         const text = await this._acquire();
+        this._heldLock = text;
         try {
             return await body();
         } finally {
+            this._heldLock = null;
             await this._release(text);
         }
     }
@@ -662,18 +670,25 @@ export class ConfigStore {
         if (!this._queue.length || this.readOnly)
             return;
         await this._resolve();
+        const held = this._heldLock;
         let lock;
-        try {
-            lock = await this._acquire();
-        } catch (error) {
-            this.lastError = error;
-            if (permissionDenied(error))
-                await this._becomeReadOnly('the configuration folder is read-only');
-            else if (!this._destroyed && !this._closing)
-                this._status('error', `could not lock the configuration: ${error.message}`);
-            else if (this._closing)
-                this._closeError = error.message;
-            return;
+        if (held) {
+            // withLock() owns the lock for the whole callback; apply() inside
+            // it must write under that lock, not acquire it a second time.
+            lock = held;
+        } else {
+            try {
+                lock = await this._acquire();
+            } catch (error) {
+                this.lastError = error;
+                if (permissionDenied(error))
+                    await this._becomeReadOnly('the configuration folder is read-only');
+                else if (!this._destroyed && !this._closing)
+                    this._status('error', `could not lock the configuration: ${error.message}`);
+                else if (this._closing)
+                    this._closeError = error.message;
+                return;
+            }
         }
         let deniedReason = null;
         try {
@@ -718,6 +733,13 @@ export class ConfigStore {
                 }
                 if (await readText(this.lockPath) !== lock) {
                     this.stats.lock_lost++;
+                    if (held) {
+                        // The lock we hold was broken/replaced: never write
+                        // without it. withLock() will release what is left.
+                        this.lastError = new Error('the configuration lock was lost');
+                        this._again = false;
+                        return;
+                    }
                     this._again = true; // lost the lock to a racing breaker: lock again first
                     return;
                 }
@@ -762,7 +784,8 @@ export class ConfigStore {
                 });
             }
         } finally {
-            await this._release(lock);
+            if (!held)
+                await this._release(lock);
             if (deniedReason)
                 await this._becomeReadOnly(deniedReason);
         }

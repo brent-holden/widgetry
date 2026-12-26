@@ -336,7 +336,13 @@ export function parseBundle(raw, options = {}) {
 
 function readLimited(path, limit) {
     const file = Gio.File.new_for_path(path);
-    const stream = file.read(null);
+    let stream;
+    try {
+        stream = file.read(null);
+    } catch (error) {
+        error.widgetryPath ??= path;
+        throw error;
+    }
     const chunks = [];
     let total = 0;
     try {
@@ -348,6 +354,9 @@ function readLimited(path, limit) {
             chunks.push(chunk);
             total += chunk.length;
         }
+    } catch (error) {
+        error.widgetryPath ??= path;
+        throw error;
     } finally {
         try {
             stream.close(null);
@@ -655,7 +664,7 @@ function userHome(user) {
     return null;
 }
 
-function expandUser(path) {
+export function expandUser(path) {
     if (path === '~')
         return GLib.get_home_dir();
     if (path.startsWith('~/'))
@@ -674,7 +683,7 @@ function expandUser(path) {
 
 // Path.resolve(strict=False): process components left to right, so a
 // symlink is followed before a following ".." is applied.
-function resolved(path) {
+export function resolvePath(path) {
     let current = expandUser(path);
     if (!current.startsWith('/'))
         current = GLib.build_filenamev([GLib.get_current_dir(), current]);
@@ -714,9 +723,9 @@ function resolved(path) {
 }
 
 export function basePath(directory, configFile = null) {
-    let key = resolved(String(directory));
+    let key = resolvePath(String(directory));
     if (configFile !== null && configFile !== undefined)
-        key += `\u0000${resolved(String(configFile))}`;
+        key += `\u0000${resolvePath(String(configFile))}`;
     const digest = GLib.compute_checksum_for_data(
         GLib.ChecksumType.SHA256, new TextEncoder().encode(key)).slice(0, 16);
     return GLib.build_filenamev([GLib.get_user_state_dir(), 'widgetry', `sync-base-${digest}.json`]);
@@ -733,14 +742,19 @@ function readOptional(path, zoneExists) {
 }
 
 function atomicWrite(path, text, mode) {
-    const file = Gio.File.new_for_path(path);
-    GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
-    const flags = Gio.FileCreateFlags.REPLACE_DESTINATION |
-        (mode === 0o600 ? Gio.FileCreateFlags.PRIVATE : 0);
-    file.replace_contents(new TextEncoder().encode(text), null, false, flags, null);
-    const info = new Gio.FileInfo();
-    info.set_attribute_uint32('unix::mode', mode);
-    file.set_attributes_from_info(info, Gio.FileQueryInfoFlags.NONE, null);
+    try {
+        const file = Gio.File.new_for_path(path);
+        GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+        const flags = Gio.FileCreateFlags.REPLACE_DESTINATION |
+            (mode === 0o600 ? Gio.FileCreateFlags.PRIVATE : 0);
+        file.replace_contents(new TextEncoder().encode(text), null, false, flags, null);
+        const info = new Gio.FileInfo();
+        info.set_attribute_uint32('unix::mode', mode);
+        file.set_attributes_from_info(info, Gio.FileQueryInfoFlags.NONE, null);
+    } catch (error) {
+        error.widgetryPath ??= path;
+        throw error;
+    }
 }
 
 export function sync(config, directory, options = {}) {
