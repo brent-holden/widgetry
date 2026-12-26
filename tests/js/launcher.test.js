@@ -393,7 +393,8 @@ describe('gui launcher decisions', () => {
             settings.set_strv('disabled-extensions', [EXTENSION_UUID, 'other@example']);
             settings.set_boolean('disable-user-extensions', true);
             const result = await runLauncher({
-                connection, settings, interactive: false, test: true, flatpak: false,
+                connection, settings, installed: `${root}/extension`,
+                interactive: false, test: true, flatpak: false,
             });
             assertEqual(result.code, 0, result.message);
             assertEqual(result.state, 'queued');
@@ -509,7 +510,7 @@ describe('gui launcher decisions', () => {
             const fake = new FakeShell(connection, {info: () => ({})});
             assert(await fake.own(), 'could not own org.gnome.Shell');
             const result = await runLauncher({
-                connection, settings: null,
+                connection, settings: null, installed: `${root}/extension`,
                 interactive: false, test: true, flatpak: false,
             });
             assertEqual(result.code, 0, result.message);
@@ -517,6 +518,34 @@ describe('gui launcher decisions', () => {
             assertEqual(result.message, MESSAGES.pending);
             assert(result.actions.includes('no-settings'), result.actions.join());
             assert(!result.actions.includes('queue-for-login'), result.actions.join());
+            assertEqual(fake.calls.map(([method]) => method), ['GetExtensionInfo']);
+            fake.unown();
+            connection.close(null, null);
+        } finally {
+            stopBus(bus);
+            removeTree(root);
+        }
+    });
+
+    it('refuses to queue when no extension is installed or bundled', async () => {
+        const root = tempDir();
+        const bus = startBus(root);
+        try {
+            const connection = connect(bus.address);
+            const fake = new FakeShell(connection, {info: () => ({})});
+            assert(await fake.own(), 'could not own org.gnome.Shell');
+            const settings = keyfileSettings(root);
+            settings.set_strv('enabled-extensions', ['other@example']);
+            const result = await runLauncher({
+                connection, settings, installed: null, bundled: null,
+                interactive: false, test: true, flatpak: false,
+            });
+            assertEqual(result.code, 1);
+            assertEqual(result.state, 'no-extension');
+            assertEqual(result.message, MESSAGES.noExtension);
+            assert(result.actions.includes('no-extension'), result.actions.join());
+            assert(!result.actions.includes('queue-for-login'), result.actions.join());
+            assertEqual(settings.get_strv('enabled-extensions'), ['other@example']);
             assertEqual(fake.calls.map(([method]) => method), ['GetExtensionInfo']);
             fake.unown();
             connection.close(null, null);
@@ -569,6 +598,7 @@ describe('gui launcher decisions', () => {
             settings.set_boolean('disable-user-extensions', true);
             const result = await runLauncher({
                 connection, settings, confirm: async () => false,
+                installed: `${root}/extension`,
                 interactive: false, test: true, flatpak: false,
             });
             assertEqual(result.code, 0, result.message);
@@ -630,7 +660,8 @@ describe('gui launcher decisions', () => {
             settings.set_boolean('disable-user-extensions', true);
             await withEnv('WIDGETRY_FLATPAK', '1', async () => {
                 const result = await runLauncher({
-                    connection, settings, interactive: false, test: true,
+                    connection, settings, installed: `${root}/extension`,
+                    interactive: false, test: true,
                 });
                 assertEqual(result.code, 0, result.message);
                 assertEqual(result.state, 'pending');
@@ -738,6 +769,67 @@ describe('gui first run', () => {
             assertEqual(read(`${target}/extension.js`), '// bundled v2\n');
             const keyfile = `${priv.paths.config}/glib-2.0/settings/keyfile`;
             assert(!pathExists(keyfile), 'Flatpak wrote sandbox GSettings');
+            assertEqual(fake.calls.map(([method]) => method), ['GetExtensionInfo']);
+            fake.unown();
+            connection.close(null, null);
+        } finally {
+            stopBus(bus);
+            removeTree(root);
+        }
+    });
+
+    it('reports an honest error instead of queueing a missing extension', async () => {
+        const root = tempDir();
+        const bus = startBus(root);
+        try {
+            const connection = connect(bus.address);
+            const fake = new FakeShell(connection, {info: () => ({})});
+            assert(await fake.own(), 'could not own org.gnome.Shell');
+            const priv = privateEnv(root);
+            const settings = keyfileSettings(root);
+            settings.set_strv('enabled-extensions', ['other@example']);
+            await withEnv('XDG_DATA_HOME', priv.paths.data, async () => {
+                await withEnv('XDG_DATA_DIRS', priv.paths.dataDirs, async () => {
+                    await withEnv('WIDGETRY_BUNDLED_EXTENSION', '', async () => {
+                        const result = await runGui({
+                            connection, settings,
+                            interactive: false, test: true, flatpak: false,
+                        });
+                        assertEqual(result.code, 1);
+                        assertEqual(result.state, 'no-extension');
+                        assertEqual(result.message, MESSAGES.noExtension);
+                        assert(result.actions.includes('no-extension'),
+                            result.actions.join());
+                        assert(!result.actions.includes('queue-for-login'),
+                            result.actions.join());
+                    });
+                });
+            });
+            assertEqual(settings.get_strv('enabled-extensions'), ['other@example']);
+            assertEqual(fake.calls.map(([method]) => method), ['GetExtensionInfo']);
+            fake.unown();
+            connection.close(null, null);
+        } finally {
+            stopBus(bus);
+            removeTree(root);
+        }
+    });
+
+    it('reports no-extension from an installed CLI with no extension files', async () => {
+        const root = tempDir();
+        const bus = startBus(root);
+        try {
+            const connection = connect(bus.address);
+            const fake = new FakeShell(connection, {info: () => ({})});
+            assert(await fake.own(), 'could not own org.gnome.Shell');
+            const priv = privateEnv(root);
+            const entry = installedCli(root);
+            const env = GLib.environ_setenv(
+                priv.env, 'DBUS_SESSION_BUS_ADDRESS', bus.address, true);
+            const result = await spawn(env, ['gui'], entry);
+            assertEqual(result.code, 1, `out=${result.out} err=${result.err}`);
+            assert(result.out.includes(MESSAGES.noExtension), result.out);
+            assert(!result.out.includes('will start automatically'), result.out);
             assertEqual(fake.calls.map(([method]) => method), ['GetExtensionInfo']);
             fake.unown();
             connection.close(null, null);

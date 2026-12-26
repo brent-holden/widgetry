@@ -17,7 +17,8 @@ EXTENSION = PROJECT / "gnome-extension"
 def test_desktop_entry_matches_app_id():
     desktop = (DATA / f"{APP_ID}.desktop").read_text(encoding="utf-8")
     assert "Name=Widgetry" in desktop
-    assert "Exec=widgetry" in desktop
+    # The app grid launches the GJS CLI's `gui` command.
+    assert "Exec=widgetry gui" in desktop
     assert f"Icon={APP_ID}" in desktop
     assert "Terminal=false" in desktop
 
@@ -78,8 +79,21 @@ def test_gjs_statistics_runtime_when_available():
 
 
 def test_shell_scripts_have_valid_syntax():
-    for path in (PROJECT / "install.sh", PROJECT / "scripts/widgetry-extension.sh",
-                 PROJECT / "scripts/make-zip.sh"):
+    paths = [
+        PROJECT / "install.sh",
+        PROJECT / "scripts/widgetry-extension.sh",
+        PROJECT / "scripts/make-zip.sh",
+        PROJECT / "packaging/stage.sh",
+        PROJECT / "packaging/build-rpm.sh",
+        PROJECT / "packaging/build-deb.sh",
+        PROJECT / "packaging/build-arch.sh",
+        PROJECT / "packaging/publish-pages.sh",
+        PROJECT / "packaging/widgetry-launcher",
+        PROJECT / "packaging/widgetry-editor-launcher",
+        PROJECT / "packaging/flatpak/widgetry-launcher",
+        PROJECT / "packaging/flatpak/widgetry-editor-launcher",
+    ]
+    for path in paths:
         result = subprocess.run(
             ["bash", "-n", str(path)], capture_output=True, text=True, check=False
         )

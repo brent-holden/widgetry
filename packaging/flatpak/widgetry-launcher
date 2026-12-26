@@ -1,11 +1,15 @@
 #!/bin/sh
-# Launcher for the Flatpak build. The Python package and bundled extension
-# live under /app/share/widgetry. The manifest grants the matching host
-# directories, so the app, CLI and GNOME extension share one config/cache.
+# Launcher for the Flatpak build. The GJS CLI and bundled extension live under
+# /app/share/widgetry. The manifest grants the matching host directories, so
+# the app, CLI and GNOME extension share one config/cache. The retained Python
+# package stays under /app/share/widgetry/widgetry for coexistence.
 PYTHONPATH=/app/share/widgetry
 XDG_CONFIG_HOME="$HOME/.config"
 XDG_DATA_HOME="$HOME/.local/share"
 XDG_CACHE_HOME="$HOME/.cache"
 XDG_STATE_HOME="$HOME/.local/state"
+WIDGETRY_BUNDLED_EXTENSION=/app/share/widgetry/extension
+WIDGETRY_FLATPAK=1
 export PYTHONPATH XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_STATE_HOME
-exec /usr/bin/python3 -m widgetry "$@"
+export WIDGETRY_BUNDLED_EXTENSION WIDGETRY_FLATPAK
+exec gjs -m /app/share/widgetry/cli/cli.js "$@"

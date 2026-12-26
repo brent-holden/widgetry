@@ -10,8 +10,10 @@ pkgdesc="Friendly, configurable desktop widgets for GNOME"
 arch=('any')
 url="https://github.com/brent-holden/widgetry"
 license=('MIT')
-depends=('python' 'python-gobject' 'python-cairo' 'gtk4' 'libadwaita' 'glib2'
+depends=('gjs' 'libsoup3' 'gtk4' 'libadwaita' 'glib2'
          'gdk-pixbuf2' 'pango' 'tzdata'
+         # Retained Python editor (coexistence until the deletion gate).
+         'python' 'python-gobject' 'python-cairo'
          # Arch's gnome-shell carries epoch 1; keep in step with metadata.json.
          'gnome-shell>=1:46' 'gnome-shell<1:52')
 optdepends=('iputils: Network Performance widget'

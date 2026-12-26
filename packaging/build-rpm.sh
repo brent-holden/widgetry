@@ -4,9 +4,9 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$here/widgetry/__init__.py")
+version=$(tr -d '[:space:]' < "$here/VERSION")
 if [[ -z "$version" ]]; then
-    echo "could not determine version from widgetry/__init__.py" >&2
+    echo "could not determine version from VERSION" >&2
     exit 1
 fi
 
