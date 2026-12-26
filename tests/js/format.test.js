@@ -1,8 +1,9 @@
 import {formatBytes, formatFixed, roundHalfEven} from '../../gnome-extension/lib/stats.js';
 import {assertEqual, describe, it} from './harness.js';
 
-// Python formats floats with correct rounding and ties to even; the editor
-// draws the same cards, so the extension must agree (tests/test_golden.py).
+// Python formats floats with correct rounding and ties to even; the frozen
+// golden fixtures were made by the retired Python renderer, so the extension
+// must agree.
 describe('formatFixed matches Python format()', () => {
     it('rounds exact ties to even', () => {
         assertEqual([0.5, 1.5, 2.5, 70.5, 50.5].map(value => formatFixed(value)),

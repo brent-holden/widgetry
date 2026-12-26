@@ -14,7 +14,7 @@ cd "$ROOT"
     fi
     echo "headless GNOME Shell harness skipped (WIDGETRY_ALLOW_HARNESS_SKIP=1)" >&2
 }
-for script in "$ROOT/install.sh" "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/tests/shell/*.sh; do
+for script in "$ROOT/install.sh" "$ROOT"/scripts/*.sh "$ROOT"/tests/*.sh "$ROOT"/tests/shell/*.sh "$ROOT"/tests/prefs/*.sh; do
     bash -n "$script"   # bash -n checks only its first file argument
 done
 if command -v node >/dev/null 2>&1; then
@@ -25,11 +25,5 @@ fi
 if command -v gjs >/dev/null 2>&1; then
     gjs -m "$ROOT/tests/extension_smoke.js"
     gjs -m "$ROOT/tests/render_smoke.js" "${TMPDIR:-/tmp}/widgetry-render-smoke.png"
-fi
-if command -v desktop-file-validate >/dev/null 2>&1; then
-    desktop-file-validate "$ROOT/data/"*.desktop
-fi
-if command -v appstreamcli >/dev/null 2>&1; then
-    appstreamcli validate --no-net "$ROOT/data/"*.metainfo.xml
 fi
 printf '\nWIDGETRY_VERIFY_OK\n'

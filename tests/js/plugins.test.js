@@ -6,7 +6,7 @@ import {approve, pluginApprovalId, revoke} from '../../gnome-extension/lib/appro
 import {liveModel} from '../../gnome-extension/lib/livecards.js';
 import {BLOCKED, Online} from '../../gnome-extension/lib/online.js';
 import {
-    formatArgv, listPluginsSync, loadPlugin, permissionsChanged, reviewLines, validateManifest,
+    formatArgv, listPluginsSync, loadPlugin, validateManifest,
 } from '../../gnome-extension/lib/plugins.js';
 import {assert, assertEqual, describe, it} from './harness.js';
 import {sleep} from './helpers.js';
@@ -145,16 +145,8 @@ describe('plugin API 2', () => {
         const manifest = validateManifest(commandManifest());
         assertEqual(manifest.permissions.commands, [['my-script', '--json']]);
         assertEqual(manifest.source, {type: 'command', argv: ['my-script', '--json'], format: 'json'});
-        const review = reviewLines(manifest);
-        assertEqual(review.includes('Runs: ["my-script","--json"]'), true);
-        assertEqual(review.includes('Runs on this computer with your user permissions.'), true);
-        assertEqual(review.includes('It can read your files and secrets and use the network.'), true);
-        assertEqual(review.some(line => /^May (contact|read)/.test(line) || line.includes('cannot')), false);
         assertEqual(formatArgv(['tool', '--opt value']), '["tool","--opt value"]');
         assertEqual(formatArgv(['a\u2028b']), '["a\\u2028b"]');
-        assertEqual(permissionsChanged(null, manifest), true);
-        assertEqual(permissionsChanged(manifest, manifest), false);
-
         const api1 = commandManifest();
         api1.api = 1;
         assertEqual(throwsPlugin(() => validateManifest(api1)),
@@ -239,7 +231,7 @@ describe('plugin API 2', () => {
             const problem = liveModel('plugin', widget.options, new Date(),
                 online.data(widget), '24h');
             assertEqual([problem.value, problem.primary],
-                ['Command not approved', 'Approve it with widgetry plugin approve <id>']);
+                ['Command not approved', 'Its command is not approved']);
 
             assert(approve(pluginApprovalId('command-demo'), argv));
             online.refresh(widget);

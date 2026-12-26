@@ -41,7 +41,7 @@ skip() {
     exit 77
 }
 
-for tool in gnome-shell gnome-extensions dbus-daemon python3; do
+for tool in gnome-shell gnome-extensions dbus-daemon gjs; do
     command -v "$tool" >/dev/null 2>&1 || skip "$tool is not installed"
 done
 
@@ -70,14 +70,36 @@ mkdir -p "$XDG_CONFIG_HOME/widgetry" "$XDG_CACHE_HOME/widgetry/weather" "$XDG_CO
 cp "$ROOT/tests/shell/config.json" "$XDG_CONFIG_HOME/widgetry/config.json"
 cp "$ROOT/tests/shell/extra-config.json" "$WORK/extra-config.json"
 cp "$ROOT/tests/shell/dual-monitor-config.json" "$WORK/dual-monitor-config.json"
-python3 - "$XDG_CACHE_HOME/widgetry/weather/59.910_10.750_celsius.json" <<'PY'
-import json, sys, time
-day = [{"date": time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400 * n)),
-        "code": [3, 61, 0, 71][n], "max": 4.0 - n, "min": -2.0 - n} for n in range(4)]
-json.dump({"temperature": 1.5, "apparent": -2.0, "humidity": 80, "wind": 10.0, "code": 3,
-           "is_day": True, "units": "celsius", "daily": day, "fetched_at": time.time()},
-          open(sys.argv[1], "w"))
-PY
+cat > "$WORK/weather-cache.js" <<'JS'
+import GLib from 'gi://GLib';
+
+// Fresh daily entries: local dates for the next four days.
+const now = GLib.get_real_time() / 1e6;
+const codes = [3, 61, 0, 71];
+const day = [];
+for (let n = 0; n < 4; n++) {
+    const date = GLib.DateTime.new_from_unix_local(Math.floor(now + 86400 * n));
+    day.push({
+        date: date.format('%Y-%m-%d'),
+        code: codes[n],
+        max: 4.0 - n,
+        min: -2.0 - n,
+    });
+}
+const cache = {
+    temperature: 1.5,
+    apparent: -2.0,
+    humidity: 80,
+    wind: 10.0,
+    code: 3,
+    is_day: true,
+    units: 'celsius',
+    daily: day,
+    fetched_at: now,
+};
+GLib.file_set_contents(ARGV[0], JSON.stringify(cache));
+JS
+gjs -m "$WORK/weather-cache.js" "$XDG_CACHE_HOME/widgetry/weather/59.910_10.750_celsius.json"
 cat > "$XDG_CONFIG_HOME/glib-2.0/settings/keyfile" <<EOF
 [org/gnome/shell]
 enabled-extensions=['$HELPER', '$UUID']
@@ -164,85 +186,173 @@ mkdir -p "$ARTEFACTS"
 cp "$LOG" "$ARTEFACTS/shell.log"
 cp "$WORK/out/"* "$ARTEFACTS/" 2>/dev/null
 
-python3 - "$ARTEFACTS" "$CEILING_MS" "$WORK" "$HELPER_PREFS" <<'PY'
-import json, re, sys
-from pathlib import Path
+cat > "$WORK/harness-check.js" <<'JS'
+import GLib from 'gi://GLib';
 
-out, ceiling = Path(sys.argv[1]), float(sys.argv[2])
-log = (out / "shell.log").read_text(errors="replace").splitlines()
-problems = []
+const [outDir, ceilingArg, workDir, helperPrefs] = ARGV;
+const ceiling = Number.parseFloat(ceilingArg);
+const problems = [];
 
-result_path = out / "result.json"
-if not result_path.exists():
-    problems.append("the helper wrote no result.json")
-else:
-    result = json.loads(result_path.read_text())
-    print(f"helper steps: {', '.join(result['steps'])}")
-    if not result["ok"]:
-        problems.extend(f"helper: {failure}" for failure in result["failures"])
+function pathIn(...parts) {
+    return GLib.build_filenamev(parts);
+}
 
-# The prefs host stayed inside the private environment (N17).
-work = Path(sys.argv[3])
-probe_path = out / "prefs-probe.json"
-if sys.argv[4] == "1":
-    if not probe_path.exists():
-        problems.append("the prefs host wrote no environment probe")
-    else:
-        probe = json.loads(probe_path.read_text())
-        for key in ("home", "runtime", "wayland"):
-            value = probe.get(key)
-            if not value or not str(Path(value).resolve()).startswith(str(work.resolve()) + "/"):
-                problems.append(f"the prefs host's {key} is {value!r}, outside {work}")
-        if probe.get("display"):
-            problems.append(f"the prefs host had an X display: {probe['display']!r}")
-        # Written only after the pages are built and the configuration loaded.
-        if probe.get("loaded") is not True or not probe.get("widgets"):
-            problems.append(f"Settings did not finish loading (probe: {probe})")
-        print(f"prefs probe: {json.dumps(probe)}")
+function readText(path) {
+    const [ok, contents] = GLib.file_get_contents(path);
+    if (!ok)
+        throw new Error(`could not read ${path}`);
+    return new TextDecoder().decode(contents);
+}
 
-for pattern in ("JS ERROR", "Unhandled promise rejection", "Widgetry: could not update",
-                "Widgetry: could not draw"):
-    hits = [line for line in log if pattern in line]
-    problems.extend(f"log: {line.strip()}" for line in hits[:10])
+function exists(path) {
+    return GLib.file_test(path, GLib.FileTest.EXISTS);
+}
 
-# Timing lines between the helper's marks: steady state after warm-up.
-window, samples, everything = False, {}, {}
-for line in log:
-    if "HELPER timing-start" in line:
-        window = True
-    elif "HELPER timing-end" in line:
-        window = False
-    match = re.search(r"Widgetry timing: (\S+) ([\d.]+)$", line)
-    if match:
-        name = match.group(1).split(":")[0]
-        everything.setdefault(name, []).append(float(match.group(2)))
-        if window:
-            samples.setdefault(name, []).append(float(match.group(2)))
+// The harness paths are real directories under /tmp, so normalizing . and ..
+// is enough where Python used Path.resolve() (which also follows symlinks).
+function resolve(path) {
+    return GLib.canonicalize_filename(path, null);
+}
 
-def table(data):
-    rows = [f"{'callback':<12}{'count':>7}{'p95 ms':>10}{'max ms':>10}"]
-    for name, values in sorted(data.items()):
-        ordered = sorted(values)
-        p95 = ordered[min(len(ordered) - 1, int(round(0.95 * (len(ordered) - 1))))]
-        rows.append(f"{name:<12}{len(values):>7}{p95:>10.3f}{max(values):>10.3f}")
-    return "\n".join(rows)
+function pyRepr(value) {
+    if (value === null || value === undefined)
+        return 'None';
+    if (typeof value === 'string')
+        return `'${value}'`;
+    if (typeof value === 'boolean')
+        return value ? 'True' : 'False';
+    if (Array.isArray(value))
+        return `[${value.map(pyRepr).join(', ')}]`;
+    if (typeof value === 'object') {
+        return `{${Object.entries(value).map(([key, item]) =>
+            `${pyRepr(key)}: ${pyRepr(item)}`).join(', ')}}`;
+    }
+    return String(value);
+}
 
-if not samples:
-    problems.append("no Widgetry timing lines in the steady-state window")
-text = ("Steady state (10 s after a warm-up, the main config's widget types;\n" +
-        "the supplemental config is checked separately):\n" + table(samples) +
-        "\n\nWhole run (includes start-up, reconfiguration, disable and re-enable):\n" + table(everything) + "\n")
-(out / "timing.txt").write_text(text)
-print(text)
-worst = max((max(values), name) for name, values in samples.items()) if samples else (0, "")
-if worst[0] > ceiling:
-    problems.append(f"{worst[1]} took {worst[0]:.1f} ms (ceiling {ceiling:.0f} ms)")
+// Python's round() is ties-to-even; Math.round() is ties-toward-+infinity.
+function pyRound(value) {
+    const floor = Math.floor(value);
+    const fraction = value - floor;
+    if (fraction > 0.5)
+        return floor + 1;
+    if (fraction < 0.5)
+        return floor;
+    return floor % 2 === 0 ? floor : floor + 1;
+}
 
-for problem in problems:
-    print(f"FAIL {problem}")
-print("HARNESS_OK" if not problems else "HARNESS_FAILED")
-sys.exit(1 if problems else 0)
-PY
+// JSON with Python json.dumps()'s default ", " / ": " separators.
+function pyJson(value) {
+    if (Array.isArray(value))
+        return `[${value.map(pyJson).join(', ')}]`;
+    if (value !== null && typeof value === 'object') {
+        return `{${Object.entries(value).map(([key, item]) =>
+            `${JSON.stringify(key)}: ${pyJson(item)}`).join(', ')}}`;
+    }
+    return JSON.stringify(value);
+}
+
+const resultPath = pathIn(outDir, 'result.json');
+if (!exists(resultPath)) {
+    problems.push('the helper wrote no result.json');
+} else {
+    const result = JSON.parse(readText(resultPath));
+    print(`helper steps: ${result.steps.join(', ')}`);
+    if (!result.ok) {
+        for (const failure of result.failures)
+            problems.push(`helper: ${failure}`);
+    }
+}
+
+// The prefs host stayed inside the private environment (N17).
+const probePath = pathIn(outDir, 'prefs-probe.json');
+if (helperPrefs === '1') {
+    if (!exists(probePath)) {
+        problems.push('the prefs host wrote no environment probe');
+    } else {
+        const probe = JSON.parse(readText(probePath));
+        const work = resolve(workDir);
+        for (const key of ['home', 'runtime', 'wayland']) {
+            const value = probe[key];
+            if (!value || !resolve(String(value)).startsWith(`${work}/`))
+                problems.push(`the prefs host's ${key} is ${pyRepr(value)}, outside ${workDir}`);
+        }
+        if (probe.display)
+            problems.push(`the prefs host had an X display: ${pyRepr(probe.display)}`);
+        // Written only after the pages are built and the configuration loaded.
+        if (probe.loaded !== true || !probe.widgets)
+            problems.push(`Settings did not finish loading (probe: ${pyRepr(probe)})`);
+        print(`prefs probe: ${pyJson(probe)}`);
+    }
+}
+
+const log = readText(pathIn(outDir, 'shell.log')).split(/\r\n|[\n\r]/);
+for (const pattern of ['JS ERROR', 'Unhandled promise rejection',
+    'Widgetry: could not update', 'Widgetry: could not draw']) {
+    const hits = log.filter(line => line.includes(pattern));
+    for (const line of hits.slice(0, 10))
+        problems.push(`log: ${line.trim()}`);
+}
+
+// Timing lines between the helper's marks: steady state after warm-up.
+let window = false;
+const samples = {};
+const everything = {};
+for (const line of log) {
+    if (line.includes('HELPER timing-start'))
+        window = true;
+    else if (line.includes('HELPER timing-end'))
+        window = false;
+    const match = /Widgetry timing: (\S+) ([\d.]+)$/.exec(line);
+    if (match) {
+        const name = match[1].split(':')[0];
+        const value = Number.parseFloat(match[2]);
+        (everything[name] ??= []).push(value);
+        if (window)
+            (samples[name] ??= []).push(value);
+    }
+}
+
+function table(data) {
+    const rows = [`${'callback'.padEnd(12)}${'count'.padStart(7)}` +
+        `${'p95 ms'.padStart(10)}${'max ms'.padStart(10)}`];
+    for (const name of Object.keys(data).sort()) {
+        const values = data[name];
+        const ordered = [...values].sort((a, b) => a - b);
+        const p95 = ordered[Math.min(ordered.length - 1,
+            pyRound(0.95 * (ordered.length - 1)))];
+        rows.push(`${name.padEnd(12)}${String(values.length).padStart(7)}` +
+            `${p95.toFixed(3).padStart(10)}${Math.max(...values).toFixed(3).padStart(10)}`);
+    }
+    return rows.join('\n');
+}
+
+if (Object.keys(samples).length === 0)
+    problems.push('no Widgetry timing lines in the steady-state window');
+const text = "Steady state (10 s after a warm-up, the main config's widget types;\n" +
+    'the supplemental config is checked separately):\n' + table(samples) +
+    '\n\nWhole run (includes start-up, reconfiguration, disable and re-enable):\n' +
+    table(everything) + '\n';
+GLib.file_set_contents(pathIn(outDir, 'timing.txt'), text);
+print(text);
+
+let worst = [0, ''];
+for (const [name, values] of Object.entries(samples)) {
+    const max = Math.max(...values);
+    if (max > worst[0] || (max === worst[0] && name > worst[1]))
+        worst = [max, name];
+}
+if (worst[0] > ceiling) {
+    problems.push(
+        `${worst[1]} took ${worst[0].toFixed(1)} ms (ceiling ${ceiling.toFixed(0)} ms)`);
+}
+
+for (const problem of problems)
+    print(`FAIL ${problem}`);
+print(problems.length === 0 ? 'HARNESS_OK' : 'HARNESS_FAILED');
+imports.system.exit(problems.length === 0 ? 0 : 1);
+JS
+gjs -m "$WORK/harness-check.js" "$ARTEFACTS" "$CEILING_MS" "$WORK" "$HELPER_PREFS"
 status=$?
 echo "artefacts: $ARTEFACTS"
 exit "$status"

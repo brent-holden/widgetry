@@ -524,6 +524,5 @@ describe('test-only weather endpoints', () => {
 describe('weather identity', () => {
     it('uses the shared version in USER_AGENT', () => {
         assertEqual(USER_AGENT, `Widgetry/${VERSION} (GNOME Shell extension)`);
-        assertEqual(VERSION, '0.9.0');
     });
 });

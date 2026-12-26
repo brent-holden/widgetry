@@ -1,6 +1,5 @@
-// Per-user Command approvals. The file and HMAC scheme match
-// widgetry/approvals.py: config.json can be written by any editor, so it must
-// never be able to approve a command on its own.
+// Per-user Command approvals. config.json can be written by any editor, so it
+// must never be able to approve a command on its own.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';

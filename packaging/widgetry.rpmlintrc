@@ -1,3 +1,0 @@
-# libadwaita is used through GObject introspection from Python, so RPM cannot
-# generate the dependency automatically and it must be explicit.
-addFilter("explicit-lib-dependency libadwaita")

@@ -1754,7 +1754,7 @@
   "fraction": null,
   "kind": "plugin",
   "layout": "big",
-  "primary": "Review it again with widgetry plugin update",
+  "primary": "Its manifest changed; review it again",
   "refreshable": true,
   "title": "Plugin",
   "value": "Plugin changed"
@@ -1852,7 +1852,7 @@
   "fraction": null,
   "kind": "plugin",
   "layout": "big",
-  "primary": "Install it with widgetry plugin install",
+  "primary": "Install the plugin's manifest",
   "refreshable": true,
   "title": "Plugin",
   "value": "Plugin not installed"
@@ -2863,7 +2863,7 @@
   "fraction": null,
   "kind": "tasks",
   "layout": "big",
-  "primary": "The Flatpak preview can't read your files; the desktop card can",
+  "primary": "Settings can't read this file; the desktop card can",
   "refreshable": true,
   "title": "Tasks",
   "value": "On the desktop"

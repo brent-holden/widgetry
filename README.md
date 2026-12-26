@@ -3,38 +3,63 @@
 **Friendly, configurable desktop widgets for Fedora and GNOME.**
 
 Widgetry is a new take on the old Conky/gDesklets idea: useful information on
-the desktop, but with a normal GNOME app instead of a configuration language.
-Add a widget, drag it where you want it on a live picture of your desktop, and
-watch it move on the real desktop as you drag.
+the desktop, but with a visual Settings window instead of a configuration
+language. Add a widget, drag it where you want it on a live picture of your
+desktop, and watch it move on the real desktop as you drag.
 
 ![Widgetry on a GNOME 51 desktop, dark style](docs/desktop-dark.jpg)
 
-## Get started
+## Install
 
-Paste this into a terminal:
+**Widgetry is a GNOME Shell extension** for GNOME 46–51. The easiest install is
+one command:
 
 ```bash
 curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
 ```
 
-Then:
+It downloads the latest release zip, installs it for your user, and enables
+it. No `sudo`, Flatpak, or package manager. If this is your first install,
+log out and back in once when the installer finishes so GNOME Shell can load
+it; then open **Settings** from the Extensions app.
 
-1. **Log out and back in** (only the first time).
-2. **Open Widgetry** from your app grid and drag the widgets where you want
-   them. Click **Add Widget** for more.
-
-You need GNOME 46 or newer and Flatpak. No `sudo` is needed: the command
-installs the Widgetry app from its own Flatpak repository, adds the desktop
-extension to your account, and switches it on. Run the same command again to
-update. To remove Widgetry:
+Prefer to install by hand? Download
+`widgetry@brent-holden.github.io.shell-extension.zip` from the
+[latest GitHub release](https://github.com/brent-holden/widgetry/releases),
+then run:
 
 ```bash
-curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash -s -- --uninstall
+gnome-extensions install --force widgetry@brent-holden.github.io.shell-extension.zip
+gnome-extensions enable widgetry@brent-holden.github.io
+gnome-extensions prefs widgetry@brent-holden.github.io
 ```
 
-Want to read the script before running it? It's
-[site/install.sh](site/install.sh). You can also install
-[without it](#other-ways-to-install).
+On a first manual install, log out and back in before the `enable` and `prefs`
+commands. An [extensions.gnome.org](https://extensions.gnome.org/) listing is
+planned once the review is complete.
+
+Requirements: GNOME 46–51. Some widgets use optional system tools: Network
+Performance uses `ping` (iputils), Device Batteries uses UPower, and Updates
+counts dnf, apt, or pacman updates plus Flatpak apps when those are installed.
+
+## Upgrading from 0.9 or earlier
+
+Version 1.0 is extension-only. The CLI, the Python editor, the RPM, DEB and
+Arch packages, and the old Flatpak are retired. Settings no longer
+exports/imports layout bundles or imports Conky configs. Remove the old
+installation first:
+
+- **Flatpak:**
+  `curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash -s -- --uninstall`,
+  or `flatpak uninstall --user io.github.brent_holden.Widgetry`.
+- **Packages:** `sudo dnf remove widgetry`, `sudo apt remove widgetry`, or
+  `sudo pacman -R widgetry`.
+- **Checkout installs:** run `./install.sh --uninstall` from a v0.9.0
+  checkout.
+
+Then run the one-command installer above. Your configuration
+(`~/.config/widgetry/config.json`), secrets and plugins are untouched. A
+per-user extension install overrides a package's system-wide copy.
 
 It is not a Conky skin or a port. It is a separate, smaller project with a
 visual-first design.
@@ -52,12 +77,13 @@ script arbitrary output. Widgetry aims to be better at the common case:
 | Wayland/GNOME | Runs as a separate window; desktop placement varies by compositor | Drawn by GNOME Shell below your windows |
 | Changes | Edit, save, reload | Apply instantly |
 
-Every screenshot here comes from GNOME Shell 51 itself (headless session), not a
+Every screenshot here comes from the real extension running headless (GNOME
+Shell 51 for the desktop, GNOME's own preferences host for Settings), not a
 mockup.
 
-| Light style | Editor |
+| Light style | Settings |
 |---|---|
-| ![Light style](docs/desktop-light.jpg) | ![Editor with draggable desktop preview](docs/editor.jpg) |
+| ![Light style](docs/desktop-light.jpg) | ![Settings with draggable desktop preview](docs/settings.png) |
 
 ## What it can show
 
@@ -144,7 +170,7 @@ Forty-eight widgets, plus community plugins:
 - Syncthing: sync progress for each folder and how many devices are
   connected
 
-Tokens and passwords for these are entered in the editor and stored in
+Tokens and passwords for these are entered in Settings and stored in
 `~/.local/state/widgetry/credentials.json` (readable only by you), never in
 `config.json`. Each one is tied to the address it was entered for: change a
 widget's server and the old secret is withheld rather than sent to the new
@@ -177,7 +203,7 @@ With **Save power** on (Appearance, the default), the desktop stops updating
 while the session is idle for five minutes or while fullscreen windows cover
 every display with cards, and on battery it refreshes and samples three times
 less often. Clocks, the focus timer, templates and the next-meeting countdown
-keep their pace, and focus-timer alerts always fire. The editor keeps
+keep their pace, and focus-timer alerts always fire. Settings keeps
 everything live while it is open.
 
 Accessibility: every card has a screen-reader name describing what it shows.
@@ -185,7 +211,7 @@ Accessibility: every card has a screen-reader name describing what it shows.
 or the arrow keys step through rows and buttons (a focus ring shows where),
 Enter or Space activates, and Escape leaves. With High Contrast on, cards are
 opaque with full-strength text and clear borders and are not frosted, on the
-desktop and in the editor. With animations off (or Reduced Motion), stacks no
+desktop and in Settings. With animations off (or Reduced Motion), stacks no
 longer turn by themselves; each stack keeps showing its current card. Manual
 turning still works: click the card, scroll over it, or focus it and press
 PageUp/PageDown; Enter or Space on the "Show next widget in stack" target
@@ -199,159 +225,31 @@ and opacity.
 ## How it works
 
 GNOME on Wayland does not allow an ordinary app window to pin itself below
-other windows. Widgetry therefore installs two cooperating pieces:
+other windows. Widgetry is therefore a single GNOME Shell extension,
+`widgetry@brent-holden.github.io`: its Settings window writes
+`~/.config/widgetry/config.json` atomically, and the extension reads that
+file, watches it, and renders widgets in the desktop background layer.
 
-1. `widgetry` — the GJS command line. `widgetry gui` opens the extension's
-   Settings window, which writes `~/.config/widgetry/config.json` atomically.
-   The Python editor is still installed as `widgetry-editor` until its
-   retirement is signed off.
-2. `widgetry@brent-holden.github.io` — a GNOME Shell extension that reads that
-   file, watches it, and renders widgets in the desktop background layer.
+There is no background daemon. Close Settings and the widgets keep running in
+GNOME Shell.
 
-There is no background Python daemon. Close the editor and the widgets keep
-running in GNOME Shell.
-
-## Other ways to install
-
-### Packages (Fedora, Ubuntu, Arch Linux)
-
-Download the package for your system from the
-[releases page](https://github.com/brent-holden/widgetry/releases), then:
-
-```bash
-sudo dnf install ./widgetry-*.noarch.rpm          # Fedora 45+
-sudo apt install ./widgetry_*_all.deb             # Ubuntu 26.04+
-sudo pacman -U widgetry-*-any.pkg.tar.zst         # Arch Linux
-```
-
-Packages install the desktop extension for every user but do not turn it on.
-**Log out and back in once**, open **Widgetry**, and choose **Enable** in the
-banner (or run `gnome-extensions enable widgetry@brent-holden.github.io`).
-Widgets start immediately if GNOME Shell already knows the extension, or at
-your next login otherwise.
-
-Packages require GNOME Shell 46–51. Network Performance uses `ping`
-(iputils), Device Batteries uses UPower, and Updates counts dnf, apt, or
-pacman updates plus Flatpak apps when those are installed.
-
-### Flatpak
-
-Install from Widgetry's signed Flatpak repository (updates then arrive with
-`flatpak update` and GNOME Software), or from the
-[project page](https://brent-holden.github.io/widgetry/):
-
-```bash
-flatpak install --user https://brent-holden.github.io/widgetry/widgetry.flatpakref
-```
-
-To build a bundle locally instead:
-
-```bash
-packaging/build-flatpak.sh                 # needs flatpak-builder and GNOME 51 runtime/SDK
-flatpak --user install dist/widgetry.flatpak
-```
-
-The Flatpak contains the app/CLI and a bundled copy of the extension. It
-shares `~/.config/widgetry`, `~/.cache/widgetry`, and the runtime directory
-with the host extension. On first launch, choose **Install** in the banner to
-copy the extension into your user extension folder, log out and back in, then
-choose **Enable**.
-
-The sandbox can install and enable **its own** user extension: it has write
-access only to that extension's directory and uses GNOME Shell's D-Bus API to
-enable it. It cannot install a system-wide extension, and GNOME Shell must
-rediscover a newly installed extension at login before it can be enabled.
-Run the CLI with `flatpak run io.github.brent_holden.Widgetry <command>`.
-
-### From a checkout (per user, no root)
-
-Dependencies on Fedora:
-
-```bash
-sudo dnf install gjs python3 python3-gobject python3-cairo gtk4 libadwaita
-```
-
-Then:
-
-```bash
-git clone https://github.com/brent-holden/widgetry.git
-cd widgetry
-./install.sh
-```
-
-The installer puts the app under `~/.local`, the launcher at
-`~/.local/bin/widgetry`, and the extension under
-`~/.local/share/gnome-shell/extensions`, then turns the extension on for you.
-GNOME Shell cannot discover a newly copied extension until it restarts, so
-**on the first install only, log out and back in once**.
-
-A per-user install takes precedence over a package's system-wide extension.
-
-To install only the editor and leave the extension alone:
-
-```bash
-./install.sh --no-extension
-```
-
-To remove the app and extension while preserving your configuration:
-
-```bash
-./install.sh --uninstall
-```
-
-### Building the packages
-
-```bash
-packaging/build-rpm.sh      # Fedora: needs rpm-build, desktop-file-utils, libappstream-glib
-packaging/build-deb.sh      # needs dpkg-deb
-packaging/build-arch.sh     # Arch Linux: needs makepkg, run as a normal user
-```
-
-Packages are written to `dist/`. All three use `packaging/stage.sh`, so they
-install identical files. CI builds each one and checks that it installs and
-runs on a clean Fedora, Ubuntu, or Arch system.
-
-`packaging/publish-pages.sh` publishes the project page (`site/index.html`)
-and the signed Flatpak repository to the `gh-pages` branch. It signs with a
-dedicated key in `~/.local/share/widgetry-release/gnupg`; back that directory
-up, because installs only accept updates signed with it. Run it from a
-checkout of the release tag so the repository carries released code.
-
-### Running from `main`
-
-If you install Widgetry from a checkout of `main`, the `widgetry` command is
-the GJS CLI. `widgetry gui` opens **Settings** for Widgetry in the Extensions
-app (after logging out and back in once). The Python editor is still installed
-as `widgetry-editor` until its retirement is signed off.
-
-- Settings has the widget gallery with live previews, every widget form, the
-  draggable desktop preview, presets, appearance, layout export/import, Conky
-  config import and About.
-- Both edit the same file safely: if you change something in one while the
-  other is open, the Python editor reloads and tells you that its last change
-  was not saved.
-- The Python editor will be removed in a later release once the GJS CLI and
-  Settings have had real-session sign-off; until then both remain documented.
-- Released packages contain the GJS CLI and Settings plus the retained Python
-  editor.
-
-## Visual editor
+## Settings
 
 - **Add Widget** opens a gallery: widgets grouped by category, a search box
   (try "music", "ram" or "rain"), and up to four suggestions based on what
   this computer has — a calendar or music app, a battery, Syncthing, Déjà Dup,
   a `todo.txt` file or photos in Pictures. Suggestions look only at installed
-  apps and local files. Click **+** to add a widget at once; in the Python
-  editor, clicking a row shows a live preview with your appearance settings
-  (widgets that go online show their empty state until added).
+  apps and local files. Click **+** to add a widget at once; the gallery
+  previews each widget with your appearance settings (widgets that go online
+  show their empty state until added).
 - The top of the window is a live preview of your display, with your real
   wallpaper. **Drag any widget** to move it. On release it attaches to the
   nearest screen corner, so it stays in place if your resolution changes.
-- While the Widgetry app or its Settings window is open, the widgets on the
-  desktop itself are editable too: drag them directly, then drop them where
-  you want. They snap to a 4-pixel grid, line up with nearby cards (guide
-  lines show the alignment), and re-attach to the nearest corner. Closing
-  the editor makes the desktop widgets click-through again.
+- While Settings is open, the widgets on the desktop itself are editable too:
+  drag them directly, then drop them where you want. They snap to a 4-pixel
+  grid, line up with nearby cards (guide lines show the alignment), and
+  re-attach to the nearest corner. Closing Settings makes the desktop widgets
+  click-through again.
 - Select a widget to fine-tune its title, display, corner, margins, width,
   refresh interval, and options. Its **Appearance** group can override the
   accent color and opacity for that widget; by default it inherits the global
@@ -367,7 +265,7 @@ as `widgetry-editor` until its retirement is signed off.
 - Widgets that share a **Stack** name flow below the first member. Give the
   first member a **Rotate stack** interval (in seconds) and the stack shows
   one member at a time in that slot, advancing on the interval. Rotation
-  pauses while an editor is open, so every member can be dragged. Turn a
+  pauses while Settings is open, so every member can be dragged. Turn a
   rotating stack by hand with a click (Shift+click backwards), the scroll
   wheel, or PageUp/PageDown while it has keyboard focus.
 - New widgets stack vertically in the nearest free spot, and changing a
@@ -375,22 +273,15 @@ as `widgetry-editor` until its retirement is signed off.
   dragging in the preview, a grid appears and cards snap to it. Cards also
   have alignment gravity: they snap to nearby cards' edges and centres, with
   guide lines, vertically first and then horizontally.
-- The menu contains Starter, Minimal, and System layout presets, global
-  appearance settings, and Export Layout / Import Layout (see
-  [Sharing and syncing layouts](#sharing-and-syncing-layouts)). In Settings
-  these live in the **Layout** group, which also has **Import Conky
-  Config…**: it turns a `.conkyrc` into a Template widget, keeps its anchor
-  and size, replaces command/Lua directives with `?exec` instead of running
-  them, and reports anything it could not use. **About Widgetry** is in the
-  Presets group.
+- The menu contains Starter, Minimal, and System layout presets and global
+  appearance settings. **About Widgetry** is in the **Presets** group.
 - Changes are saved immediately; there is no Apply button.
-- If the CLI or another editor changes the JSON file, the open editor notices
-  and reloads it instead of overwriting it with stale state. If the change
-  lands just before one of your own edits is saved, the editor reloads and
-  tells you that your last change was not saved.
-- Every Widgetry writer (the editor, the command line and the extension's
-  settings) takes a short lock while saving. A command that waits more than
-  2 seconds for it gives up with exit status 75; just run it again.
+- If a text editor or another Settings window changes the JSON file, the open
+  Settings window notices and reloads it instead of overwriting it with stale
+  state. If the change lands just before one of your own edits is saved,
+  Settings reloads and tells you that your last change was not saved.
+- Settings takes a short lock while saving, so two Settings windows cannot
+  overwrite each other's changes.
 
 ## Where the data comes from
 
@@ -426,7 +317,7 @@ the online and account widgets below is read on this computer.
 | Syncthing | Syncthing's REST API (the key is read from Syncthing's settings on this computer) | Nothing, for this computer; the API key for another device |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
-| Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so the editor can show it | No |
+| Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
 | Clipboard History | GNOME Shell's clipboard, kept in memory only while the card is on the desktop. Never written to disk; entries password managers mark secret are skipped | No |
 | Photo Frame | The pictures in one folder (default: Pictures) | No |
 
@@ -434,7 +325,7 @@ Commands run without a shell, with a time limit and capped output. Hosts for
 Network Performance are validated, so an entry such as `-oSomething` can never
 be passed to `ping` as an option.
 
-To show calendar events in the editor's preview, the extension saves the
+To show calendar events in the Settings preview, the extension saves the
 upcoming event titles and times to `$XDG_RUNTIME_DIR/widgetry/calendar.json`
 (normally `/run/user/<uid>/widgetry/`), readable only by you and cleared when
 you log out. Released versions up to 0.3.1 used
@@ -450,15 +341,14 @@ the same settings and made at most once a minute (less often for forecasts).
 Weather comes from [Open-Meteo](https://open-meteo.com), which is free for
 non-commercial use and needs no account or API key.
 
-- You choose the city by name in Widgetry (or with `--city` on the command
-  line). The name is sent once to Open-Meteo's geocoding service to find its
-  coordinates.
+- You choose the city by name in Widgetry. The name is sent once to
+  Open-Meteo's geocoding service to find its coordinates.
 - After that, only those coordinates and your unit choice are sent, at most
   once every 15 minutes per city. Widgetry never looks up your location from
   your IP address, and sends no identifiers beyond a generic
   `Widgetry/<version>` user agent.
 - Results are cached in `~/.cache/widgetry/weather` (a private directory),
-  shared by the editor and the desktop. If you're offline, the card keeps showing the last reading and
+  shared by Settings and the desktop. If you're offline, the card keeps showing the last reading and
   says how old it is.
 - **Automatic** units follow your locale (Fahrenheit for US-style regions,
   Celsius elsewhere).
@@ -466,66 +356,13 @@ non-commercial use and needs no account or API key.
   city's coordinates in your browser, and clicking the Wind card opens Windy's
   wind map there. Nothing is sent to either site until you click.
 
-## Command line
-
-The CLI works without a display for configuration and system snapshots:
-
-```bash
-widgetry list
-widgetry add clock --title "Studio clock" --anchor top-right --x 40 --y 40
-widgetry add cpu
-widgetry set <id> option.show_seconds true
-widgetry set <id> refresh 1.5
-widgetry set <id> enabled false
-widgetry move <id> up
-widgetry remove <id>
-widgetry preset system --replace
-widgetry validate
-widgetry path
-widgetry snapshot
-widgetry snapshot --json cpu memory network
-widgetry weather search Portland
-widgetry add weather --city "Portland, Oregon"
-widgetry weather show <id>
-widgetry add world_clock
-widgetry set <id> option.target internet      # Network Performance
-widgetry set <id> option.sort memory          # Top Processes
-```
-
-Use `--config PATH` before a command to operate on a different file. Widget
-IDs can be abbreviated as long as the prefix is unique.
-
-### Sharing and syncing layouts
-
-```bash
-widgetry export layout.json          # or the editor's menu: Export Layout…
-widgetry import layout.json          # adds the widgets (fresh ids if needed)
-widgetry import layout.json --replace  # replaces the layout and appearance
-widgetry sync ~/Sync/widgetry        # any folder your computers share
-widgetry sync ~/Sync/widgetry --dry-run
-```
-
-A layout file (`"format": "widgetry-layout"`, version 1) never contains
-passwords or tokens, and leaves out what only makes sense on one computer:
-Tasks and Backup Status files, the Photo Frame folder, and Custom Command
-commands (which also need approving on each computer). Widgets that need one
-of those are listed after an import.
-
-`widgetry sync FOLDER` keeps `FOLDER/widgetry-layout.json` in step with this
-computer, using a three-way merge against the last sync (kept in
-`~/.local/state/widgetry/`). Widgets added, removed or changed on either
-computer carry over; where each widget sits, the display scale and the local
-settings above stay per computer. When the same setting changed on both
-sides, this computer wins unless you pass `--prefer remote`. Run it by hand,
-or from a systemd timer or a login script.
-
 ## Configuration
 
 The default file is `$XDG_CONFIG_HOME/widgetry/config.json` (normally
 `~/.config/widgetry/config.json`). Writes are atomic and the file is private
 (`0600`). A malformed or newer configuration is never silently replaced. If
-you make the file or its folder read-only, every Widgetry editor treats the
-layout as read-only and leaves the permissions as they are. If `config.json`
+you make the file or its folder read-only, Settings treats the layout as
+read-only and leaves the permissions as they are. If `config.json`
 is a symbolic link (for example into a dotfiles repository), Widgetry
 replaces the file it points to and keeps the link.
 
@@ -534,8 +371,8 @@ parent directory.
 
 Widgets may carry optional `font_family` (1-100 printable characters) and
 `font_scale` (0.5-2.0) fields. Both are omitted when unset, so existing
-configurations stay unchanged; the Shell, Settings and Python renderers all
-honour them.
+configurations stay unchanged; the Shell and Settings renderers both honour
+them.
 
 ## Development and tests
 
@@ -543,49 +380,47 @@ Checks that need a real GNOME/Wayland session are listed in
 [docs/manual-tests.md](docs/manual-tests.md).
 
 ```bash
-python3 -m pytest
-python3 tests/gtk_smoke.py       # requires a display
-gjs -m tests/js/runner.js        # extension unit tests (also run by pytest)
-./tests/headless.sh              # private Xvfb + D-Bus, no host session
+gjs -m tests/js/runner.js        # extension unit tests
+./tests/headless.sh              # private Xvfb + D-Bus: runner, smokes, zip, Settings
 ./tests/shell/run.sh             # the extension in a private headless GNOME Shell
-./scripts/verify.sh              # all of the above, syntax, desktop/AppStream checks
-./scripts/make-zip.sh            # extension zip in dist/ (gnome-extensions pack)
+WIDGETRY_HARNESS_MONITORS=2 ./tests/shell/run.sh   # two virtual monitors
+./tests/ci-ubuntu.sh             # Ubuntu 24.04 / GNOME 46, run via podman
+./scripts/verify.sh              # all of the above plus syntax checks
+./scripts/make-zip.sh            # extension zip in dist/
 ```
 
-The test suite covers the schema and failure cases, atomic persistence, CLI
-workflows, `/proc` and `/sys` parsers with fake roots, live snapshot output,
-metadata, and JavaScript syntax. The GTK smoke test exercises the real
-libadwaita window under a private X server.
+To install a development build:
 
+```bash
+./scripts/make-zip.sh && gnome-extensions install --force dist/widgetry@brent-holden.github.io.shell-extension.zip
+```
+
+The test suite covers the schema and failure cases, atomic persistence,
+`/proc` and `/sys` parsers with fake roots, metadata, and JavaScript syntax.
 The extension has its own tests:
 
 - **GJS unit tests** (`tests/js/`, a small dependency-free runner): config
   normalization, the import boundaries between `lib/` and `shell/`, statistics
   sampling against an in-memory `/proc` and `/sys`, subprocess cleanup on
   cancel and `disable()`, and the asynchronous file helpers.
-- **Golden view models** (`tests/test_golden.py`): 113 cases covering all 26
-  widget types and their empty, error and data states. The extension's card
-  models must match the Python editor's (the reference implementation) for
-  every case. `tests/test_config_oracle.py` likewise checks the extension's
-  strict config validator against the editor's on 77 configs.
+- **Frozen reference fixtures** (`tests/fixtures/`, read by
+  `tests/js/golden.test.js` and `tests/js/config_corpus.test.js`): golden view
+  models for every widget type and its empty, error and data states, plus the
+  strict config validator's corpus. They are frozen reference outputs and are
+  never regenerated; the extension must keep matching them.
 - **Settings window** (`tests/prefs/host-env.sh`, run by `tests/headless.sh`):
   loads GNOME Shell's own preferences host code and opens the extension's
   Settings in it under a private X server, then drives the real controls:
-  the canvas drag, every form, the city search (with a fake service), layout
-  export/import, Conky import, About, presets, an outside edit, a read-only
-  file, the "widgets are off" banner and closing the window. It also checks
-  that those actions add no GLib sources or signal handlers. Where the system
-  allows it, it runs in a network namespace with no network access at all.
-- **Layout and Conky ports** (`tests/js/layouts.test.js`,
-  `tests/js/conky.test.js`, and the temporary Python parity tests): the
-  shared layout bundle/merge/sync and Conky parser match the Python reference.
-- **GNOME 46** (`tests/ci-ubuntu.sh`, a CI job on Ubuntu 24.04): the GJS unit
-  tests, the renderer and the Settings smoke test on gjs 1.80, GTK 4.14 and
-  libadwaita 1.5, through GNOME 46's own preferences host.
-- **Writers** (`tests/js/store.test.js`, `tests/test_store_interop.py`): the
-  lock-and-replay writer against real files on disk and tmpfs, and the new
-  writer, the Python editor and the Python command line writing one file at
-  the same time.
+  the canvas drag, every form, the city search (with a fake service), About,
+  presets, an outside edit, a read-only file, the "widgets are off" banner
+  and closing the window. It also checks that those actions add no GLib
+  sources or signal handlers. Where the system allows it, it runs in a
+  network namespace with no network access at all.
+- **GNOME 46** (`tests/ci-ubuntu.sh`, run in an Ubuntu 24.04 container): the
+  GJS unit tests, the renderer and the Settings smoke test on gjs 1.80,
+  GTK 4.14 and libadwaita 1.5, through GNOME 46's own preferences host.
+- **Writers** (`tests/js/store.test.js`): the lock-and-replay writer against
+  real files on disk and tmpfs.
 - **Headless GNOME Shell** (`tests/shell/run.sh`): installs the extension zip
   into a temporary home, starts `gnome-shell --headless` on private D-Bus
   buses, and checks every widget type, moving a widget without rebuilding it,
@@ -599,53 +434,46 @@ The extension has its own tests:
 
 The extension's sources are split into `gnome-extension/lib/` (shared code
 with no GNOME Shell imports) and `gnome-extension/shell/` (the parts that
-need GNOME Shell). `packaging/extension-files.txt` lists every file the extension ships;
-`install.sh`, the packages and the zip all install exactly that list, so a
-new file must be added there. If your installed extension directory
-(`~/.local/share/gnome-shell/extensions/widgetry@brent-holden.github.io`) is a
-symbolic link to the checkout's `gnome-extension/`, `./install.sh` leaves it as
-it is.
+need GNOME Shell). `scripts/extension-files.txt` lists every file the
+extension ships; `scripts/make-zip.sh` packs exactly that list, so a new file
+must be added there. `tests/js/metadata.test.js` checks that the manifest
+matches `gnome-extension/` exactly.
 
 ## Community widgets
 
 Plugins add cards without adding code. A plugin is a single `manifest.json`
-that says where its data comes from (a JSON address, or a file) and how the
-card looks (a big value or a list of rows, filled from templates).
+that says where its data comes from (a JSON address, a file, or an approved
+command) and how the card looks (a big value or a list of rows, filled from
+templates).
 
-```bash
-widgetry plugin available            # the index in this repository
-widgetry plugin install hacker-news  # or a path, or an https address
-widgetry plugin list
-widgetry plugin update               # re-reviews if the access it asks for changed
-widgetry plugin remove hacker-news
-```
-
-Then add **Community Widget** in the editor and pick the plugin; its settings
-appear under Options.
+Install one manually (see [plugins/README.md](plugins/README.md)): copy its
+`manifest.json` to `~/.local/share/widgetry/plugins/<id>/`, record the file's
+SHA-256 in `~/.local/state/widgetry/plugins.json`, then add **Community
+Widget** in Settings and pick the plugin; its settings appear under Options.
 
 Plugins are kept in `~/.local/share/widgetry/plugins/<id>/`. What they may do
 is limited:
 
 - They fetch only from the hosts they list, and settings can only fill parts
   of the address after the host. They read only the files they list.
-- They cannot run commands, see passwords or tokens, or send anything but a
-  plain GET request.
-- Installing shows what a plugin fetches and reads. That review is bound to
-  the manifest's SHA-256 in `~/.local/state/widgetry/plugins.json`, so a
-  manifest changed afterwards does nothing until you review it again
-  (`widgetry plugin update`). Removing a plugin leaves its cards showing
-  "Plugin not installed".
+- API 1 plugins cannot run commands, see passwords or tokens, or send anything
+  but a plain GET request. API 2 command plugins run only an approved static
+  argument list; until Settings gains plugin approval, those commands cannot
+  be approved and do not run.
+- Your review is bound to the manifest's SHA-256 in
+  `~/.local/state/widgetry/plugins.json`, so a manifest changed afterwards
+  does nothing until you review it again. Removing a plugin leaves its cards
+  showing "Plugin not installed".
 
-Examples, the index and how to write one are in [plugins/](plugins/README.md).
+Examples and how to write one are in [plugins/](plugins/README.md).
 
 ## Limitations and safety
 
-- The desktop renderer currently requires the companion GNOME Shell extension.
-  A plain Wayland window cannot provide the same behavior reliably.
+- Widgetry is a GNOME Shell extension; a plain Wayland window cannot provide
+  the same behavior reliably.
 - Command widgets run only after you approve the exact argument list. They
   never use a shell, and their approval is kept outside `config.json` so a
-  config edit cannot approve itself. Conky import handles text templates and
-  placement, not Lua or `exec` directives.
+  config edit cannot approve itself.
 - Frosted glass blurs the wallpaper, not whatever else is on the desktop (for
   example, desktop-icon extensions). Time-based slideshow wallpapers (`.xml`)
   use the current frame, and "Stretched" wallpapers use separate horizontal
@@ -661,7 +489,7 @@ Examples, the index and how to write one are in [plugins/](plugins/README.md).
 - Weather and Wind need a network connection and depend on Open-Meteo being
   available. The city search returns the service's best matches; pick the
   right one from the list when names are ambiguous.
-- The editor preview follows the real work area published by the extension,
+- The Settings preview follows the real work area published by the extension,
   including hidden or moved panels. Without the extension it falls back to a
   standard top bar.
 - Network rates skip loopback, VPN tunnels, and common container/VM
@@ -675,25 +503,20 @@ Examples, the index and how to write one are in [plugins/](plugins/README.md).
   about 0.15 ms of main-loop time per second, measured on a ThinkPad P1 Gen 8;
   0.3.1 took about 7 ms. Drawing the cards costs more, and the cost grows with
   the number of widgets.
-- In the Flatpak editor, the preview can't read your files, so Tasks, Backup
-  Status, Photo Frame and Syncthing's automatic key show "On the desktop"
-  there; the desktop cards read them normally. Clipboard History is never
-  shown in the editor, and card buttons work on the desktop only.
+- Clipboard History is never shown in the Settings preview, and card buttons
+  work on the desktop only.
 - Pi-hole support needs Pi-hole 6 or newer. Ship24's free plan tracks a
   limited number of parcels a month, so the tracker checks at most every 30
   minutes (hourly by default).
-- This is an early release. It does not claim feature parity with Conky or
-  macOS widgets.
+- Widgetry does not claim feature parity with Conky or macOS widgets.
 
 ## Roadmap
 
-- The extension has built-in preferences, and the app, CLI and Flatpak all
-  share the same configuration. Work continues toward a single
-  extensions.gnome.org package.
-- Command widgets, interactive media controls, Conky-style templates,
-  Conky config import, stacks, per-widget styling, a Wind widget, and local
-  Flatpak packaging are implemented. Remaining work is polish, broader
-  Conky compatibility, and the eventual retirement of the Python editor.
+- Publish on [extensions.gnome.org](https://extensions.gnome.org/) once the
+  review is complete.
+- Install and approve community plugins from Settings; until then they are
+  installed manually (see [Community widgets](#community-widgets)).
+- Polish and broader widget coverage.
 
 ## License
 

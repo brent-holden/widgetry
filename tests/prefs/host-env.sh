@@ -61,7 +61,7 @@ EXTENSION="$XDG_DATA_HOME/gnome-shell/extensions/$UUID"
 while read -r file; do
     [[ -z "$file" || "$file" == \#* ]] && continue
     install -Dm 0644 "$ROOT/gnome-extension/$file" "$EXTENSION/$file"
-done < "$ROOT/packaging/extension-files.txt"
+done < "$ROOT/scripts/extension-files.txt"
 
 mkdir -p "$XDG_CONFIG_HOME/glib-2.0/settings"
 export GSETTINGS_BACKEND=keyfile GTK_A11Y=none NO_AT_BRIDGE=1 ADW_DISABLE_PORTAL=1

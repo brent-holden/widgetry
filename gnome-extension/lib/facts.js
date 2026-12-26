@@ -1,5 +1,5 @@
-// Daily Discovery facts. Keep in step with widgetry/facts.py: the editor's
-// preview and the desktop must show the same fact on the same day.
+// Daily Discovery facts. Settings and the desktop must show the same fact on
+// the same day.
 
 export const FACTS = {
     fedora: [

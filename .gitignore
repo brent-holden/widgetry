@@ -1,11 +1,2 @@
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.coverage
-htmlcov/
-
 # Build outputs
 dist/
-build/
-.flatpak-builder/
-*.egg-info/

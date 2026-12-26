@@ -1,4 +1,4 @@
-// Blurred wallpaper backdrops for frosted-glass cards (mirrors widgetry/backdrop.py).
+// Blurred wallpaper backdrops for frosted-glass cards.
 //
 // GNOME Shell 51's background blur cannot round its corners, so Widgetry
 // blurs the wallpaper itself. Widgets sit directly on the desktop, so the

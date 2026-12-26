@@ -1,5 +1,6 @@
-// Conky-style text templates (mirrors widgetry/template.py). Read-only:
-// variables come from the statistics snapshot; commands are never run here.
+// Conky-style text templates, ported from the retired Python editor.
+// Read-only: variables come from the statistics snapshot; commands are never
+// run here.
 
 import {formatBytes, formatDuration, formatFixed, formatRate} from './stats.js';
 

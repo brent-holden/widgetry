@@ -1,5 +1,5 @@
-// A live picture of one display with the widgets on it (the Python editor's
-// widgetry/canvas.py). Cards come from the shared Scene and are drawn with
+// A live picture of one display with the widgets on it, ported from the
+// retired Python editor. Cards come from the shared Scene and are drawn with
 // the desktop's renderer; dragging a card re-anchors it to the nearest
 // corner and saves the position through the store (coalesced, at most every
 // 120 ms, flushed when the drag ends).
@@ -14,9 +14,9 @@ import {
 import {workAreaFor} from '../lib/workarea.js';
 import {roundHalfEven} from '../lib/stats.js';
 
-export const PANEL_HEIGHT = 32; // GNOME's top bar (an assumption, as in the Python editor)
+export const PANEL_HEIGHT = 32; // GNOME's top bar (a fixed assumption)
 const FRAME_MARGIN = 12;
-const SNAP = 4; // grid, as in widgetry/canvas.py
+const SNAP = 4; // drag positions snap to this many logical pixels
 const GRID = 32; // visible alignment grid while dragging (monitor pixels)
 const MOVE_THRESHOLD = 2; // widget pixels of |dx|+|dy| before a press becomes a drag
 const DEFAULT_MONITOR = {x: 0, y: 0, width: 1920, height: 1080};

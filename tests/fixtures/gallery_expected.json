@@ -1,0 +1,488 @@
+{
+  "queries": [
+    "",
+    "music",
+    "time",
+    "RAM",
+    "rain",
+    "nvidia",
+    "to do",
+    "zzz",
+    "home assist",
+    "pi",
+    "copy paste"
+  ],
+  "signalSets": [
+    [
+      [],
+      []
+    ],
+    [
+      [
+        "battery",
+        "media_app"
+      ],
+      [
+        "clock"
+      ]
+    ],
+    [
+      [
+        "calendar_app",
+        "nvidia",
+        "pictures"
+      ],
+      []
+    ],
+    [
+      [
+        "syncthing",
+        "deja_dup",
+        "bluetooth",
+        "todo_txt"
+      ],
+      [
+        "syncthing",
+        "weather"
+      ]
+    ]
+  ],
+  "appSets": [
+    [
+      [
+        "org.gnome.Calendar.desktop",
+        "spotify.desktop"
+      ],
+      {}
+    ],
+    [
+      [
+        "org.gnome.DejaDup.desktop"
+      ],
+      {
+        "battery": true,
+        "pictures": true
+      }
+    ],
+    [
+      [],
+      {
+        "syncthing": true,
+        "nvidia": false
+      }
+    ]
+  ],
+  "expected": {
+    "categories": [
+      [
+        "time",
+        "Time & Planning",
+        [
+          "clock",
+          "world_clock",
+          "calendar",
+          "next_meeting",
+          "tasks",
+          "pomodoro"
+        ]
+      ],
+      [
+        "system",
+        "System",
+        [
+          "cpu",
+          "cores",
+          "memory",
+          "disk",
+          "disk_io",
+          "network",
+          "netperf",
+          "battery",
+          "devices",
+          "temperature",
+          "gpu",
+          "processes",
+          "uptime",
+          "system",
+          "updates",
+          "backup"
+        ]
+      ],
+      [
+        "outdoors",
+        "Weather & Sky",
+        [
+          "weather",
+          "wind",
+          "air_quality",
+          "radar",
+          "sky",
+          "stargazing",
+          "iss"
+        ]
+      ],
+      [
+        "online",
+        "News & Accounts",
+        [
+          "rss",
+          "stocks",
+          "sports",
+          "transit",
+          "github",
+          "email",
+          "packages"
+        ]
+      ],
+      [
+        "home",
+        "Home & Servers",
+        [
+          "server_status",
+          "home_assistant",
+          "pihole",
+          "syncthing"
+        ]
+      ],
+      [
+        "desk",
+        "On Your Desk",
+        [
+          "note",
+          "fact",
+          "now_playing",
+          "photo",
+          "clipboard",
+          "template",
+          "command",
+          "plugin"
+        ]
+      ]
+    ],
+    "keywords": {
+      "clock": "time date",
+      "world_clock": "timezone time zone cities",
+      "calendar": "events agenda month",
+      "next_meeting": "event countdown agenda",
+      "tasks": "todo to-do list",
+      "pomodoro": "timer focus break productivity",
+      "cpu": "processor load",
+      "memory": "ram swap",
+      "cores": "threads per-core processor",
+      "disk_io": "read write ssd throughput",
+      "processes": "apps top task manager",
+      "uptime": "boot running session",
+      "system": "kernel hostname release os",
+      "disk": "storage space drive",
+      "network": "bandwidth download upload internet",
+      "netperf": "ping latency internet wifi",
+      "battery": "power charge laptop",
+      "devices": "mouse keyboard headphones bluetooth",
+      "temperature": "heat sensors thermal",
+      "gpu": "graphics nvidia amd video",
+      "updates": "dnf apt pacman flatpak software",
+      "backup": "deja dup restore",
+      "weather": "forecast rain temperature",
+      "wind": "gusts breeze forecast",
+      "air_quality": "aqi pollution pollen",
+      "radar": "rain snow storm precipitation map",
+      "sky": "sunrise sunset moon",
+      "stargazing": "astronomy telescope night",
+      "iss": "space station aurora northern lights",
+      "rss": "news headlines atom feed",
+      "stocks": "ticker shares market finance",
+      "sports": "nfl nba mlb nhl soccer football scores",
+      "transit": "bus train subway departures",
+      "github": "pull requests issues notifications code",
+      "email": "imap mail inbox unread",
+      "packages": "parcel shipping delivery tracking",
+      "server_status": "uptime monitor website http",
+      "home_assistant": "smart home sensors lights",
+      "pihole": "ads dns blocker",
+      "syncthing": "sync files devices",
+      "note": "sticky memo text",
+      "fact": "trivia tip",
+      "now_playing": "music media spotify mpris song",
+      "photo": "pictures slideshow images",
+      "clipboard": "copy paste",
+      "template": "conky text",
+      "command": "script shell output",
+      "plugin": "community plugin custom json extension addon"
+    },
+    "rules": [
+      [
+        "calendar",
+        "calendar_app",
+        "You have a calendar app"
+      ],
+      [
+        "next_meeting",
+        "calendar_app",
+        "You have a calendar app"
+      ],
+      [
+        "battery",
+        "battery",
+        "This computer has a battery"
+      ],
+      [
+        "now_playing",
+        "media_app",
+        "You have a music or video app"
+      ],
+      [
+        "syncthing",
+        "syncthing",
+        "Syncthing runs on this computer"
+      ],
+      [
+        "backup",
+        "deja_dup",
+        "Déjà Dup backs up this computer"
+      ],
+      [
+        "gpu",
+        "nvidia",
+        "An NVIDIA graphics card is installed"
+      ],
+      [
+        "devices",
+        "bluetooth",
+        "You use Bluetooth devices"
+      ],
+      [
+        "tasks",
+        "todo_txt",
+        "You keep a todo.txt file"
+      ],
+      [
+        "photo",
+        "pictures",
+        "Your Pictures folder has photos"
+      ],
+      [
+        "weather",
+        "always",
+        "Popular"
+      ],
+      [
+        "clock",
+        "always",
+        "Popular"
+      ],
+      [
+        "cpu",
+        "always",
+        "Popular"
+      ]
+    ],
+    "apps": [
+      [
+        "org.gnome.Calendar",
+        "org.gnome.Evolution",
+        "org.kde.merkuro.calendar",
+        "org.mozilla.Thunderbird",
+        "thunderbird"
+      ],
+      [
+        "com.spotify.Client",
+        "spotify",
+        "org.gnome.Rhythmbox3",
+        "rhythmbox",
+        "org.gnome.Music",
+        "io.bassi.Amberol",
+        "org.videolan.VLC",
+        "vlc",
+        "org.gnome.Totem",
+        "org.gnome.Showtime",
+        "io.github.celluloid_player.Celluloid",
+        "org.strawberrymusicplayer.strawberry",
+        "org.gnome.Lollypop",
+        "de.haeckerfelix.Shortwave",
+        "com.github.neithern.g4music"
+      ],
+      [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".gif",
+        ".heic",
+        ".avif"
+      ]
+    ],
+    "max": 4,
+    "search": [
+      [
+        "clock",
+        "world_clock",
+        "calendar",
+        "next_meeting",
+        "tasks",
+        "pomodoro",
+        "cpu",
+        "cores",
+        "memory",
+        "disk",
+        "disk_io",
+        "network",
+        "netperf",
+        "battery",
+        "devices",
+        "temperature",
+        "gpu",
+        "processes",
+        "uptime",
+        "system",
+        "updates",
+        "backup",
+        "weather",
+        "wind",
+        "air_quality",
+        "radar",
+        "sky",
+        "stargazing",
+        "iss",
+        "rss",
+        "stocks",
+        "sports",
+        "transit",
+        "github",
+        "email",
+        "packages",
+        "server_status",
+        "home_assistant",
+        "pihole",
+        "syncthing",
+        "note",
+        "fact",
+        "now_playing",
+        "photo",
+        "clipboard",
+        "template",
+        "command",
+        "plugin"
+      ],
+      [
+        "now_playing"
+      ],
+      [
+        "clock",
+        "world_clock",
+        "calendar",
+        "next_meeting",
+        "tasks",
+        "pomodoro"
+      ],
+      [
+        "memory"
+      ],
+      [
+        "weather",
+        "radar"
+      ],
+      [
+        "gpu"
+      ],
+      [
+        "tasks"
+      ],
+      [],
+      [
+        "home_assistant"
+      ],
+      [
+        "netperf",
+        "pihole",
+        "photo"
+      ],
+      [
+        "clipboard"
+      ]
+    ],
+    "suggest": [
+      [
+        [
+          "weather",
+          "Popular"
+        ],
+        [
+          "clock",
+          "Popular"
+        ],
+        [
+          "cpu",
+          "Popular"
+        ]
+      ],
+      [
+        [
+          "battery",
+          "This computer has a battery"
+        ],
+        [
+          "now_playing",
+          "You have a music or video app"
+        ],
+        [
+          "weather",
+          "Popular"
+        ],
+        [
+          "cpu",
+          "Popular"
+        ]
+      ],
+      [
+        [
+          "calendar",
+          "You have a calendar app"
+        ],
+        [
+          "next_meeting",
+          "You have a calendar app"
+        ],
+        [
+          "gpu",
+          "An NVIDIA graphics card is installed"
+        ],
+        [
+          "photo",
+          "Your Pictures folder has photos"
+        ]
+      ],
+      [
+        [
+          "backup",
+          "Déjà Dup backs up this computer"
+        ],
+        [
+          "devices",
+          "You use Bluetooth devices"
+        ],
+        [
+          "tasks",
+          "You keep a todo.txt file"
+        ],
+        [
+          "clock",
+          "Popular"
+        ]
+      ]
+    ],
+    "signals": [
+      [
+        "calendar_app",
+        "media_app"
+      ],
+      [
+        "battery",
+        "deja_dup",
+        "pictures"
+      ],
+      [
+        "syncthing"
+      ]
+    ]
+  }
+}

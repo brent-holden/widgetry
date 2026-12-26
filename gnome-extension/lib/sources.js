@@ -1,5 +1,6 @@
-// Pure parsers and URL builders for the online widgets (a line-for-line port
-// of widgetry/sources.py; tests/test_sources.py requires identical results).
+// Pure parsers and URL builders for the online widgets, ported from the
+// retired Python editor. tests/js/sources.test.js checks them against the
+// frozen tests/fixtures/sources_expected.json.
 // Nothing here touches the network: lib/online.js fetches, these functions
 // turn replies into plain objects, and lib/livecards.js builds view models.
 // Every parser accepts anything and returns null or an empty result.

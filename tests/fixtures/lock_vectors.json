@@ -1,5 +1,5 @@
 {
- "_comment": "Shared stale-lock vectors (PARITY_PLAN.md 5.3) for tests/js/store.test.js and tests/test_model.py. 'proc' is a fake /proc: <root>/sys/kernel/random/boot_id holds boot_id and <root>/<pid>/stat each entry. A lock is stale on a boot-id mismatch, a missing pid or a start-time (field 22) mismatch; an unreadable lock only when older than 30 s.",
+ "_comment": "Shared stale-lock vectors (PARITY_PLAN.md 5.3) for tests/js/store.test.js and the retired Python model tests. 'proc' is a fake /proc: <root>/sys/kernel/random/boot_id holds boot_id and <root>/<pid>/stat each entry. A lock is stale on a boot-id mismatch, a missing pid or a start-time (field 22) mismatch; an unreadable lock only when older than 30 s.",
  "boot_id": "6b1f6a1e-boot-a",
  "proc": {
   "4242": "4242 (sleep) S 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 777 0 0 0 0 0 0 0 0 0 0",

@@ -1,4 +1,4 @@
-// Fetching for the online widgets on the desktop (mirrors widgetry/online.py).
+// Fetching for the online widgets on the desktop.
 //
 // GNOME Shell must never block: every request is an asynchronous libsoup
 // call with a timeout, replies are read in chunks up to 2 MiB, and

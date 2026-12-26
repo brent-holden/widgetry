@@ -4,13 +4,8 @@ A plugin is one `manifest.json`. It declares where its data comes from and
 how the card shows it. API 1 plugins cannot run code. API 2 plugins may also
 declare a static command, which runs only after you approve its exact
 argument list. Commands run on this computer with your user permissions: they
-can read your files and secrets and use the network. Install one with
-
-```bash
-widgetry plugin install ./my-plugin/        # a folder or a manifest file
-widgetry plugin install https://example.org/my-plugin/manifest.json
-widgetry plugin install hacker-news         # a name from index.json
-```
+can read your files and secrets and use the network. See
+[Installing manually](#installing-manually).
 
 ## Examples
 
@@ -19,6 +14,26 @@ widgetry plugin install hacker-news         # a name from index.json
 | [hacker-news](hacker-news/manifest.json) | Front-page stories (list) | `hn.algolia.com` |
 | [crypto-price](crypto-price/manifest.json) | A coin's spot price (big value) | `api.coinbase.com` |
 | [status-file](status-file/manifest.json) | Lines your scripts write (list) | `~/.cache/widgetry-status.txt` |
+
+## Installing manually
+
+1. Copy the plugin's `manifest.json` to
+   `~/.local/share/widgetry/plugins/<id>/manifest.json`.
+2. Record your review of that exact file in
+   `~/.local/state/widgetry/plugins.json`:
+
+   ```json
+   {"version": 1, "plugins": {"<id>": {"sha256": "<sha256sum of manifest.json>"}}}
+   ```
+
+   The hash is the output of
+   `sha256sum ~/.local/share/widgetry/plugins/<id>/manifest.json`. The card
+   stays disabled until the recorded hash matches the file, so review the
+   manifest before recording it.
+3. In Settings, add a **Community Widget** and choose the plugin.
+
+API 2 command plugins cannot be approved without the retired CLI until
+Settings gains plugin approval; their commands do not run until then.
 
 ## Manifest (API 1 and API 2)
 
@@ -89,10 +104,11 @@ source:
 - **Commands are not sandboxed.** An approved command runs on this computer
   with your user permissions and can read your files and secrets and use the
   network. Review the exact argv before approving it.
-- Review and approval are separate. After installing, run
-  `widgetry plugin approve <id>` to approve the exact argv. The command does
-  not run until then, and changing the argv requires a new approval. Removing
-  the plugin revokes its approval. Install/update never auto-approve.
+- Review and approval are separate. Approval records the exact argv: the
+  command does not run until it is approved, and changing the argv requires a
+  new approval. The retired CLI used to record approvals; until Settings gains
+  plugin approval, API 2 command plugins cannot be approved and their commands
+  do not run.
 
 ### Views
 
@@ -119,14 +135,3 @@ Missing values insert nothing; objects and arrays insert nothing.
 | `percent` | 0.25 → `25%` |
 | `thousands` | 1234567.8 → `1,234,568` |
 | `upper`, `lower` | Changes case |
-
-## Adding a plugin to the index
-
-Put it in `plugins/<id>/manifest.json`, then regenerate `index.json` (each entry
-carries the manifest's SHA-256, which `widgetry plugin install <id>` checks):
-
-```bash
-python3 tests/fixtures/make_plugin_index.py
-```
-
-`tests/test_plugins.py` checks every manifest here and the index.

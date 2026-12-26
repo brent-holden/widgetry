@@ -1,8 +1,8 @@
-// The configurator's small D-Bus surface. The extension watches these names
-// to know when desktop widgets may be dragged, and sends a drop back to the
-// editor that is open; the extension itself never writes the configuration.
+// Settings' small D-Bus surface. Settings owns PREFS_NAME while it is open;
+// the extension watches that name to know when desktop widgets may be
+// dragged, and sends a drop back to the window; the extension itself never
+// writes the configuration.
 
-export const CONFIGURATOR_APP_ID = 'io.github.brent_holden.Widgetry';
 export const CONFIGURATOR_PREFS_NAME = 'io.github.brent_holden.Widgetry.Configurator';
 export const CONFIGURATOR_PATH = '/io/github/brent_holden/Widgetry/Configurator';
 export const CONFIGURATOR_INTERFACE = 'io.github.brent_holden.Widgetry.Configurator';

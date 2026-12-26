@@ -3,7 +3,7 @@
   "name": "Widgetry",
   "description": "Draws clocks, system statistics, weather, notes, and daily discoveries on the GNOME desktop as frosted-glass cards. Configure it in the extension's Settings. The optional weather widget fetches forecasts for your chosen city from Open-Meteo.",
   "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "version": 13,
-  "version-name": "0.9.0",
+  "version": 14,
+  "version-name": "1.0.0",
   "url": "https://github.com/brent-holden/widgetry"
 }

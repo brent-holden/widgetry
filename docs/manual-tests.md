@@ -7,8 +7,8 @@ session. Run these before calling a release fully verified.
 
 ## Headless GNOME Shell harness
 
-`tests/shell/run.sh` needs `gnome-shell`, `gnome-extensions` and `dbus-daemon`
-and takes about 20 seconds. It never touches your session: it uses a
+`tests/shell/run.sh` needs `gnome-shell`, `gnome-extensions`, `dbus-daemon`
+and `gjs`, and takes about 20 seconds. It never touches your session: it uses a
 temporary HOME, a keyfile GSettings backend and private D-Bus buses, and it
 disables ping, package tools, UPower and weather lookups. Exit status 0 means
 pass, 1 failure, 77 skipped. It skips only when `gnome-shell` is missing or
@@ -59,12 +59,12 @@ environment, never in your real session (`docs/PARITY_PLAN.md` N17):
 fails unless it holds. `tests/headless.sh` and `tests/shell/run.sh` use both.
 Never run a bare `dbus-run-session` from your own session for this.
 
-## Settings window sign-off (before the Python editor is removed)
+## Settings window sign-off
 
-Run these on a real GNOME session (46–51). Install with `./install.sh` from
-a checkout of `main` (it installs `prefs/` from the manifest), log out and
-back in once so the Extensions app offers Settings, and close any other
-extension's settings window first (one prefs window per host).
+Run these on a real GNOME session (46–51). Install with
+`scripts/make-zip.sh && gnome-extensions install --force dist/widgetry@brent-holden.github.io.shell-extension.zip`,
+log out and back in once so the Extensions app offers Settings, and close
+any other extension's settings window first (one prefs window per host).
 
 - [ ] Settings opens from the Extensions app (and from `gnome-extensions prefs
       widgetry@brent-holden.github.io`).
@@ -77,19 +77,12 @@ extension's settings window first (one prefs window per host).
 - [ ] City search in the Weather and Sun & Moon forms: search, pick one of
       several results, and the card updates (this is the only part that
       contacts Open-Meteo).
-- [ ] Presets and the Appearance page.
-- [ ] Layout group: **Export Layout…** writes a file with no passwords or
-      local paths; **Import Layout…** offers Add Widgets and Replace, keeps
-      local settings for a replaced widget of the same type, and notes any
-      widget that still needs a local file or command. Removed widgets lose
-      their stored secrets.
-- [ ] **Import Conky Config…** turns a `.conkyrc` into a Template widget with
-      its anchor/size, replaces `exec`/Lua directives with `?exec` rather than
-      running them, and reports warnings.
-- [ ] **About Widgetry** opens from the Presets group and shows 0.9.0.
-- [ ] Concurrent edits: with the Widgetry app open, change a widget in
-      Settings, then change something in the app: the app reloads and says
-      its last change was not saved; nothing from Settings is lost.
+- [ ] Presets and the Appearance page. The Widgets page has no Layout group.
+- [ ] **About Widgetry** opens from the Presets group, shows the metadata
+      `version-name`, and has no broken icon.
+- [ ] Concurrent edits: with two Settings windows (or Settings and a hand
+      edit of `config.json`), change a widget in one, then in the other: the
+      second reloads and says its last change was not saved; nothing is lost.
 - [ ] Close and reopen Settings within 2 s, and again after 10 s.
 - [ ] On a 1366×768 (or smaller) display the window fits with the top bar.
 - [ ] Turn the extension off in the Extensions app, open Settings: "Desktop
@@ -98,19 +91,20 @@ extension's settings window first (one prefs window per host).
 ## Checklist
 
 
-- [ ] Fresh user install: run `./install.sh`, log out/in once, and confirm the
-      extension enables automatically and the starter layout appears below
-      windows without Shell errors.
+- [ ] Fresh user install: `gnome-extensions install --force` the release zip,
+      log out/in once, `gnome-extensions enable widgetry@brent-holden.github.io`,
+      and confirm the starter layout appears below windows without Shell
+      errors.
 - [ ] Add, remove, reorder, disable, and edit every widget type; changes appear
-      without restarting the editor or shell.
-- [ ] Drag each widget on the editor's desktop preview: the real desktop card
+      without restarting Settings or the shell.
+- [ ] Drag each widget on the Settings desktop preview: the real desktop card
       follows while dragging, lands where the preview shows it, and re-anchors
       to the nearest corner on release. A grid is visible during the drag.
 - [ ] Add several widgets to one corner: they stack vertically with a gap and
       do not overlap. Changing a widget's corner moves it to a free slot there.
 - [ ] Rotating stack: three widgets in one stack, first member Rotate stack
-      = 5. With the editor closed, one card shows and advances every 5 s;
-      opening the editor shows all three stacked. Click an empty part of the
+      = 5. With Settings closed, one card shows and advances every 5 s;
+      opening Settings shows all three stacked. Click an empty part of the
       card to advance, Shift+click to go back, and scroll up/down over it. Focus
       the card with Ctrl+Alt+Tab, then PageUp/PageDown turns it and Enter/Space
       on the "Show next widget in stack" target advances it. With animations off
@@ -123,11 +117,11 @@ extension's settings window first (one prefs window per host).
 - [ ] Per-widget Font: choose a family and a size from 50-200%; the Settings
       preview and the desktop card both use it, and the card height follows
       the size. Set `font_family` to a family that is not installed, reopen
-      the editor, and confirm the value is kept as "(not installed)" rather
+      Settings, and confirm the value is kept as "(not installed)" rather
       than replaced. Choosing Default and 100% removes the overrides.
-- [ ] With the Widgetry app open, drag each widget on the desktop itself: the
-      card follows the pointer, snaps to the 4 px grid, and saves on release.
-      Closing the app makes the cards click-through again.
+- [ ] With Settings open, drag each widget on the desktop itself: the card
+      follows the pointer, snaps to the 4 px grid, and saves on release.
+      Closing Settings makes the cards click-through again.
 - [ ] Theme/accent/scale/opacity and suspend/resume behave cleanly.
 - [ ] Disk path on a removable/network mount, missing battery, and missing
       thermal sensor degrade without errors. With a Disk widget on an NFS path,
@@ -143,7 +137,7 @@ extension's settings window first (one prefs window per host).
       terminal has no effect.
 - [ ] Calendar copy: with a Calendar widget on the desktop,
       `$XDG_RUNTIME_DIR/widgetry/calendar.json` exists with mode 0600 (its
-      directory 0700), the editor's preview shows the same events, and
+      directory 0700), the Settings preview shows the same events, and
       `~/.cache/widgetry/calendar.json` from 0.3.x is gone.
 - [ ] GPU on a hybrid laptop with an AMD discrete GPU: while the dGPU is idle,
       `cat /sys/class/drm/card*/device/power/runtime_status` stays
@@ -186,8 +180,8 @@ extension's settings window first (one prefs window per host).
       mailbox (Gmail app password), Home Assistant, Pi-hole 6, Syncthing on
       this computer (no key entered) and on another device; change a server
       address and confirm the card asks for the secret again.
-- [ ] CLI edits while the editor is open are picked up by the extension and do
-      not get overwritten by a stale editor save.
+- [ ] Hand edits to `config.json` while Settings is open are picked up and
+      not overwritten.
 - [ ] Disable/uninstall removes every actor and leaves no Shell errors; user
       configuration is preserved unless explicitly removed.
 

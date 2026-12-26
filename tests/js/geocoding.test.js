@@ -20,6 +20,20 @@ describe('geocoding', () => {
         assertEqual(parseGeocoding(null), []);
     });
 
+    it('parses malformed and unicode fixtures like weather.py', () => {
+        const parse = name => parseGeocoding(JSON.parse(new TextDecoder().decode(fixture(name))));
+        assertEqual(parse('malformed'), [
+            {name: 'Kept', region: '', label: 'Kept', latitude: 0, longitude: 0},
+        ]);
+        assertEqual(parse('unicode'), [
+            {name: 'São Paulo', region: 'São Paulo, Brazil', label: 'São Paulo, São Paulo, Brazil',
+                latitude: -23.5475, longitude: -46.63611},
+            {name: 'Zürich', region: 'Switzerland', label: 'Zürich, Switzerland',
+                latitude: 47.36667, longitude: 8.55},
+            {name: 'Nameless', region: '', label: 'Nameless', latitude: 1, longitude: 2},
+        ]);
+    });
+
     // The offline switch stays set; these searches are told they may use
     // their fake fetch (nothing here can reach the network).
     it('searches through the injected fetch', async () => {

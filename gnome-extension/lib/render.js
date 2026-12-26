@@ -1,7 +1,7 @@
 // Cairo card renderer for the GNOME Shell extension.
 //
-// This mirrors widgetry/render.py so the editor's live preview and the real
-// desktop look the same. Keep geometry constants and layouts in step.
+// The Settings preview and the real desktop share this renderer so they look
+// the same. Keep geometry constants and layouts in step.
 
 import Cairo from 'cairo';
 import Pango from 'gi://Pango';

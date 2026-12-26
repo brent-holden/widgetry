@@ -1,222 +1,150 @@
 #!/usr/bin/env bash
-# User-local Widgetry installer.  No root and no system directories.
+# Install Widgetry as a per-user GNOME Shell extension. No sudo, no Flatpak,
+# no package manager: just the extension zip from the latest GitHub release.
+#
+#   curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+#
+# Options:
+#   --uninstall   remove the extension (your configuration is kept)
+#   --help        show this help
+#
+# WIDGETRY_ZIP_URL overrides the download URL (for testing or mirrors).
 set -euo pipefail
 
-APP_ID="io.github.brent_holden.Widgetry"
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOME_DIR="${HOME:?HOME is not set}"
-BIN_DIR="$HOME_DIR/.local/bin"
-DATA_HOME="${XDG_DATA_HOME:-$HOME_DIR/.local/share}"
-APP_DIR="$DATA_HOME/applications"
-METAINFO_DIR="$DATA_HOME/metainfo"
-ICON_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
-CLI_DIR="$DATA_HOME/widgetry/cli"
-VERSION_FILE="$DATA_HOME/widgetry/VERSION"
-PYTHON_DIR="$DATA_HOME/widgetry/python"
-LEGACY_LIB_DIR="$HOME_DIR/.local/lib/widgetry"
-INSTALL_EXTENSION=1
+UUID='widgetry@brent-holden.github.io'
+ZIP_NAME="$UUID.shell-extension.zip"
+URL="${WIDGETRY_ZIP_URL:-https://github.com/brent-holden/widgetry/releases/latest/download/$ZIP_NAME}"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+TARGET="$DATA_HOME/gnome-shell/extensions/$UUID"
+
+say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+fail() { printf 'widgetry: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    cat <<EOF
-Usage: ./install.sh [--no-extension]
-       ./install.sh --uninstall
-
-Installs Widgetry for the current user:
-  launcher   $BIN_DIR/widgetry            GJS command line
-  editor     $BIN_DIR/widgetry-editor     retained Python editor
-  CLI        $CLI_DIR
-  version    $VERSION_FILE
-  package    $PYTHON_DIR/widgetry
-  desktop    $APP_DIR/$APP_ID.desktop
-  metainfo   $METAINFO_DIR/$APP_ID.metainfo.xml
-  icon       $ICON_DIR/$APP_ID.svg
-  extension  $DATA_HOME/gnome-shell/extensions/widgetry@brent-holden.github.io
-
-Configuration stays in \${XDG_CONFIG_HOME:-~/.config}/widgetry and is not
-removed by --uninstall.
+    sed -n '2,13p' "$0" 2>/dev/null || cat <<'EOF'
+Install Widgetry as a per-user GNOME Shell extension:
+  curl -fsSL https://brent-holden.github.io/widgetry/install.sh | bash
+Use --uninstall to remove it (configuration is kept).
 EOF
 }
 
-check_dependencies() {
-    if ! command -v gjs >/dev/null 2>&1; then
-        echo "gjs is required (the widgetry command runs on GJS)" >&2
-        exit 1
-    fi
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "python3 is required" >&2
-        exit 1
-    fi
-    if ! python3 - <<'PY' >/dev/null 2>&1
-import gi
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw  # noqa: F401
-PY
-    then
-        cat >&2 <<'EOF'
-GTK4/libadwaita PyGObject bindings are required for the retained Python editor.
-On Fedora install: sudo dnf install python3-gobject gtk4 libadwaita
-EOF
-        exit 1
-    fi
-    # cli/plugins.js imports Soup at startup, so even `widgetry --version`
-    # needs the typelib.
-    if ! gjs -c '
-try {
-    imports.gi.versions.Soup = "3.0";
-    imports.gi.Soup;
-} catch (exc) {
-    imports.system.exit(1);
-}
-' >/dev/null 2>&1; then
-        cat >&2 <<'EOF'
-The Soup 3 GObject introspection typelib is required by the widgetry command.
-On Fedora install: sudo dnf install libsoup3
-On Debian/Ubuntu install: sudo apt install gir1.2-soup-3.0
-EOF
-        exit 1
-    fi
+# Add the extension to GNOME's enabled list for the next login. Used when
+# GNOME Shell has not discovered a first-time install yet (Wayland needs a
+# fresh login for that).
+queue_enable() {
+    command -v gsettings >/dev/null 2>&1 || return 1
+    local current
+    current=$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null) || return 1
+    case "$current" in
+        *"'$UUID'"*) ;;
+        "@as []"|"[]")
+            gsettings set org.gnome.shell enabled-extensions "['$UUID']" || return 1
+            ;;
+        *)
+            gsettings set org.gnome.shell enabled-extensions "${current%]}, '$UUID']" || return 1
+            ;;
+    esac
+    current=$(gsettings get org.gnome.shell disabled-extensions 2>/dev/null) || return 0
+    case "$current" in
+        *"'$UUID'"*)
+            local kept
+            kept=$(printf '%s' "$current" | sed "s/'$UUID',\{0,1\} *//; s/, *\]]/]")
+            gsettings set org.gnome.shell disabled-extensions "$kept" || true
+            ;;
+    esac
 }
 
-remove_file() {
-    local path="$1"
-    if [[ -f "$path" || -L "$path" ]]; then
-        rm -f -- "$path"
-        echo "removed $path"
+uninstall() {
+    say "Removing Widgetry"
+    if command -v gnome-extensions >/dev/null 2>&1; then
+        gnome-extensions disable "$UUID" >/dev/null 2>&1 || true
+        gnome-extensions uninstall "$UUID" >/dev/null 2>&1 || true
     fi
-}
-
-# Remove the pre-GJS ~/.local/lib/widgetry only when it holds nothing but our
-# Python package. Anything else there belongs to the user, so leave it alone.
-remove_legacy_lib() {
-    local legacy="$LEGACY_LIB_DIR"
-    [[ -d "$legacy" && ! -L "$legacy" ]] || return 0
-    if [[ -n "$(find "$legacy" -mindepth 1 -maxdepth 1 ! -name widgetry -print -quit)" ]]; then
-        echo "Leaving $legacy in place (it contains files other than widgetry)." >&2
-        return 0
+    rm -rf -- "$TARGET"
+    # 0.9 and earlier also installed a Flatpak app. Remove it if present;
+    # user configuration, secrets and plugins are deliberately kept.
+    if command -v flatpak >/dev/null 2>&1 &&
+            flatpak info --user io.github.brent_holden.Widgetry >/dev/null 2>&1; then
+        flatpak uninstall --user -y --noninteractive \
+            io.github.brent_holden.Widgetry >/dev/null 2>&1 || true
+        echo "Removed the legacy Widgetry Flatpak."
     fi
-    rm -rf -- "$legacy"
-    echo "removed legacy $legacy"
+    echo "Removed. Your widget layout stays in ~/.config/widgetry."
 }
 
 case "${1:-}" in
-    -h|--help)
-        usage
+    --uninstall)
+        uninstall
         exit 0
         ;;
-    --no-extension)
-        INSTALL_EXTENSION=0
-        ;;
-    --uninstall)
-        remove_file "$BIN_DIR/widgetry"
-        remove_file "$BIN_DIR/widgetry-editor"
-        remove_file "$APP_DIR/$APP_ID.desktop"
-        remove_file "$METAINFO_DIR/$APP_ID.metainfo.xml"
-        remove_file "$ICON_DIR/$APP_ID.svg"
-        if [[ -d "$CLI_DIR" ]]; then
-            rm -rf -- "$CLI_DIR"
-            echo "removed $CLI_DIR"
-        fi
-        if [[ -d "$PYTHON_DIR" ]]; then
-            rm -rf -- "$PYTHON_DIR"
-            echo "removed $PYTHON_DIR"
-        fi
-        remove_file "$VERSION_FILE"
-        rmdir --ignore-fail-on-non-empty "$DATA_HOME/widgetry" 2>/dev/null || true
-        remove_legacy_lib
-        rmdir --ignore-fail-on-non-empty "$HOME_DIR/.local/lib" 2>/dev/null || true
-        "$ROOT/scripts/widgetry-extension.sh" uninstall
-        echo "Widgetry configuration was left in place."
+    -h|--help)
+        usage
         exit 0
         ;;
     "")
         ;;
     *)
-        usage >&2
-        exit 2
+        fail "unknown option: $1 (use --uninstall or --help)"
         ;;
 esac
 
-check_dependencies
-mkdir -p "$CLI_DIR" "$PYTHON_DIR" "$BIN_DIR" "$APP_DIR" "$METAINFO_DIR" "$ICON_DIR"
-
-# GJS command line and its independent version source.
-rm -rf -- "$CLI_DIR"
-install -d "$CLI_DIR"
-install -m 0644 "$ROOT"/cli/*.js "$CLI_DIR/"
-install -m 0644 "$ROOT/VERSION" "$VERSION_FILE"
-
-# Retained Python editor/package (coexistence until the deletion gate).
-rm -rf -- "$PYTHON_DIR/widgetry"
-cp -R "$ROOT/widgetry" "$PYTHON_DIR/widgetry"
-find "$PYTHON_DIR/widgetry" -name '__pycache__' -type d -prune -exec rm -rf {} +
-
-cat > "$BIN_DIR/widgetry" <<EOF
-#!/bin/sh
-# Generated by Widgetry install.sh
-exec gjs -m "$CLI_DIR/cli.js" "\$@"
-EOF
-chmod 755 "$BIN_DIR/widgetry"
-
-cat > "$BIN_DIR/widgetry-editor" <<EOF
-#!/bin/sh
-# Generated by Widgetry install.sh
-PYTHONPATH="$PYTHON_DIR\${PYTHONPATH:+:\$PYTHONPATH}"
-export PYTHONPATH
-exec python3 -m widgetry "\$@"
-EOF
-chmod 755 "$BIN_DIR/widgetry-editor"
-
-remove_legacy_lib
-rmdir --ignore-fail-on-non-empty "$HOME_DIR/.local/lib" 2>/dev/null || true
-
-if [[ "$INSTALL_EXTENSION" == 1 ]]; then
-    cp "$ROOT/data/$APP_ID.desktop" "$APP_DIR/$APP_ID.desktop"
+command -v gnome-extensions >/dev/null 2>&1 || \
+    fail "gnome-extensions was not found. Install GNOME Shell's extension tools first."
+if command -v curl >/dev/null 2>&1; then
+    download() { curl -fsSL "$URL" -o "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+    download() { wget -qO "$1" "$URL"; }
 else
-    # Without the extension, `widgetry gui` has nothing to open. Point the
-    # app-grid entry at the retained Python editor instead.
-    sed 's|^Exec=widgetry gui$|Exec=widgetry-editor|' \
-        "$ROOT/data/$APP_ID.desktop" > "$APP_DIR/$APP_ID.desktop"
-fi
-cp "$ROOT/data/$APP_ID.metainfo.xml" "$METAINFO_DIR/$APP_ID.metainfo.xml"
-cp "$ROOT/data/$APP_ID.svg" "$ICON_DIR/$APP_ID.svg"
-chmod 644 "$APP_DIR/$APP_ID.desktop" "$METAINFO_DIR/$APP_ID.metainfo.xml" \
-    "$ICON_DIR/$APP_ID.svg"
-
-if [[ "$INSTALL_EXTENSION" == 1 ]]; then
-    "$ROOT/scripts/widgetry-extension.sh" install
-    if ! "$ROOT/scripts/widgetry-extension.sh" enable-auto; then
-        echo "You can enable it later from the Widgetry app." >&2
-    fi
+    fail "curl or wget is needed to download Widgetry."
 fi
 
-if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
-fi
-if command -v gtk4-update-icon-cache >/dev/null 2>&1; then
-    gtk4-update-icon-cache -q -t -f "$DATA_HOME/icons/hicolor" >/dev/null 2>&1 || true
+WORK="$(mktemp -d -t widgetry-install.XXXXXX)" || fail "could not create a temporary directory"
+trap 'rm -rf -- "$WORK"' EXIT
+zip="$WORK/$ZIP_NAME"
+
+say "Downloading Widgetry"
+download "$zip" || fail "could not download $URL"
+
+# Remember whether the running Shell has the old version active. Replacing
+# the files is not enough: the Shell must reload them at the next login.
+was_active=no
+if info=$(gnome-extensions info "$UUID" 2>/dev/null) &&
+        grep -q 'Enabled: Yes' <<<"$info"; then
+    was_active=yes
 fi
 
-if [[ "$INSTALL_EXTENSION" == 1 ]]; then
+say "Installing the GNOME Shell extension"
+installed=$(gnome-extensions install --force --print-uuid "$zip") || \
+    fail "gnome-extensions could not install the downloaded bundle"
+[[ "$installed" == "$UUID" ]] || \
+    fail "downloaded bundle has UUID '$installed', expected '$UUID'"
+
+if [[ "$was_active" == yes ]]; then
+    queue_enable || true
+    say "Widgetry is updated"
     cat <<EOF
-
-Widgetry installed for ${USER:-$(id -un)}.
-  Launcher: $BIN_DIR/widgetry
-  Python editor: $BIN_DIR/widgetry-editor
-
-Open Widgetry from the app grid. If this is the first install, log out and
-back in once; GNOME will start the desktop widgets automatically.
-No further terminal commands are needed.
+Log out and back in to load the new version. Then open Settings from the
+Extensions app, or run:
+  gnome-extensions prefs $UUID
 EOF
-else
-    cat <<EOF
-
-Widgetry editor installed for ${USER:-$(id -un)}.
-  Launcher: $BIN_DIR/widgetry
-  Python editor: $BIN_DIR/widgetry-editor
-
-Open Widgetry from the app grid to use the Python editor. The desktop
-extension was not installed (--no-extension), so no widgets are drawn on
-the desktop.
-EOF
+    exit 0
 fi
+
+# On a running session GNOME Shell may already know a disabled extension.
+# A first install is discovered at the next login on Wayland.
+if gnome-extensions info "$UUID" >/dev/null 2>&1 &&
+        gnome-extensions enable "$UUID" >/dev/null 2>&1; then
+    say "Widgetry is installed and enabled"
+    echo "Open Settings from the Extensions app, or run:"
+    echo "  gnome-extensions prefs $UUID"
+    exit 0
+fi
+
+queue_enable || true
+say "Widgetry is installed"
+cat <<EOF
+Log out and back in once so GNOME Shell can load it. Widgetry will be
+enabled automatically at login. Then open Settings from the Extensions app,
+or run:
+  gnome-extensions prefs $UUID
+EOF

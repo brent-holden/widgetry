@@ -1,5 +1,5 @@
 {
- "comment": "Inputs for tests/test_golden.py. Times are naive local times in America/New_York; data uses the Python provider shapes (snake_case).",
+ "comment": "Inputs for tests/js/golden.test.js, frozen from the retired Python reference. Times are naive local times in America/New_York; data uses the Python provider shapes (snake_case). No regeneration path; do not edit.",
  "cases": [
   {
    "id": "clock-24h-date",

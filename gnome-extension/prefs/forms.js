@@ -175,8 +175,8 @@ export function commonGroups(widget, ctx) {
                 return true;
             });
         }));
-    // The model's ranges (wider than the Python editor's spin buttons), so a
-    // value set elsewhere is shown as it is and not clamped on the first step.
+    // The model's ranges, so a value set elsewhere is shown as it is and not
+    // clamped on the first step.
     placement.add(spinRow('Horizontal margin', 0, 8192, 4, widget.x, value => set('x', Math.round(value))));
     placement.add(spinRow('Vertical margin', 0, 8192, 4, widget.y, value => set('y', Math.round(value))));
     placement.add(spinRow('Width', 140, 640, 10, widget.width, value => set('width', Math.round(value))));
@@ -535,7 +535,8 @@ function pluginRows(widget, ctx) {
     const current = widget.options.plugin;
     if (!available.length) {
         return [new Adw.ActionRow({
-            title: 'No plugins installed', subtitle: 'Install one with: widgetry plugin install hacker-news',
+            title: 'No plugins installed',
+            subtitle: 'See plugins/README.md in the Widgetry repository to add one',
             use_markup: false, subtitle_selectable: true,
         })];
     }
@@ -702,7 +703,7 @@ function placeRows(widget, row, ctx) {
     return [current, search];
 }
 
-// The Python editor's set_weather_place: name and coordinates (4 decimals).
+// Set the weather place: name and coordinates (4 decimals).
 export function setPlace(id, place) {
     return config => {
         const widget = config.widgets.find(item => item.id === id);

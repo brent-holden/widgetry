@@ -7,12 +7,13 @@ and human review (see "What remains blocked").
 
 - Zip: `scripts/make-zip.sh` writes
   `dist/widgetry@brent-holden.github.io.shell-extension.zip`. Its files are
-  exactly `packaging/extension-files.txt` (asserted by
-  `tests/test_packaging.py::test_extension_zip_allow_list`): no `cli/`, tests,
-  schemas, caches or dotfiles.
+  exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
+  no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 13, `version-name` "0.9.0", project URL. No
+  46-51, `version` 14, `version-name` "1.0.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
+  EGO assigns its own `version` integer on upload; `version-name` is what
+  users see.
 
 ## Listing text
 
@@ -140,13 +141,14 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 13, `version-name` "0.9.0".
+  `version` 14, `version-name` "1.0.0".
+- Removed the CLI, the Python editor, packaging, and layout/Conky import; the
+  extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer
   describe a separate app.
 - Dead exports removed (no references anywhere in the repo):
   `lib/scene.js` `isAnchor` (and its `ANCHORS` constant),
-  `lib/sources.js` `SYMBOL_RE`, `TEAM_RE`, `STOP_RE`, `ENTITY_RE` (Python
-  keeps its own copies).
+  `lib/sources.js` `SYMBOL_RE`, `TEAM_RE`, `STOP_RE`, `ENTITY_RE`.
 
 Known remaining items (not changed; each needs a reviewer note or a
 follow-up that is larger than a cleanup):
@@ -162,12 +164,9 @@ follow-up that is larger than a cleanup):
    recommended before upload if a reviewer objects.
 2. **Synchronous I/O in the prefs process** (separate process, not the Shell
    main loop): `prefs/dialogs.js` `hasBattery`/`hasPhotos`,
-   `lib/plugins.js` `listPluginsSync`, `lib/workarea.js`, `lib/conky.js`
-   `parseFile`, `lib/layouts.js` `userHome` (`GLib.spawn_command_line_sync`
-   of `getent`, only for `~user` paths in layout sync) and `atomicWrite`.
-   Acceptable for prefs, but `getent` via `spawn_command_line_sync` is the
-   one most likely to draw a comment; it is only used by the CLI's layout
-   sync path, not by prefs UI.
+   `lib/plugins.js` `listPluginsSync`, and `lib/workarea.js`. Acceptable for
+   prefs; the old `lib/conky.js`, `lib/layouts.js` and their synchronous
+   `getent` helper are gone with the CLI and layout import.
 3. **Many `catch (_error)` fallbacks** (about 100). Each returns a defined
    fallback (null, empty list, cached value) for a missing or unreadable
    optional file, a failed parse, or a cancelled GIO call. They are not
@@ -175,19 +174,18 @@ follow-up that is larger than a cleanup):
    "excessive code" test may still ask. The human pass should collapse
    duplicates (e.g. the readers in `approvals.js`, `credentials.js`,
    `workarea.js`, `plugins.js readSync` could share `lib/io.js`).
-4. **`lib/python.js`** name: pure JS that reproduces Python `repr`/`float`
-   formatting for files shared with the Python CLI. Rename or explain once
-   the Python runtime is deleted (Item 1c).
-5. **`CONFIGURATOR_APP_ID` watch** in `shell/desktop.js`: the desktop also
-   accepts drags while the legacy Python editor's bus name is present. Not a
-   dependency (Settings owns its own name), but drop it with Item 1c.
+4. **`lib/python.js`** — resolved: the file was deleted with the CLI and
+   Python editor; no Python `repr`/`float` formatting helpers remain.
+5. **`CONFIGURATOR_APP_ID` watch** — resolved: removed in Phase 6. The
+   desktop now watches only the Settings prefs name
+   (`CONFIGURATOR_PREFS_NAME`).
 6. **`prefs/testhooks.js`** ships in the zip; it is inert unless
    `WIDGETRY_TEST=1`. A reviewer may ask; keep or move behind the staged copy.
 7. **Six stale `eslint-disable` comments** reported by a plain ESLint run
    (`no-control-regex`, `no-await-in-loop`); harmless, tidy during the human
    pass.
-8. **Size.** About 50 files; the human read-through should look for
-   duplicated helpers and over-long comments.
+8. **Size.** 48 files; the human read-through should look for duplicated
+   helpers and over-long comments.
 
 ## What remains blocked (external)
 

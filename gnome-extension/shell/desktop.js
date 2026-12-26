@@ -19,7 +19,7 @@ import {BackdropManager} from '../lib/backdrop.js';
 import {actionAtFor, actionTargetsFor} from '../lib/cards.js';
 import {ClipboardHistory} from '../lib/clipboard.js';
 import {MAX_CONFIG_BYTES, defaultConfig, normalizeConfig, onlyPositionsChanged} from '../lib/config.js';
-import {CONFIGURATOR_APP_ID, CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
+import {CONFIGURATOR_INTERFACE, CONFIGURATOR_PATH,
     CONFIGURATOR_PREFS_NAME} from '../lib/editorlink.js';
 import {decodeText, queryInfoAsync} from '../lib/io.js';
 import {Online} from '../lib/online.js';
@@ -401,8 +401,8 @@ export class Desktop {
     }
 
     // -- Configurator presence ------------------------------------------
-    // The app owns its application name; the Settings window owns a second
-    // name while it is open. Either one makes the desktop widgets draggable.
+    // The Settings window owns a name while it is open. That makes the
+    // desktop widgets draggable.
     _watchConfigurators() {
         const watch = name => Gio.bus_watch_name(
             Gio.BusType.SESSION, name, Gio.BusNameWatcherFlags.NONE,
@@ -418,7 +418,7 @@ export class Desktop {
                 this._editorNames.delete(name);
                 this._setEditMode(this._editorNames.size > 0);
             });
-        this._editWatchIds.push(watch(CONFIGURATOR_APP_ID), watch(CONFIGURATOR_PREFS_NAME));
+        this._editWatchIds.push(watch(CONFIGURATOR_PREFS_NAME));
     }
 
     _setEditMode(enabled) {
@@ -606,7 +606,7 @@ export class Desktop {
         return true;
     }
 
-    // Tells the GTK editors the real work area, so their previews match panels
+    // Tells Settings the real work area, so its previews match panels
     // that are hidden or on another edge.
     _publishWorkAreas() {
         const monitors = (Main.layoutManager.monitors || []).map((monitor, index) => {

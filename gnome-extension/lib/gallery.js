@@ -1,6 +1,7 @@
-// The widget gallery: categories, search and suggestions. Mirrors
-// widgetry/gallery.py (tests/test_gallery.py requires the two to agree).
-// suggest() is pure; the prefs window gathers the signals.
+// The widget gallery: categories, search and suggestions, ported from the
+// retired Python editor. tests/js/gallery.test.js checks it against the
+// frozen tests/fixtures/gallery_expected.json. suggest() is pure; the prefs
+// window gathers the signals.
 
 import {WIDGET_TYPES} from './optionspec.js';
 

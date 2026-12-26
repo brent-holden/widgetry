@@ -1,4 +1,4 @@
-// Rain radar images for the Rain Radar widget (mirrors widgetry/radar.py).
+// Rain radar images for the Rain Radar widget.
 //
 // The newest RainViewer frame is drawn over NASA GIBS basemap tiles (city
 // lights or satellite) into one PNG in the cache folder, centred on the

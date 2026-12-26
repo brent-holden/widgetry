@@ -1,5 +1,5 @@
 {
- "comment": "Frozen from tests/test_config_oracle.py by tests/fixtures/make_config_corpus.py. 'valid' is the Python Config.from_dict verdict; 'normalized' is the lenient lib/config.js snapshot. Only the starter's random UUIDs are canonicalized (to stable 12-hex ids). Regenerate while the Python oracle exists with: python3 tests/fixtures/make_config_corpus.py; after its deletion this file is frozen.",
+ "comment": "Frozen from the retired Python oracle (tests/test_config_oracle.py and tests/fixtures/make_config_corpus.py, both deleted). 'valid' is the Python Config.from_dict verdict; 'normalized' is the lenient lib/config.js snapshot. Only the starter's random UUIDs are canonicalized (to stable 12-hex ids). No regeneration path; do not edit.",
  "cases": [
   {
    "name": "starter",

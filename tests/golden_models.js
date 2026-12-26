@@ -1,10 +1,11 @@
 // Prints the extension's view models for tests/fixtures/model_inputs.json.
 //   gjs -m tests/golden_models.js tests/fixtures/model_inputs.json
-// tests/test_golden.py compares the output with the Python reference.
+// The output was frozen from the retired Python reference; the fixtures are
+// never regenerated.
 //
-// The mapping helpers are exported so tests/render_goldens.js builds exactly
-// the same models for the visual renderer diff. Set
-// globalThis.__WIDGETRY_GOLDEN_LIB before importing to suppress the CLI.
+// The mapping helpers are exported so tests can build exactly the same
+// models. Set globalThis.__WIDGETRY_GOLDEN_LIB before importing to suppress
+// the command-line output.
 
 import GLib from 'gi://GLib';
 

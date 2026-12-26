@@ -1,9 +1,9 @@
-# Runs the headless suite on Fedora on every push and pull request. Tests use
-# a private Xvfb display, a private D-Bus session, and temporary HOME/XDG
-# directories, with network lookups and host access (ping, package tools,
-# system bus) disabled. The GNOME Shell harness (tests/shell/run.sh) runs a
-# private headless gnome-shell; if the container cannot start one, the step
-# warns and is skipped instead of failing.
+# Runs the extension-only test suite on Fedora on every push and pull
+# request. Tests use a private Xvfb display, a private D-Bus session, and
+# temporary HOME/XDG directories, with network lookups and host access
+# (ping, package tools, system bus) disabled. The GNOME Shell harness
+# (tests/shell/run.sh) runs a private headless gnome-shell; if the container
+# cannot start one, the step warns and is skipped instead of failing.
 name: CI
 
 on:
@@ -20,11 +20,11 @@ jobs:
           # Fedora's Cisco OpenH264 repo lives off the Fedora mirror network and
           # is intermittently unreachable; nothing in the suite needs the H.264
           # codec, so skip it (Fedora's noopenh264 stub covers the soname).
+          # The test toolchain is bash + gjs; no Python is needed.
           dnf install -y -q --disablerepo=fedora-cisco-openh264 \
-            python3 python3-gobject python3-cairo python3-pytest \
             gtk4 libadwaita gjs gnome-shell tzdata \
             xorg-x11-server-Xvfb dbus-daemon \
-            desktop-file-utils appstream nodejs \
+            unzip nodejs \
             adwaita-sans-fonts git mesa-dri-drivers
       - uses: actions/checkout@v4
       - name: Headless test suite
@@ -41,12 +41,17 @@ jobs:
           name: shell-harness
           path: dist/phase0a/harness/
           if-no-files-found: ignore
-      - name: Metadata, scripts, and extension syntax
+      - name: Scripts and extension syntax
         run: |
-          desktop-file-validate data/io.github.brent_holden.Widgetry.desktop
-          appstreamcli validate --no-net data/io.github.brent_holden.Widgetry.metainfo.xml
-          for script in install.sh scripts/*.sh tests/*.sh tests/shell/*.sh; do bash -n "$script"; done
+          for script in install.sh scripts/*.sh tests/*.sh tests/shell/*.sh tests/prefs/*.sh; do bash -n "$script"; done
           for script in gnome-extension/*.js gnome-extension/*/*.js; do node --check "$script"; done
+      - name: Build the extension zip
+        run: scripts/make-zip.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-zip
+          path: dist/*.shell-extension.zip
+          if-no-files-found: error
 
   ubuntu-gnome46:
     # The oldest supported GNOME (46): gjs 1.80, GTK 4.14, libadwaita 1.5, and
@@ -69,67 +74,3 @@ jobs:
           name: prefs-gnome46
           path: dist/phase0b1/
           if-no-files-found: ignore
-
-  rpm:
-    runs-on: ubuntu-latest
-    container: registry.fedoraproject.org/fedora:45
-    steps:
-      - name: Install build tools
-        run: dnf install -y -q rpm-build desktop-file-utils libappstream-glib rpmlint git
-      - uses: actions/checkout@v4
-      - name: Build and lint
-        run: |
-          packaging/build-rpm.sh
-          rpmlint -r packaging/widgetry.rpmlintrc dist/*.rpm
-      - name: Install on a clean system and run
-        run: |
-          dnf install -y -q dist/*.rpm
-          cd /tmp && widgetry --version && rpm -V widgetry
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rpm
-          path: dist/*.rpm
-
-  deb:
-    runs-on: ubuntu-latest
-    container: docker.io/library/ubuntu:26.04
-    steps:
-      - name: Install build tools
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends dpkg git ca-certificates >/dev/null
-      - uses: actions/checkout@v4
-      - name: Build
-        run: packaging/build-deb.sh
-      - name: Install on a clean system and run
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          cp dist/*.deb /tmp/widgetry.deb
-          apt-get install -y -qq /tmp/widgetry.deb >/dev/null
-          cd /tmp && widgetry --version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: deb
-          path: dist/*.deb
-
-  arch:
-    runs-on: ubuntu-latest
-    container: docker.io/library/archlinux:latest
-    steps:
-      - name: Install build tools
-        run: pacman -Syu --noconfirm --needed base-devel git >/dev/null
-      - uses: actions/checkout@v4
-      - name: Build (makepkg refuses to run as root)
-        run: |
-          useradd -m builder
-          chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE' && packaging/build-arch.sh"
-      - name: Install on a clean system and run
-        run: |
-          pacman -U --noconfirm dist/*.pkg.tar.zst >/dev/null
-          cd /tmp && widgetry --version
-      - uses: actions/upload-artifact@v4
-        with:
-          name: arch
-          path: dist/*.pkg.tar.zst
