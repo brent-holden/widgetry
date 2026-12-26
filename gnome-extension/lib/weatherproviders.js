@@ -12,6 +12,8 @@
 // keeps the module graph acyclic. weather.js re-exports the Open-Meteo names
 // as compatibility wrappers for existing callers and tests.
 
+import GLib from 'gi://GLib';
+
 import {
     airQualityUrl,
     cloudsUrl,
@@ -22,7 +24,17 @@ import {
 export const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 export const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 
+// Test-only endpoint overrides. They are honoured only when WIDGETRY_TEST=1
+// so a normal session can never be redirected by a stray environment
+// variable; the production defaults above are always used otherwise.
+function testEndpoint(name) {
+    if (GLib.getenv('WIDGETRY_TEST') !== '1')
+        return null;
+    return GLib.getenv(name) || null;
+}
+
 export function forecastUrl(latitude, longitude, units) {
+    const base = testEndpoint('WIDGETRY_FORECAST_URL') ?? FORECAST_URL;
     const query = {
         latitude: latitude.toFixed(4),
         longitude: longitude.toFixed(4),
@@ -39,7 +51,7 @@ export function forecastUrl(latitude, longitude, units) {
     const encoded = Object.entries(query)
         .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
         .join('&');
-    return `${FORECAST_URL}?${encoded}`;
+    return `${base}?${encoded}`;
 }
 
 // Python's urllib.parse.urlencode: spaces become "+", and !'()* are escaped too.
@@ -50,8 +62,9 @@ function formEncode(value) {
 }
 
 export function geocodingUrl(name, count = 6) {
+    const base = testEndpoint('WIDGETRY_GEOCODING_URL') ?? GEOCODING_URL;
     const query = {name, count: String(count), language: 'en', format: 'json'};
-    return `${GEOCODING_URL}?${Object.entries(query).map(([key, value]) =>
+    return `${base}?${Object.entries(query).map(([key, value]) =>
         `${formEncode(key)}=${formEncode(value)}`).join('&')}`;
 }
 

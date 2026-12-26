@@ -7,6 +7,7 @@
 // --version, path and help still work without an extension.
 
 import {loadPythonHelpers} from './extension.js';
+import {SNAPSHOT_TYPES} from './snapshot.js';
 
 let NUMERIC = null;
 try {
@@ -107,6 +108,44 @@ const COMMANDS = {
         },
         positionals: [{key: 'name', choices: PRESETS}],
     },
+    snapshot: {
+        help: 'show live system statistics',
+        options: {
+            '--interval': {key: 'interval', value: 'float', label: '--interval'},
+            '--json': {key: 'jsonLocal', flag: true},
+        },
+        positionals: [
+            {key: 'types', choices: SNAPSHOT_TYPES, multiple: true},
+        ],
+    },
+    weather: {
+        help: 'weather lookups',
+        options: {},
+        positionals: [],
+        subcommandKey: 'weatherCommand',
+        subcommandMetavar: 'ACTION',
+        subcommands: {
+            search: {
+                help: 'find a city',
+                options: {
+                    '--json': {key: 'jsonLocal', flag: true},
+                },
+                positionals: [{key: 'query'}],
+            },
+            show: {
+                help: 'current weather for a widget',
+                options: {
+                    '--json': {key: 'jsonLocal', flag: true},
+                },
+                positionals: [{key: 'id'}],
+            },
+        },
+    },
+    approve: {
+        help: "approve a Command widget's exact argument list",
+        options: {},
+        positionals: [{key: 'id'}],
+    },
     validate: {
         help: 'validate the configuration',
         options: {},
@@ -140,13 +179,19 @@ function defaults() {
         width: 250,
         city: null,
         arg: [],
-        // remove/set/move/preset
+        // remove/set/move/preset/approve
         id: null,
         key: null,
         value: null,
         direction: null,
         name: null,
         replace: false,
+        // snapshot
+        types: [],
+        interval: 0.25,
+        // weather
+        weatherCommand: null,
+        query: null,
     };
 }
 
@@ -251,7 +296,70 @@ function assignPositional(state, definition, raw, prog) {
     state[definition.key] = value;
 }
 
+function helpCommandFor(prog) {
+    return prog.startsWith('widgetry ') ? prog.slice(9) : null;
+}
+
+// A command with subcommands (weather). The parent parser only has -h, so
+// the first non-option token must name a subcommand; the rest is parsed by
+// that subcommand's own spec.
+function parseSubcommand(state, tokens, spec, prog) {
+    let index = 0;
+    while (index < tokens.length) {
+        const token = tokens[index];
+        if (token === '--') {
+            index++;
+            break;
+        }
+        if (!isOptionLike(token))
+            break;
+        if (shortHelp(token, prog) === 'help') {
+            state.help = true;
+            state.helpCommand = helpCommandFor(prog);
+            return;
+        }
+        let name = token;
+        let inline = null;
+        if (token.startsWith('--')) {
+            const equals = token.indexOf('=');
+            if (equals >= 0) {
+                name = token.slice(0, equals);
+                inline = token.slice(equals + 1);
+            }
+        }
+        const help = optionNamed({options: {
+            '--help': GLOBAL_OPTIONS['--help'],
+            '-h': GLOBAL_OPTIONS['-h'],
+        }}, name, false);
+        if (help) {
+            if (inline !== null) {
+                throw new UsageError(prog,
+                    `argument -h/--help: ignored explicit argument '${inline}'`);
+            }
+            state.help = true;
+            state.helpCommand = helpCommandFor(prog);
+            return;
+        }
+        throw new UsageError(prog, `unrecognized arguments: ${token}`);
+    }
+    const metavar = spec.subcommandMetavar ?? 'ACTION';
+    if (index >= tokens.length)
+        throw new UsageError(prog, `the following arguments are required: ${metavar}`);
+    const name = tokens[index];
+    if (!Object.hasOwn(spec.subcommands, name)) {
+        const choices = Object.keys(spec.subcommands).map(choice => `'${choice}'`).join(', ');
+        throw new UsageError(prog,
+            `argument ${metavar}: invalid choice: '${name}' (choose from ${choices})`);
+    }
+    state[spec.subcommandKey] = name;
+    parseCommandTokens(state, tokens.slice(index + 1), spec.subcommands[name], `${prog} ${name}`);
+}
+
 function parseCommandTokens(state, tokens, spec, prog) {
+    if (spec.subcommands) {
+        parseSubcommand(state, tokens, spec, prog);
+        return;
+    }
     const positionals = [];
     let positionalOnly = false;
     for (let index = 0; index < tokens.length; index++) {
@@ -266,7 +374,7 @@ function parseCommandTokens(state, tokens, spec, prog) {
         }
         if (shortHelp(token, prog) === 'help') {
             state.help = true;
-            state.helpCommand = state.command;
+            state.helpCommand = helpCommandFor(prog) ?? state.command;
             return;
         }
         let name = token;
@@ -291,7 +399,7 @@ function parseCommandTokens(state, tokens, spec, prog) {
                     `argument -h/--help: ignored explicit argument '${inline}'`);
             }
             state.help = true;
-            state.helpCommand = state.command;
+            state.helpCommand = helpCommandFor(prog) ?? state.command;
             return;
         }
         const definition = optionNamed(spec, name, false);
@@ -299,7 +407,7 @@ function parseCommandTokens(state, tokens, spec, prog) {
             throw new UsageError(prog, `unrecognized arguments: ${token}`);
         if (definition.action === 'help') {
             state.help = true;
-            state.helpCommand = state.command;
+            state.helpCommand = helpCommandFor(prog) ?? state.command;
             return;
         }
         if (definition.flag) {
@@ -328,6 +436,17 @@ function parseCommandTokens(state, tokens, spec, prog) {
     }
     for (let index = 0; index < spec.positionals.length; index++) {
         const definition = spec.positionals[index];
+        if (definition.multiple) {
+            state[definition.key] = positionals.slice(index).map(raw => {
+                if (definition.choices && !definition.choices.includes(raw)) {
+                    const choices = definition.choices.map(choice => `'${choice}'`).join(', ');
+                    throw new UsageError(prog,
+                        `argument ${definition.key}: invalid choice: '${raw}' (choose from ${choices})`);
+                }
+                return raw;
+            });
+            return;
+        }
         if (index >= positionals.length) {
             const missing = spec.positionals.slice(index).map(item => item.key);
             throw new UsageError(prog, `the following arguments are required: ${missing.join(', ')}`);
@@ -419,12 +538,49 @@ export function jsonRequested(args) {
     return Boolean(args.jsonGlobal || args.jsonLocal);
 }
 
+function choiceText(choices) {
+    return `{${choices.join(',')}}`;
+}
+
+function optionUsage(name, definition) {
+    if (definition.flag)
+        return `[${name}]`;
+    let metavar;
+    if (definition.choices)
+        metavar = choiceText(definition.choices);
+    else if (definition.value === 'path')
+        metavar = 'PATH';
+    else
+        metavar = (definition.label ?? name).replace(/^--/, '').toUpperCase();
+    return `[${name} ${metavar}]`;
+}
+
+function positionalUsage(item) {
+    const base = item.choices ? choiceText(item.choices) : item.key;
+    return item.multiple ? `[${base} ...]` : base;
+}
+
+function commandUsage(prefix, spec) {
+    const options = Object.entries(spec.options)
+        .map(([name, definition]) => optionUsage(name, definition));
+    const positionals = spec.positionals.map(positionalUsage);
+    return `usage: ${prefix} [-h] ${[...options, ...positionals].join(' ')}`.trimEnd();
+}
+
 export function usage(command = null) {
-    if (command && COMMANDS[command]) {
-        const spec = COMMANDS[command];
-        const options = Object.keys(spec.options);
-        const positionals = spec.positionals.map(item => item.key.toUpperCase());
-        return `usage: widgetry ${command} [-h] ${[...options, ...positionals].join(' ')}`.trimEnd();
+    if (command) {
+        const [head, sub] = command.split(' ');
+        const spec = COMMANDS[head];
+        if (spec) {
+            if (sub && spec.subcommands?.[sub])
+                return commandUsage(`widgetry ${head} ${sub}`, spec.subcommands[sub]);
+            if (spec.subcommands) {
+                const action = spec.subcommandMetavar ??
+                    `{${Object.keys(spec.subcommands).join(',')}}`;
+                return `usage: widgetry ${head} [-h] ${action} ...`;
+            }
+            return commandUsage(`widgetry ${head}`, spec);
+        }
     }
     return 'usage: widgetry [-h] [--config PATH] [--json] [--version] COMMAND ...';
 }
@@ -452,16 +608,37 @@ export function helpText() {
 }
 
 export function commandHelp(command) {
-    const spec = COMMANDS[command];
+    const [head, sub] = command.split(' ');
+    let spec = COMMANDS[head];
     if (!spec)
         return helpText();
+    if (sub) {
+        spec = spec.subcommands?.[sub];
+        if (!spec)
+            return helpText();
+    }
     const lines = [usage(command), '', spec.help, '', 'options:',
         '  -h, --help  show this help message and exit'];
     for (const [name, definition] of Object.entries(spec.options)) {
-        const value = definition.flag ? '' : ` ${definition.value === 'path' ? 'PATH' : definition.value.toUpperCase()}`;
-        lines.push(`  ${name}${value}`);
+        if (definition.flag) {
+            lines.push(`  ${name}`);
+            continue;
+        }
+        let metavar;
+        if (definition.choices)
+            metavar = choiceText(definition.choices);
+        else if (definition.value === 'path')
+            metavar = 'PATH';
+        else
+            metavar = (definition.label ?? name).replace(/^--/, '').toUpperCase();
+        lines.push(`  ${name} ${metavar}`);
+    }
+    if (spec.subcommands) {
+        lines.push('', 'positional arguments:', `  ${spec.subcommandMetavar ?? 'ACTION'}`);
+        for (const [name, subSpec] of Object.entries(spec.subcommands))
+            lines.push(`    ${name.padEnd(12)} ${subSpec.help}`);
     }
     for (const positional of spec.positionals)
-        lines.push(`  ${positional.key}`);
+        lines.push(`  ${positionalUsage(positional)}`);
     return lines.join('\n');
 }

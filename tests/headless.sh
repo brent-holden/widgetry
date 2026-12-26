@@ -5,10 +5,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # No network for any test: rerun inside a new network namespace (as the same
-# user, so file permissions still apply) where the system allows it.
+# user, so file permissions still apply) where the system allows it. The
+# helper raises loopback for the hermetic weather tests, then drops the
+# capabilities again before the suite starts.
 if [[ -z "${WIDGETRY_NETNS:-}" ]] && command -v unshare >/dev/null 2>&1 &&
-        unshare --net --map-current-user true 2>/dev/null; then
-    WIDGETRY_NETNS=1 exec unshare --net --map-current-user "$0" "$@"
+        command -v capsh >/dev/null 2>&1 && command -v ip >/dev/null 2>&1 &&
+        unshare --net --map-current-user --keep-caps true 2>/dev/null; then
+    WIDGETRY_NETNS=1 exec unshare --net --map-current-user --keep-caps \
+        "$ROOT/tests/netns-run.sh" "$0" "$@"
 fi
 if [[ -n "${WIDGETRY_NETNS:-}" ]]; then
     echo "NETWORK_NAMESPACE_OK (no network access)"

@@ -7,6 +7,10 @@
 
 import Gio from 'gi://Gio';
 
+import {
+    buildSnapshot, pythonJson, SNAPSHOT_SCHEMA, snapshotText,
+} from './snapshot.js';
+
 export class CommandError extends Error {
     constructor(message) {
         super(message);
@@ -187,6 +191,38 @@ async function loadStore(ctx, {forWrite = false} = {}) {
     return opened;
 }
 
+// A lock-held read for commands that must serialize with writers but do
+// not write the config (Python wraps them in config_lock). Unlike
+// loadStore({forWrite:true}), a valid config on a read-only file is fine.
+async function withLockedStore(ctx, body) {
+    const store = new ctx.store.ConfigStore({
+        path: ctx.path,
+        tool: 'gjs-cli',
+        useStarter: false,
+        lockTimeoutMs: 2000,
+    });
+    const run = async () => {
+        await store.load();
+        return body(store);
+    };
+    try {
+        if (typeof store.withLock === 'function')
+            return await store.withLock(run);
+        // Compatibility with an older LIB_API 1 extension.
+        await store._resolve();
+        const text = await store._acquire();
+        try {
+            return await run();
+        } finally {
+            await store._release(text);
+        }
+    } catch (error) {
+        if (error?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED))
+            throw new CommandError('the configuration folder is read-only');
+        throw error;
+    }
+}
+
 function applyChange({store, statuses}, operation) {
     if (store.apply(operation))
         return;
@@ -234,11 +270,27 @@ function round4(value) {
     return Math.round(Number(value) * 10000) / 10000;
 }
 
+async function importLib(ctx, name) {
+    const uri = Gio.File.new_for_path(`${ctx.extensionDir}/lib/${name}`).get_uri();
+    return import(uri);
+}
+
+async function statsModule(ctx) {
+    if (!ctx.stats)
+        ctx.stats = await importLib(ctx, 'stats.js');
+    return ctx.stats;
+}
+
+async function weatherModule(ctx) {
+    if (!ctx.weather)
+        ctx.weather = await importLib(ctx, 'weather.js');
+    return ctx.weather;
+}
+
 async function resolveCity(ctx, city) {
     let weather;
     try {
-        const uri = Gio.File.new_for_path(`${ctx.extensionDir}/lib/weather.js`).get_uri();
-        weather = await import(uri);
+        weather = await weatherModule(ctx);
     } catch (error) {
         throw new ValidationError(`could not look up ${pyRepr(city)}: ${error.message}`);
     }
@@ -388,6 +440,139 @@ async function commandValidate(ctx) {
     return 0;
 }
 
+async function commandSnapshot(ctx) {
+    const args = ctx.args;
+    if (!(args.interval >= 0.05 && args.interval <= 30))
+        throw new ValidationError('snapshot interval must be between 0.05 and 30 seconds');
+    let stats;
+    try {
+        stats = await statsModule(ctx);
+    } catch (error) {
+        throw new CommandError(`could not load stats: ${error.message}`);
+    }
+    let payload;
+    try {
+        payload = await buildSnapshot(stats, {interval: args.interval});
+    } catch (error) {
+        throw new CommandError(error.message);
+    }
+    const types = args.types ?? [];
+    let selected = payload;
+    if (types.length) {
+        selected = {};
+        for (const name of types)
+            selected[name] = payload[name];
+    }
+    if (jsonRequested(args)) {
+        print(JSON.stringify(selected, null, 2));
+    } else if (types.length) {
+        for (const name of types)
+            print(`${name}: ${pythonJson(selected[name], SNAPSHOT_SCHEMA[name])}`);
+    } else {
+        print(snapshotText(payload, stats));
+    }
+    return 0;
+}
+
+async function commandWeather(ctx) {
+    const args = ctx.args;
+    let weather;
+    try {
+        weather = await weatherModule(ctx);
+    } catch (error) {
+        throw new ValidationError(`could not load weather: ${error.message}`);
+    }
+    try {
+        if (args.weatherCommand === 'search') {
+            const search = new weather.PlaceSearch();
+            let places;
+            try {
+                places = await search.search(args.query);
+            } finally {
+                search.destroy();
+            }
+            if (jsonRequested(args)) {
+                print(JSON.stringify(places, null, 2));
+            } else if (!places.length) {
+                print(`No place called ${pyRepr(args.query)} was found`);
+            } else {
+                const stats = await statsModule(ctx);
+                for (const place of places) {
+                    print(`${stats.formatFixed(place.latitude, 4)}\t` +
+                        `${stats.formatFixed(place.longitude, 4)}\t${place.label}`);
+                }
+            }
+            return 0;
+        }
+
+        const {store} = await loadStore(ctx);
+        const widget = resolveWidget(store.config, args.id);
+        if (widget.type !== 'weather')
+            throw new ValidationError(`${widget.id} is a ${widget.type} widget, not weather`);
+        const options = widget.options;
+        if (options.latitude === null || options.latitude === undefined)
+            throw new ValidationError('this weather widget has no city yet');
+        const stats = await statsModule(ctx);
+        const units = weather.resolveUnits(options.units);
+        const service = new weather.WeatherService(() => {}, {quiet: true});
+        let data;
+        try {
+            data = await service.current(widget);
+        } finally {
+            service.destroy();
+        }
+        if (!data)
+            throw new ValidationError('this weather widget has no city yet');
+        if (jsonRequested(args)) {
+            print(JSON.stringify(data, null, 2));
+            return 0;
+        }
+        const symbol = units === 'fahrenheit' ? '°F' : '°C';
+        print(`${options.location}: ${stats.formatFixed(data.temperature, 0)}${symbol}, ` +
+            `${weather.condition(data.code)[0]}`);
+        for (const day of (data.daily ?? []).slice(1, 4)) {
+            print(`  ${day.date}: ${weather.condition(day.code)[0]}, ` +
+                `${stats.formatFixed(day.max, 0)}${symbol} / ` +
+                `${stats.formatFixed(day.min, 0)}${symbol}`);
+        }
+        if (data.stale)
+            print('  (offline: showing the last saved reading)');
+        return 0;
+    } catch (error) {
+        if (error instanceof ValidationError || error instanceof CommandError)
+            throw error;
+        throw new ValidationError(error.message);
+    }
+}
+
+async function commandApprove(ctx) {
+    return withLockedStore(ctx, async store => {
+        // Python's _load_for_write only fails on load errors; a valid config
+        // on a read-only file is still approvable because approve never
+        // writes the config.
+        if (store.loadError)
+            throw new CommandError(`configuration is read-only: ${store.loadError}`);
+        const widget = resolveWidget(store.config, ctx.args.id);
+        if (widget.type !== 'command') {
+            throw new ValidationError(
+                `${widget.id} is a ${widget.type} widget, not a command`);
+        }
+        const argv = Array.isArray(widget.options.argv) ? [...widget.options.argv] : [];
+        if (!argv.length)
+            throw new ValidationError('the command has no arguments');
+        let approvals;
+        try {
+            approvals = await importLib(ctx, 'approvals.js');
+        } catch (error) {
+            throw new CommandError(`could not load approvals: ${error.message}`);
+        }
+        if (!approvals.approve(widget.id, argv))
+            throw new ValidationError('could not save the approval');
+        print(`Approved ${widget.id}: ${argv.join(' ')}`);
+        return 0;
+    });
+}
+
 export async function runCommand(name, ctx) {
     // The CLI loads the active extension's helpers; tests may inject them
     // once with usePython(). Keep the configured module when ctx omits it.
@@ -399,6 +584,9 @@ export async function runCommand(name, ctx) {
         case 'set': return commandSet(ctx);
         case 'move': return commandMove(ctx);
         case 'preset': return commandPreset(ctx);
+        case 'snapshot': return commandSnapshot(ctx);
+        case 'weather': return commandWeather(ctx);
+        case 'approve': return commandApprove(ctx);
         case 'validate': return commandValidate(ctx);
         default: throw new CommandError(`unknown command: ${name}`);
     }

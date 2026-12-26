@@ -436,6 +436,20 @@ export class ConfigStore {
         return this.config;
     }
 
+    // Runs `body` while holding the shared configuration lock, without
+    // requiring the config file itself to be writable. The CLI uses this for
+    // commands that only read the config but must still serialize with
+    // writers (Python wraps them in config_lock too).
+    async withLock(body) {
+        await this._resolve();
+        const text = await this._acquire();
+        try {
+            return await body();
+        } finally {
+            await this._release(text);
+        }
+    }
+
     // Re-reads after an outside change. Our own last write is recognised by
     // its stamp and ignored.
     async reload() {

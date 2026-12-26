@@ -129,14 +129,22 @@ export class PlaceSearch {
         const message = Soup.Message.new('GET', url);
         return new Promise((resolve, reject) => {
             this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, cancellable, (session, result) => {
+                let bytes;
                 try {
-                    const bytes = session.send_and_read_finish(result);
-                    if (message.get_status() !== Soup.Status.OK)
-                        throw new Error(`the weather service answered HTTP ${message.get_status()}`);
-                    resolve(bytes.get_data() ?? new Uint8Array());
+                    bytes = session.send_and_read_finish(result);
                 } catch (error) {
-                    reject(error);
+                    if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        reject(error);
+                    else
+                        reject(new Error('could not reach the weather service'));
+                    return;
                 }
+                if (message.get_status() !== Soup.Status.OK) {
+                    reject(new Error(
+                        `the weather service answered HTTP ${message.get_status()}`));
+                    return;
+                }
+                resolve(bytes.get_data() ?? new Uint8Array());
             });
         });
     }
@@ -194,14 +202,17 @@ function parseCache(text) {
 
 // `read` is injectable for tests (readTextAsync).
 export class WeatherService {
-    constructor(onUpdate, {read = readTextAsync, provider = openMeteo} = {}) {
+    constructor(onUpdate, {read = readTextAsync, provider = openMeteo, quiet = false} = {}) {
         this._onUpdate = onUpdate;
         this._read = read;
         this._provider = provider ?? openMeteo;
+        // The CLI must stay as silent as Python; the Shell keeps its logs.
+        this._quiet = Boolean(quiet);
         this._writer = new LatestWriter();
         this._data = new Map();
         this._loaded = new Set();
         this._loading = new Set();
+        this._loadWaiters = new Map(); // key -> in-flight read, for awaiters
         this._stale = new Set(); // changed while being read: read again
         this._inflight = new Set();
         this._retryAt = new Map();
@@ -257,16 +268,19 @@ export class WeatherService {
         });
     }
 
+    // Resolves when this read has been applied. The directory monitor and the
+    // CLI's current() both await it; repeat callers share the same read.
     _load(key) {
         if (this._cancellable.is_cancelled())
-            return;
+            return Promise.resolve();
         if (this._loading.has(key)) {
             this._stale.add(key);
-            return;
+            return this._loadWaiters.get(key) ?? Promise.resolve();
         }
         this._loading.add(key);
-        this._read(this._path(key), this._cancellable).then(text => {
+        const promise = this._read(this._path(key), this._cancellable).then(text => {
             this._loading.delete(key);
+            this._loadWaiters.delete(key);
             if (this._cancellable.is_cancelled())
                 return;
             if (this._stale.delete(key))
@@ -278,16 +292,21 @@ export class WeatherService {
             if (cached && (!data || cached.fetched_at > data.fetched_at))
                 this._data.set(key, cached);
             this._onUpdate?.();
+        }, () => {
+            this._loading.delete(key);
+            this._loadWaiters.delete(key);
         });
+        this._loadWaiters.set(key, promise);
+        return promise;
     }
 
     _writeCache(key, data) {
         this._privateDirectory ??= ensurePrivateDir(this._directory, this._cancellable);
-        this._privateDirectory
+        return this._privateDirectory
             .then(() => this._writer.write(this._path(key), `${JSON.stringify(data)}\n`, this._cancellable))
             .catch(error => {
                 this._privateDirectory = null;
-                if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                if (!this._quiet && !error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                     console.warn(`Widgetry: could not cache the forecast: ${error.message}`);
             });
     }
@@ -314,39 +333,107 @@ export class WeatherService {
     }
 
     _fetch(key, latitude, longitude, units) {
+        // Background refresh: _request records failures itself. Keep the
+        // historical synchronous throw for a provider that cannot build a URL
+        // (tests and misconfiguration), but never leave an unhandled rejection.
+        const request = this._request(key, latitude, longitude, units);
+        request.catch(() => {});
+    }
+
+    _failed(key, error) {
+        this._retryAt.set(key, this._now() + RETRY_SECONDS);
+        const stale = this._data.get(key);
+        if (stale)
+            stale.stale = true;
+        if (!this._quiet)
+            console.warn(`Widgetry: weather lookup failed: ${error.message}`);
+        this._onUpdate?.();
+    }
+
+    // Promise-returning request used by both the background refresh and the
+    // CLI's current(). Resolves with the parsed forecast after the cache has
+    // been written; rejects with a user-safe message.
+    _request(key, latitude, longitude, units) {
         if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
-            return;
-        if (!this._session) {
-            this._session = new Soup.Session({
-                user_agent: USER_AGENT,
-                timeout: 15,
-            });
-        }
-        this._inflight.add(key);
+            return Promise.reject(new Error('weather lookups are disabled (offline mode)'));
+        this._session ??= new Soup.Session({
+            user_agent: USER_AGENT,
+            timeout: 15,
+        });
         const message = Soup.Message.new('GET', this._provider.forecastUrl(latitude, longitude, units));
-        this._session.send_and_read_async(
-            message, GLib.PRIORITY_LOW, this._cancellable, (session, result) => {
-                this._inflight.delete(key);
-                try {
-                    const bytes = session.send_and_read_finish(result);
-                    if (message.get_status() !== Soup.Status.OK)
-                        throw new Error(`HTTP ${message.get_status()}`);
-                    if (bytes.get_size() > MAX_RESPONSE_BYTES)
-                        throw new Error('response too large');
-                    const payload = JSON.parse(decodeText(bytes.get_data()));
-                    const data = this._provider.parseForecast(payload, units, this._now());
-                    this._data.set(key, data);
-                    this._writeCache(key, data);
-                } catch (error) {
-                    if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+        this._inflight.add(key);
+        return new Promise((resolve, reject) => {
+            this._session.send_and_read_async(
+                message, GLib.PRIORITY_LOW, this._cancellable, (session, result) => {
+                    this._inflight.delete(key);
+                    let bytes;
+                    try {
+                        bytes = session.send_and_read_finish(result);
+                    } catch (error) {
+                        if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
+                            reject(error);
+                            return;
+                        }
+                        const failure = new Error('could not reach the weather service');
+                        this._failed(key, failure);
+                        reject(failure);
                         return;
-                    this._retryAt.set(key, this._now() + RETRY_SECONDS);
-                    const stale = this._data.get(key);
-                    if (stale)
-                        stale.stale = true;
-                    console.warn(`Widgetry: weather lookup failed: ${error.message}`);
-                }
-                this._onUpdate?.();
-            });
+                    }
+                    let data;
+                    try {
+                        if (message.get_status() !== Soup.Status.OK)
+                            throw new Error(`the weather service answered HTTP ${message.get_status()}`);
+                        if (bytes.get_size() > MAX_RESPONSE_BYTES)
+                            throw new Error('the weather service response was too large');
+                        let payload;
+                        try {
+                            payload = JSON.parse(decodeText(bytes.get_data()));
+                        } catch (_error) {
+                            throw new Error('unexpected response from the weather service');
+                        }
+                        data = this._provider.parseForecast(payload, units, this._now());
+                    } catch (error) {
+                        if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
+                            reject(error);
+                            return;
+                        }
+                        this._failed(key, error);
+                        reject(error);
+                        return;
+                    }
+                    this._data.set(key, data);
+                    // Redraw as soon as memory has the new data; the CLI's
+                    // awaited cache write only controls when current()
+                    // resolves.
+                    this._onUpdate?.();
+                    this._writeCache(key, data).then(() => resolve(data));
+                });
+        });
+    }
+
+    // Fresh cached weather for a widget, or a new lookup. Mirrors
+    // widgetry/weather.py current(): a failed refresh falls back to the last
+    // saved reading and marks it stale; without one it rejects.
+    async current(widget) {
+        const {latitude, longitude} = widget.options;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number')
+            return null;
+        const units = resolveUnits(widget.options.units);
+        const key = cacheKey(latitude, longitude, units, this._provider);
+        if (!this._loaded.has(key))
+            await this._load(key);
+        const cached = this._data.get(key) ?? null;
+        if (cached && this._now() - cached.fetched_at < FRESH_SECONDS)
+            return cached;
+        try {
+            return await this._request(key, latitude, longitude, units);
+        } catch (error) {
+            const stale = this._data.get(key);
+            if (stale) {
+                stale.stale = true;
+                return stale;
+            }
+            throw error;
+        }
     }
 }
