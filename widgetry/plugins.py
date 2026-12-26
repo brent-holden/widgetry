@@ -1,19 +1,21 @@
-"""Community widgets: declarative plugins (API 1).
+"""Community widgets: declarative plugins (API 1 and API 2).
 
 A plugin is one ``manifest.json`` in ~/.local/share/widgetry/plugins/<id>/.
-It cannot run code. It declares:
+It declares:
 
 * where its data comes from: an http(s) JSON address on a host it lists
-  under ``permissions.hosts``, or a file it lists under
-  ``permissions.files`` (read as JSON or text). Settings can fill parts of the
-  address after the host, URL-encoded; they can never change the host.
+  under ``permissions.hosts``, a file it lists under ``permissions.files``
+  (read as JSON or text), or (API 2) a static command listed in
+  ``permissions.commands``. Settings can fill parts of an http address after
+  the host, URL-encoded; they can never change the host or a command argv.
 * how the card looks: a "big" value or a "list" of rows, as templates such
   as ``{data.main.temp|round}°`` or ``{item.title}``.
 
 Installing shows these permissions for review. The review is bound to the
 manifest's SHA-256 (~/.local/state/widgetry/plugins.json), so a manifest
-edited afterwards does nothing until it is reviewed again. Commands are not
-part of API 1.
+edited afterwards does nothing until it is reviewed again. A command source
+also needs an exact-argv approval (``widgetry plugin approve <id>``); install
+and update never grant it.
 
 gnome-extension/lib/plugins.js mirrors the validation, templates and card
 model; tests/test_plugins.py requires the two to agree.
@@ -32,10 +34,12 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
+from .approvals import plugin_id as approval_plugin_id
+from .approvals import revoke as revoke_approval
 from .approvals import state_dir
-from .model import atomic_write
+from .model import atomic_write, has_forbidden_controls
 
-API = 1
+API = 2
 MAX_MANIFEST = 64 * 1024
 MAX_TEXT = 200
 MAX_ROWS = 10
@@ -283,6 +287,25 @@ def _local_path(value: Any) -> str:
     return value
 
 
+def _command_argv(value: Any, what: str) -> list[str]:
+    """A static command argument list (API 2), with the shared Cc/Cf/Cs policy."""
+
+    if not isinstance(value, list) or not 1 <= len(value) <= 16:
+        raise PluginError(f"{what} must be 1-16 arguments")
+    argv = []
+    for arg in value:
+        if not isinstance(arg, str) or not 1 <= len(arg) <= 512 or has_forbidden_controls(arg):
+            raise PluginError("command arguments must be 1-512 printable characters")
+        argv.append(arg)
+    return argv
+
+
+def format_argv(argv: list[str]) -> str:
+    """Unambiguous, single-line argv for review (matches JS formatArgv)."""
+
+    return json.dumps(argv, separators=(",", ":"))
+
+
 def validate_manifest(raw: Any) -> dict[str, Any]:
     """A checked, normalised manifest; raises PluginError."""
     if not isinstance(raw, dict):
@@ -312,8 +335,10 @@ def validate_manifest(raw: Any) -> dict[str, Any]:
         "refresh": _int(raw.get("refresh", 600), "refresh", 60, 86400),
     }
     permissions = raw.get("permissions", {})
-    if not isinstance(permissions, dict) or set(permissions) - {"hosts", "files"}:
-        raise PluginError("permissions may only list hosts and files")
+    allowed = {"hosts", "files"} | ({"commands"} if api >= 2 else set())
+    if not isinstance(permissions, dict) or set(permissions) - allowed:
+        raise PluginError("permissions may only list hosts, files and commands" if api >= 2
+                          else "permissions may only list hosts and files")
     hosts = permissions.get("hosts", [])
     files = permissions.get("files", [])
     if not isinstance(hosts, list) or len(hosts) > 8 or not all(
@@ -322,6 +347,13 @@ def validate_manifest(raw: Any) -> dict[str, Any]:
     if not isinstance(files, list) or len(files) > 8:
         raise PluginError("permissions.files must be up to 8 paths")
     manifest["permissions"] = {"hosts": list(hosts), "files": [_local_path(path) for path in files]}
+    if api >= 2:
+        commands = permissions.get("commands", [])
+        if not isinstance(commands, list) or len(commands) > 4:
+            raise PluginError("permissions.commands must be up to 4 argument lists")
+        manifest["permissions"]["commands"] = [
+            _command_argv(argv, "each command") for argv in commands
+        ]
 
     settings = raw.get("settings", [])
     if not isinstance(settings, list) or len(settings) > 12:
@@ -355,8 +387,18 @@ def validate_manifest(raw: Any) -> dict[str, Any]:
         if fmt not in ("json", "text"):
             raise PluginError("source.format must be json or text")
         manifest["source"] = {"type": "file", "path": path, "format": fmt}
+    elif api >= 2 and source.get("type") == "command":
+        argv = _command_argv(source.get("argv"), "source.argv")
+        if argv not in manifest["permissions"]["commands"]:
+            raise PluginError("source.argv must be one of permissions.commands")
+        fmt = source.get("format", "json")
+        if fmt not in ("json", "text"):
+            raise PluginError("source.format must be json or text")
+        # Static argv only: no {settings.*} interpolation for commands.
+        manifest["source"] = {"type": "command", "argv": list(argv), "format": fmt}
     else:
-        raise PluginError("source.type must be http-json or file")
+        raise PluginError("source.type must be http-json, file or command" if api >= 2
+                          else "source.type must be http-json or file")
 
     view = raw.get("view")
     if not isinstance(view, dict):
@@ -559,13 +601,19 @@ def review_lines(manifest: dict[str, Any]) -> list[str]:
     if manifest["description"]:
         lines.append(manifest["description"])
     source = manifest["source"]
+    if source["type"] == "command":
+        lines.append("Runs: " + format_argv(source["argv"]))
+        lines.append("Runs on this computer with your user permissions.")
+        lines.append("It can read your files and secrets and use the network.")
+        lines.append(f"Refreshes at most every {manifest['refresh']} s.")
+        return lines
     if source["type"] == "http-json":
         lines.append(f"Fetches: {source['url']}")
     else:
         lines.append(f"Reads: {source['path']} ({source['format']})")
     lines.append("May contact: " + (", ".join(manifest["permissions"]["hosts"]) or "nothing"))
     lines.append("May read: " + (", ".join(manifest["permissions"]["files"]) or "no files"))
-    lines.append(f"Refreshes at most every {manifest['refresh']} s. It cannot run commands or read passwords.")
+    lines.append(f"Refreshes at most every {manifest['refresh']} s. It cannot run commands.")
     return lines
 
 
@@ -593,6 +641,13 @@ def remove(plugin_id: str) -> None:
     grants = read_grants()
     grants.pop(plugin_id, None)
     _write_grants(grants)
+    # A command approval belongs to this installation; a reinstall must be
+    # approved again rather than inherit it. Removal itself must not fail
+    # just because the approval store is unwritable.
+    try:
+        revoke_approval(approval_plugin_id(plugin_id))
+    except OSError:
+        pass
 
 
 def fetch(source: str, index_url: str = INDEX_URL) -> tuple[bytes, str]:
@@ -646,6 +701,25 @@ def read_index(index_url: str = INDEX_URL) -> list[dict[str, Any]]:
     return parse_index(body)
 
 
+def _index_value(value: Any) -> Any:
+    """Normalize JSON the way JavaScript's JSON.parse does (1.0 -> 1)."""
+
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, list):
+        return [_index_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _index_value(item) for key, item in value.items()}
+    return value
+
+
+def _index_text(value: Any) -> str:
+    """Python's str() for index fields, with integral floats normalized to
+    the integer form JavaScript's JSON.parse produces (1.0 -> "1")."""
+
+    return str(_index_value(value))
+
+
 def parse_index(body: bytes) -> list[dict[str, Any]]:
     try:
         raw = json.loads(body.decode("utf-8"))
@@ -653,13 +727,17 @@ def parse_index(body: bytes) -> list[dict[str, Any]]:
         raise PluginError("the plugin index is not valid JSON") from exc
     if not isinstance(raw, dict) or raw.get("format") != "widgetry-plugin-index" or raw.get("version") != 1:
         raise PluginError("not a Widgetry plugin index")
+    items = raw.get("plugins", [])
+    if not isinstance(items, list):
+        raise PluginError("not a Widgetry plugin index")
     result = []
-    for item in raw.get("plugins", []):
+    for item in items:
         if isinstance(item, dict) and isinstance(item.get("id"), str) and ID_RE.fullmatch(item["id"]) and \
                 isinstance(item.get("manifest"), str) and re.match(r"^https?://", item["manifest"]):
-            result.append({"id": item["id"], "name": str(item.get("name", item["id"]))[:60],
-                           "description": str(item.get("description", ""))[:MAX_TEXT],
-                           "manifest": item["manifest"], "sha256": str(item.get("sha256", ""))})
+            result.append({"id": item["id"], "name": _index_text(item.get("name", item["id"]))[:60],
+                           "description": _index_text(item.get("description", ""))[:MAX_TEXT],
+                           "manifest": item["manifest"],
+                           "sha256": _index_text(item.get("sha256", ""))})
     return result
 
 

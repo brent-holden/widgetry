@@ -9,13 +9,21 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import shutil
 import socket
+import subprocess
+import sys
 import threading
+import time
 import types
+from pathlib import Path
 
 import pytest
 
-from widgetry import credentials, online, sources
+from widgetry import approvals, credentials, online, plugins, sources
+from widgetry.providers import MAX_OUTPUT, run_command
+
+PROJECT = Path(__file__).resolve().parents[1]
 
 
 class NowBackground:
@@ -464,6 +472,221 @@ def test_backup_stamp_file(tmp_path):
     os.utime(stamp, (1797993453, 1797993453))
     data = online.Online(NowBackground(), fetch=FakeHttp({})).data(widget("backup", file=str(stamp)))
     assert (data["source"], data["last"], data["name"]) == ("file", 1797993453, "done")
+
+
+def command_manifest(fmt="json"):
+    return {
+        "api": 2,
+        "id": "command-demo",
+        "name": "Command Demo",
+        "description": "",
+        "version": "1.0.0",
+        "author": "",
+        "homepage": "",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600,
+        "permissions": {"hosts": [], "files": [], "commands": [["my-script", "--json"]]},
+        "settings": [],
+        "source": {"type": "command", "argv": ["my-script", "--json"], "format": fmt},
+        "view": {"layout": "big", "value": "{data.value}"},
+    }
+
+
+def test_plugin_command_source_requires_exact_approval(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    plugins.install(json.dumps(command_manifest()).encode(), "test")
+    calls = []
+
+    def command(argv, timeout):
+        calls.append((list(argv), timeout))
+        return 0, '{"value": 42}'
+
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}), command=command)
+    card = widget("plugin", plugin="command-demo", settings={})
+    assert fetcher.data(card)["error"] == "command-not-approved"
+    assert calls == []  # never spawned
+
+    argv = ["my-script", "--json"]
+    approvals.approve(approvals.plugin_id("command-demo"), argv)
+    data = fetcher.data(card)
+    assert data["json"] == {"value": 42}
+    assert calls == [(argv, 15)]
+
+    # A different argv is a different approval.
+    approvals.approve(approvals.plugin_id("command-demo"), ["other"])
+    assert fetcher.data(card)["json"] == {"value": 42}  # original still approved
+    assert not approvals.is_approved(approvals.plugin_id("command-demo"), ["my-script"])
+
+
+def test_plugin_command_runs_once_per_refresh(tmp_path, monkeypatch):
+    """An approved command spawns once per refresh, not once per read."""
+
+    from widgetry.providers import Background
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    plugins.install(json.dumps(command_manifest()).encode(), "test")
+    argv = ["my-script", "--json"]
+    approvals.approve(approvals.plugin_id("command-demo"), argv)
+    calls = []
+    done = threading.Event()
+
+    def dispatch(function, *args):
+        try:
+            return function(*args)
+        finally:
+            done.set()
+
+    def command(received, timeout):
+        calls.append((list(received), timeout))
+        return 0, '{"value": 42}'
+
+    background = Background(lambda: None, dispatch=dispatch)
+    fetcher = online.Online(background, fetch=FakeHttp({}), command=command)
+    card = widget("plugin", plugin="command-demo", settings={})
+    assert fetcher.data(card) is None  # starts the first worker
+    assert done.wait(2)
+    assert calls == [(argv, 15)]
+
+    # Cached reads are free: no extra spawn inside the refresh interval.
+    for _ in range(3):
+        assert fetcher.data(card)["json"] == {"value": 42}
+    assert calls == [(argv, 15)]
+
+    # Simulate the 600 s refresh interval elapsing: exactly one more spawn.
+    for key in list(background._started):  # noqa: SLF001
+        background._started[key] -= 601  # noqa: SLF001
+    done.clear()
+    fetcher.data(card)
+    assert done.wait(2)
+    assert calls == [(argv, 15), (argv, 15)]
+
+
+def test_plugin_command_argv_change_requires_a_fresh_approval(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    plugins.install(json.dumps(command_manifest()).encode(), "test")
+    argv = ["my-script", "--json"]
+    plugin_id = approvals.plugin_id("command-demo")
+    approvals.approve(plugin_id, argv)
+    calls = []
+
+    def command(received, timeout):
+        calls.append(list(received))
+        return 0, '{"value": 42}'
+
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}), command=command)
+    card = widget("plugin", plugin="command-demo", settings={})
+    assert fetcher.data(card)["json"] == {"value": 42}
+    assert calls == [argv]
+
+    changed = command_manifest()
+    changed["permissions"]["commands"] = [argv, ["other", "--flag"]]
+    changed["source"] = {"type": "command", "argv": ["other", "--flag"], "format": "json"}
+    plugins.install(json.dumps(changed).encode(), "test")
+    assert fetcher.data(card)["error"] == "command-not-approved"
+    assert calls == [argv]  # the changed command never spawned
+
+    approvals.approve(plugin_id, ["other", "--flag"])
+    assert fetcher.data(card)["json"] == {"value": 42}
+    assert calls == [argv, ["other", "--flag"]]
+
+
+def test_plugin_command_not_approved_card_text(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    plugins.install(json.dumps(command_manifest()).encode(), "test")
+    calls = []
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}),
+                            command=lambda argv, timeout: calls.append(argv) or (0, ""))
+    card = widget("plugin", plugin="command-demo", settings={})
+    data = fetcher.data(card)
+    assert data["error"] == "command-not-approved"
+    assert calls == []
+    from widgetry import livecards
+
+    model = livecards.model("plugin", card.options, {}, None, None, data, None)
+    assert model["value"] == "Command not approved"
+    assert model["primary"] == "Approve it with widgetry plugin approve <id>"
+
+
+def test_plugin_command_text_and_failures(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    plugins.install(json.dumps(command_manifest("text")).encode(), "test")
+    argv = ["my-script", "--json"]
+    approvals.approve(approvals.plugin_id("command-demo"), argv)
+    replies = [(0, "one\n\ntwo\n")]
+    fetcher = online.Online(NowBackground(), fetch=FakeHttp({}),
+                            command=lambda argv, timeout: replies.pop(0))
+    card = widget("plugin", plugin="command-demo", settings={})
+    assert fetcher.data(card)["json"] == {"text": "one\n\ntwo\n", "lines": ["one", "two"]}
+
+    plugins.install(json.dumps(command_manifest("json")).encode(), "test")
+    for status, output in ((1, ""), (0, "not json")):
+        replies.append((status, output))
+        assert fetcher.data(card)["error"] == "bad-reply"
+
+
+def test_run_command_caps_output_and_kills(monkeypatch):
+    monkeypatch.delenv("WIDGETRY_NO_HOST_ACCESS", raising=False)
+    code = "import sys; sys.stdout.write('x' * (1024 * 1024 + 100))"
+    status, output = run_command([sys.executable, "-c", code], 20)
+    assert status == -1
+    assert len(output) == MAX_OUTPUT
+
+    # Exactly the cap is still a successful reply; one byte more is killed.
+    code = "import sys; sys.stdout.write('x' * (1024 * 1024))"
+    status, output = run_command([sys.executable, "-c", code], 20)
+    assert status == 0
+    assert len(output) == MAX_OUTPUT
+
+    # stderr is discarded, so a chatty failing command cannot grow memory.
+    code = "import sys; sys.stderr.write('e' * 1000000); print('ok')"
+    assert run_command([sys.executable, "-c", code], 20) == (0, "ok\n")
+
+    started = time.monotonic()
+    status, _output = run_command([sys.executable, "-c", "import time; time.sleep(5)"], 0.2)
+    assert status == -1
+    assert time.monotonic() - started < 4
+
+
+def test_run_command_times_out_when_child_closes_stdout(monkeypatch):
+    monkeypatch.delenv("WIDGETRY_NO_HOST_ACCESS", raising=False)
+    code = "import os, time; os.close(1); time.sleep(3)"
+    started = time.monotonic()
+    status, output = run_command([sys.executable, "-c", code], 0.2)
+    assert status == -1
+    assert output == ""
+    assert time.monotonic() - started < 2
+
+    # The background worker must clear its in-flight key when the run ends,
+    # otherwise the widget would never refresh again.
+    from widgetry.providers import Background
+
+    done = threading.Event()
+
+    def dispatch(function, *args):
+        try:
+            return function(*args)
+        finally:
+            done.set()
+
+    background = Background(lambda: None, dispatch=dispatch)
+    assert background.get("slow", 0, lambda: run_command(
+        [sys.executable, "-c", code], 0.2)) is None
+    assert done.wait(2)
+    assert "slow" not in background._running  # noqa: SLF001
+
+
+def test_output_cap_matches_javascript(tmp_path, monkeypatch):
+    gjs = shutil.which("gjs")
+    if gjs is None:
+        pytest.skip("gjs is not installed")
+    monkeypatch.delenv("WIDGETRY_NO_HOST_ACCESS", raising=False)
+    code = "import sys; sys.stdout.write('x' * (1024 * 1024 + 100))"
+    status, output = run_command([sys.executable, "-c", code], 20)
+    result = subprocess.run(
+        [gjs, "-m", str(PROJECT / "tests" / "run_command_cap.js"), code],
+        cwd=PROJECT, capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [status, len(output)] == [-1, MAX_OUTPUT]
 
 
 def test_nothing_is_fetched_offline(monkeypatch):

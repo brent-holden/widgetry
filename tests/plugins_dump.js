@@ -1,7 +1,7 @@
 // Runs lib/plugins.js over cases from tests/test_plugins.py and prints the results.
 import * as plugins from '../gnome-extension/lib/plugins.js';
 
-const {manifests, templates, models, urls} = JSON.parse(ARGV[0]);
+const {manifests, templates, models, urls, indexes} = JSON.parse(ARGV[0]);
 const attempt = fn => {
     try {
         return {ok: fn()};
@@ -27,4 +27,5 @@ print(JSON.stringify({
         const manifest = plugins.validateManifest(raw);
         return plugins.sourceUrl(manifest, plugins.effectiveSettings(manifest, settings));
     })),
+    indexes: (indexes ?? []).map(text => attempt(() => plugins.parseIndex(text))),
 }));

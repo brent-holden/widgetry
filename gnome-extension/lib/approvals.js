@@ -67,6 +67,11 @@ function load() {
     }
 }
 
+// A plugin command approval is namespaced: widget ids cannot contain ':'.
+export function pluginApprovalId(id) {
+    return `plugin:${id}`;
+}
+
 export function isApproved(id, argv) {
     const key = readKey(false);
     if (!key)

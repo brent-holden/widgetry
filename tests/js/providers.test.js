@@ -1,7 +1,7 @@
 import GLib from 'gi://GLib';
 
-import {Providers} from '../../gnome-extension/lib/providers.js';
-import {assertEqual, describe, it} from './harness.js';
+import {Providers, runCommand} from '../../gnome-extension/lib/providers.js';
+import {assert, assertEqual, describe, it} from './harness.js';
 import {FakeRunner, sleep} from './helpers.js';
 
 function withHostAccessDisabled(body) {
@@ -14,6 +14,37 @@ function withHostAccessDisabled(body) {
             GLib.setenv('WIDGETRY_NO_HOST_ACCESS', saved, true);
     });
 }
+
+describe('runCommand', () => {
+    it('kills a command that exceeds the 1 MiB output cap', async () => {
+        const code = "import sys; sys.stdout.write('x' * (1024 * 1024 + 100))";
+        const [status, stdout] = await runCommand(['python3', '-c', code], 20);
+        assertEqual(status, -1);
+        assertEqual(stdout.length, 1024 * 1024);
+    });
+
+    it('returns a normal exit status and stdout', async () => {
+        const [status, stdout] = await runCommand(['printf', 'hello'], 5);
+        assertEqual([status, stdout], [0, 'hello']);
+    });
+
+    it('accepts exactly 1 MiB of stdout', async () => {
+        const code = "import sys; sys.stdout.write('x' * (1024 * 1024))";
+        const [status, stdout] = await runCommand(['python3', '-c', code], 20);
+        assertEqual(status, 0);
+        assertEqual(stdout.length, 1024 * 1024);
+    });
+
+    it('kills a child that closes stdout and outlives the timeout', async () => {
+        const code = 'import os, time; os.close(1); time.sleep(3)';
+        const started = GLib.get_monotonic_time();
+        const [status, stdout] = await runCommand(['python3', '-c', code], 0.2);
+        const elapsed = (GLib.get_monotonic_time() - started) / 1e6;
+        assertEqual(status, -1);
+        assertEqual(stdout, '');
+        assert(elapsed < 2, `took ${elapsed} s`);
+    });
+});
 
 describe('WIDGETRY_NO_HOST_ACCESS', () => {
     it('spawns nothing and calls no D-Bus for host widgets', () => withHostAccessDisabled(async () => {

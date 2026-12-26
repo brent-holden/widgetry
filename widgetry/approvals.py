@@ -61,6 +61,16 @@ def _read_key(create: bool = False) -> bytes | None:
     return key
 
 
+def plugin_id(plugin_id: str) -> str:
+    """Approval id for a plugin's command source.
+
+    Widget ids cannot contain ':', so this can never collide with a Command
+    widget approval.
+    """
+
+    return f"plugin:{plugin_id}"
+
+
 def _message(widget_id: str, argv: list[str]) -> bytes:
     return "\n".join([widget_id, *argv]).encode("utf-8")
 

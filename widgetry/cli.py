@@ -155,6 +155,9 @@ def build_parser() -> argparse.ArgumentParser:
     update_parser.add_argument("--index", default=None, help="another index file or address")
     plugin_remove = plugin_commands.add_parser("remove", help="remove a plugin")
     plugin_remove.add_argument("id")
+    plugin_approve = plugin_commands.add_parser(
+        "approve", help="approve an API 2 plugin's exact command")
+    plugin_approve.add_argument("id")
 
     import_parser = subparsers.add_parser(
         "import-conky", help="import a Conky configuration as a Template widget"
@@ -562,6 +565,24 @@ def _command_plugin(args: argparse.Namespace) -> int:
         if args.plugin_command == "remove":
             plugins.remove(args.id)
             print(f"Removed {args.id}. Widgets that used it show 'Plugin not installed'.")
+            return 0
+        if args.plugin_command == "approve":
+            from . import approvals
+
+            manifest, error = plugins.load(args.id)
+            if manifest is None:
+                reason = {"no-plugin": "not installed",
+                          "not-approved": "changed since it was reviewed; run widgetry plugin update",
+                          "bad-reply": "invalid manifest"}.get(error, error)
+                raise plugins.PluginError(f"{args.id}: {reason}")
+            if manifest["source"]["type"] != "command":
+                raise plugins.PluginError(f"{args.id} does not use a command source")
+            argv = manifest["source"]["argv"]
+            print("Warning: this command runs on this computer with your user permissions;")
+            print("it can read your files and secrets and use the network.")
+            if not approvals.approve(approvals.plugin_id(args.id), argv):
+                raise plugins.PluginError("could not save the approval")
+            print(f"Approved {args.id}: {plugins.format_argv(argv)}")
             return 0
     except plugins.PluginError as exc:
         print(f"widgetry: {exc}", file=sys.stderr)

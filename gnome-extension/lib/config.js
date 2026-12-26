@@ -194,8 +194,14 @@ export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
 export const FONT_SCALE_MIN = 0.5;
 export const FONT_SCALE_MAX = 2.0;
 export const FONT_FAMILY_MAX = 100;
-// Unicode control (Cc) and format (Cf) code points are not printable.
-const NON_PRINTABLE = /[\p{Cc}\p{Cf}]/u;
+// Unicode control (Cc), format (Cf) and surrogate (Cs) code points are not
+// printable. Lone surrogates must be rejected: Python cannot encode them and
+// JS would silently replace them with U+FFFD. This is the one shared
+// argv/manifest policy (widgetry/model.py has the Python equivalent); the
+// character class brackets are required.
+export function hasForbiddenControls(text) {
+    return /[\p{Cc}\p{Cf}\p{Cs}]/u.test(text);
+}
 
 export function isValidId(id) {
     return typeof id === 'string' && ID_PATTERN.test(id);
@@ -213,7 +219,7 @@ function clampNumber(value, low, high, fallback) {
 function normalizeFontFamily(value) {
     if (typeof value !== 'string' || value === '')
         return null;
-    if ([...value].length > FONT_FAMILY_MAX || NON_PRINTABLE.test(value))
+    if ([...value].length > FONT_FAMILY_MAX || hasForbiddenControls(value))
         return null;
     return value;
 }
@@ -471,7 +477,7 @@ function optionalFontFamily(value) {
         return null; // inherit, like a missing field
     if ([...value].length > FONT_FAMILY_MAX)
         throw new Invalid(`font_family exceeds ${FONT_FAMILY_MAX} characters`);
-    if (NON_PRINTABLE.test(value))
+    if (hasForbiddenControls(value))
         throw new Invalid('font_family must contain only printable characters');
     return value;
 }
@@ -555,8 +561,9 @@ function validateOptions(type, raw, zoneExists) {
             if (!Array.isArray(value) || value.length > 16)
                 throw new Invalid('command can have at most 16 arguments');
             result[key] = value.map(arg => {
-                if (typeof arg !== 'string' || arg.length < 1 || arg.length > 512 ||
-                    /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(arg))
+                const length = typeof arg === 'string' ? [...arg].length : 0;
+                if (typeof arg !== 'string' || length < 1 || length > 512 ||
+                    hasForbiddenControls(arg))
                     throw new Invalid('command arguments must be 1-512 printable characters');
                 return arg;
             });

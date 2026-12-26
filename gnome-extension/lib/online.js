@@ -10,11 +10,12 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
+import {isApproved, pluginApprovalId} from './approvals.js';
 import {getSecret} from './credentials.js';
 import {BLOCKED, offline, soupFetch} from './http.js';
 import {decodeText} from './io.js';
 import {effectiveSettings, loadPlugin, sourceUrl, textData} from './plugins.js';
-import {Throttle} from './providers.js';
+import {Providers, Throttle} from './providers.js';
 import * as radar from './radar.js';
 import {formatFixed} from './stats.js';
 import * as sources from './sources.js';
@@ -217,7 +218,8 @@ const ok = status => status !== null && status >= 200 && status < 300;
 // `fetch(url, options)`, `imap(...)` and `secret(id, name, bound)` are
 // injectable for tests (soupFetch, imapStatus and getSecret by default).
 export class Online {
-    constructor(onUpdate, {fetch = null, imap = null, secret = getSecret, weatherProvider = openMeteo} = {}) {
+    constructor(onUpdate, {fetch = null, imap = null, secret = getSecret, weatherProvider = openMeteo,
+        command = null} = {}) {
         this._onUpdate = onUpdate;
         this._secret = secret;
         this._weatherProvider = weatherProvider ?? openMeteo;
@@ -230,6 +232,11 @@ export class Online {
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
+        // Injected in the app as Providers.run; tests pass a fake. The
+        // fallback owns a private Providers so a command source is never
+        // silently run through anything else.
+        this._command = command;
+        this._commandProviders = null;
         this._fetch = fetch ?? ((url, options = {}) => {
             this._session ??= new Soup.Session({user_agent: USER_AGENT, timeout: 15});
             return soupFetch(this._session, url, {...options, cancellable: this._cancellable});
@@ -241,7 +248,17 @@ export class Online {
         this._throttle.destroy();
         this._session?.abort();
         this._session = null;
+        this._commandProviders?.destroy();
+        this._commandProviders = null;
         this._onUpdate = null;
+    }
+
+    // The bounded runner for API-2 command sources (no shell, 1 MiB cap).
+    _runCommand(argv, timeout) {
+        if (this._command)
+            return this._command(argv, timeout);
+        this._commandProviders ??= new Providers(() => {});
+        return this._commandProviders.run(argv, timeout);
     }
 
     // Multiplies fetch intervals (lib/power.js: on battery).
@@ -601,13 +618,24 @@ export class Online {
                 return failure(error);
             this._pluginRefresh.set(id, manifest.refresh);
             const settings = effectiveSettings(manifest, options.settings);
+            const source = manifest.source;
             let json;
-            if (manifest.source.type === 'file') {
-                const bytes = await readLocal(manifest.source.path, {cancellable: this._cancellable});
+            if (source.type === 'command') {
+                const argv = source.argv;
+                if (!isApproved(pluginApprovalId(id), argv))
+                    return failure('command-not-approved');
+                const [status, stdout] = await this._runCommand(argv, 15);
+                if (status !== 0)
+                    return failure('bad-reply');
+                if (source.format === 'text')
+                    return {manifest, json: textData(stdout), updated_at: now()};
+                json = stdout;
+            } else if (source.type === 'file') {
+                const bytes = await readLocal(source.path, {cancellable: this._cancellable});
                 if (bytes === null)
                     return failure('no-file');
                 const text = decodeText(bytes);
-                if (manifest.source.format === 'text')
+                if (source.format === 'text')
                     return {manifest, json: textData(text), updated_at: now()};
                 json = text;
             } else {
@@ -626,7 +654,7 @@ export class Online {
                 if (!ok(status))
                     return statusError(status);
                 const text = decodeText(body);
-                if (manifest.source.format === 'text')
+                if (source.format === 'text')
                     return {manifest, json: textData(text), updated_at: now()};
                 json = text;
             }

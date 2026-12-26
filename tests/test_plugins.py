@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from widgetry import cli, plugins
+from widgetry import approvals, cli, plugins
 from widgetry.model import Widget
 from widgetry.online import Online
 
@@ -33,8 +33,62 @@ def broken(name: str, change) -> dict:
     return raw
 
 
+def command_plugin() -> dict:
+    return {
+        "api": 2,
+        "id": "command-demo",
+        "name": "Command Demo",
+        "description": "",
+        "version": "1.0.0",
+        "author": "",
+        "homepage": "",
+        "icon": "application-x-addon-symbolic",
+        "refresh": 600,
+        "permissions": {"hosts": [], "files": [], "commands": [["my-script", "--json"]]},
+        "settings": [],
+        "source": {"type": "command", "argv": ["my-script", "--json"], "format": "json"},
+        "view": {"layout": "big", "value": "{data.value}"},
+    }
+
+
+def command_broken(change) -> dict:
+    raw = command_plugin()
+    change(raw)
+    return raw
+
+
+COMMAND_CASES = [
+    command_plugin(),
+    command_broken(lambda m: m["permissions"].update(commands=[])),
+    command_broken(lambda m: m["permissions"].update(commands=[["other"]])),
+    command_broken(lambda m: m["permissions"].update(
+        commands=[["my-script", "--json"]] * 5)),
+    command_broken(lambda m: m["permissions"].update(commands=[[]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a­b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a؜b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a᠎b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a​b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a‮b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a﻿b"]])),
+    command_broken(lambda m: m["permissions"].update(commands=[["x", "a\ud800b"]])),
+    command_broken(lambda m: (m["permissions"].update(commands=[["😀" * 512]]),
+                                  m["source"].update(argv=["😀" * 512]))),
+    command_broken(lambda m: (m["permissions"].update(commands=[["😀" * 513]]),
+                                  m["source"].update(argv=["😀" * 513]))),
+    command_broken(lambda m: m["permissions"].update(commands=None)),
+    command_broken(lambda m: m["source"].update(format=None)),
+    command_broken(lambda m: m["source"].update(format="xml")),
+    command_broken(lambda m: m["source"].update(argv=["my-script", "--json", "extra"])),
+    command_broken(lambda m: m.update(api=1)),
+    # API 2 also permits an empty command list for non-command sources.
+    command_broken(lambda m: m.update(
+        permissions={"hosts": ["example.com"], "files": [], "commands": []},
+        source={"type": "http-json", "url": "https://example.com/data"})),
+]
+
+
 BAD = [
-    broken("hacker-news", lambda m: m.update(api=2)),
+    broken("hacker-news", lambda m: m.update(api=3)),
     broken("hacker-news", lambda m: m.update(id="Bad ID")),
     broken("hacker-news", lambda m: m["permissions"].update(hosts=[])),
     broken("hacker-news", lambda m: m["source"].update(url="https://evil.example/x")),
@@ -86,6 +140,182 @@ def test_examples_are_valid_and_the_index_matches_them():
 def test_unsafe_or_broken_manifests_are_refused(raw):
     with pytest.raises(plugins.PluginError):
         plugins.validate_manifest(raw)
+
+
+def test_api1_rejects_commands_and_api2_accepts_a_declared_command():
+    api1 = broken("status-file", lambda m: m["permissions"].update(commands=[]))
+    with pytest.raises(plugins.PluginError):
+        plugins.validate_manifest(api1)
+    api1_source = broken("status-file", lambda m: m.update(
+        source={"type": "command", "argv": ["ls"]}))
+    with pytest.raises(plugins.PluginError):
+        plugins.validate_manifest(api1_source)
+
+    manifest = plugins.validate_manifest(command_plugin())
+    assert manifest["permissions"]["commands"] == [["my-script", "--json"]]
+    assert manifest["source"] == {
+        "type": "command", "argv": ["my-script", "--json"], "format": "json"}
+    review = plugins.review_lines(manifest)
+    assert 'Runs: ["my-script","--json"]' in review
+    assert "Runs on this computer with your user permissions." in review
+    assert "It can read your files and secrets and use the network." in review
+    # No declarative assurances that would contradict an unsandboxed command.
+    assert not any(line.startswith(("May contact", "May read")) or "cannot" in line for line in review)
+    # Argument boundaries stay visible and the review stays on one line.
+    assert plugins.format_argv(["tool", "--opt value"]) == '["tool","--opt value"]'
+    assert plugins.format_argv(["a\u2028b"]) == '["a\\u2028b"]'
+    assert plugins.permissions_changed(None, manifest)
+    assert not plugins.permissions_changed(manifest, manifest)
+
+    default_format = command_plugin()
+    del default_format["source"]["format"]
+    assert plugins.validate_manifest(default_format)["source"]["format"] == "json"
+    empty = command_plugin()
+    empty["permissions"] = {"hosts": ["example.com"], "files": [], "commands": []}
+    empty["source"] = {"type": "http-json", "url": "https://example.com/data"}
+    assert plugins.validate_manifest(empty)["permissions"]["commands"] == []
+
+
+@pytest.mark.parametrize("commands", [[], [["ls"]], "ls"])
+def test_api1_rejects_every_commands_permission_shape(commands):
+    raw = broken("status-file", lambda m: m["permissions"].update(commands=commands))
+    with pytest.raises(plugins.PluginError, match="permissions may only list hosts and files"):
+        plugins.validate_manifest(raw)
+
+
+def test_api1_rejects_a_command_source():
+    raw = broken("status-file", lambda m: m.update(
+        source={"type": "command", "argv": ["ls"], "format": "json"}))
+    with pytest.raises(plugins.PluginError, match="source.type must be http-json or file"):
+        plugins.validate_manifest(raw)
+
+
+def test_api2_command_shape_edges():
+    # Valid: text format, the 16-argument and 512-code-point boundaries.
+    text = command_plugin()
+    text["source"]["format"] = "text"
+    assert plugins.validate_manifest(text)["source"]["format"] == "text"
+    sixteen = [f"arg{i}" for i in range(16)]
+    boundary = command_plugin()
+    boundary["permissions"]["commands"] = [sixteen, ["x" * 512]]
+    boundary["source"]["argv"] = sixteen
+    assert plugins.validate_manifest(boundary)["source"]["argv"] == sixteen
+    boundary["source"]["argv"] = ["x" * 512]
+    assert plugins.validate_manifest(boundary)["source"]["argv"] == ["x" * 512]
+
+    cases = [
+        (lambda m: m["permissions"].update(commands=[["a"], ["b"], ["c"], ["d"], ["e"]]),
+         "permissions.commands must be up to 4 argument lists"),
+        (lambda m: m["permissions"].update(commands=[[]]),
+         "each command must be 1-16 arguments"),
+        (lambda m: m["permissions"].update(commands=[["x"] * 17]),
+         "each command must be 1-16 arguments"),
+        (lambda m: m["permissions"].update(commands=[["x", ""]]),
+         "command arguments must be 1-512 printable characters"),
+        (lambda m: m["permissions"].update(commands=[["x", "a" * 513]]),
+         "command arguments must be 1-512 printable characters"),
+        (lambda m: m["permissions"].update(commands="my-script"),
+         "permissions.commands must be up to 4 argument lists"),
+        (lambda m: m["source"].update(argv=["my-script", "--json", "extra"]),
+         "source.argv must be one of permissions.commands"),
+        (lambda m: m["source"].update(type="carrier-pigeon"),
+         "source.type must be http-json, file or command"),
+        (lambda m: m["source"].update(type="http-json", url="https://example.com/data"),
+         "permissions.hosts does not list"),
+    ]
+    for change, message in cases:
+        with pytest.raises(plugins.PluginError, match=message):
+            plugins.validate_manifest(command_broken(change))
+
+
+def test_api2_command_permissions_are_part_of_review_changes():
+    old = plugins.validate_manifest(command_plugin())
+    changed = command_plugin()
+    changed["permissions"]["commands"] = [["my-script", "--json"], ["other"]]
+    new = plugins.validate_manifest(changed)
+    assert plugins.permissions_changed(old, new)
+    changed_source = command_plugin()
+    changed_source["permissions"]["commands"] = [["my-script", "--json"], ["other"]]
+    changed_source["source"]["argv"] = ["other"]
+    assert plugins.permissions_changed(old, plugins.validate_manifest(changed_source))
+
+
+def test_cli_plugin_approve_uses_the_reviewed_command(capsys):
+    payload = json.dumps(command_plugin()).encode()
+    plugins.install(payload, "test")
+    argv = ["my-script", "--json"]
+    assert not approvals.is_approved(approvals.plugin_id("command-demo"), argv)
+    assert cli.main(["plugin", "approve", "command-demo"]) == 0
+    out = capsys.readouterr().out
+    assert 'Approved command-demo: ["my-script","--json"]' in out
+    assert "your user permissions" in out and "use the network" in out
+    assert approvals.is_approved(approvals.plugin_id("command-demo"), argv)
+    # A widget-id approval is a different namespace.
+    assert not approvals.is_approved("command-demo", argv)
+    plugins.remove("command-demo")
+    assert not approvals.is_approved(approvals.plugin_id("command-demo"), argv)
+
+
+def test_cli_local_api2_install_approve_update_remove(tmp_path, capsys):
+    """End-to-end CLI flow with a local API-2 plugin folder.
+
+    An update that leaves the approved argv unchanged keeps the grant; remove
+    revokes it, so reinstalling starts unapproved.
+    """
+
+    folder = tmp_path / "command-demo"
+    folder.mkdir()
+    manifest = command_plugin()
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    argv = manifest["source"]["argv"]
+    plugin_id = approvals.plugin_id("command-demo")
+
+    assert cli.main(["plugin", "install", str(folder), "--yes"]) == 0
+    out = capsys.readouterr().out
+    assert 'Runs: ["my-script","--json"]' in out
+    assert not approvals.is_approved(plugin_id, argv)
+
+    assert cli.main(["plugin", "approve", "command-demo"]) == 0
+    out = capsys.readouterr().out
+    assert 'Approved command-demo: ["my-script","--json"]' in out
+    assert "your user permissions" in out and "use the network" in out
+    assert approvals.is_approved(plugin_id, argv)
+
+    # A metadata-only update keeps the exact-argv grant.
+    updated = command_plugin()
+    updated.update(name="Command Demo 2", version="1.1.0")
+    (folder / "manifest.json").write_text(json.dumps(updated))
+    assert cli.main(["plugin", "update", "command-demo"]) == 0
+    assert "updated to 1.1.0" in capsys.readouterr().out
+    assert approvals.is_approved(plugin_id, argv)
+
+    assert cli.main(["plugin", "remove", "command-demo"]) == 0
+    capsys.readouterr()
+    assert not approvals.is_approved(plugin_id, argv)
+    assert cli.main(["plugin", "install", str(folder), "--yes"]) == 0
+    capsys.readouterr()
+    assert not approvals.is_approved(plugin_id, argv)
+
+
+def test_parse_index_skips_invalid_entries_and_normalizes_like_js():
+    body = json.dumps({
+        "format": "widgetry-plugin-index",
+        "version": 1,
+        "plugins": [
+            {"id": "ok", "name": "n" * 80, "description": "d" * 250,
+             "manifest": "https://example.com/manifest.json", "sha256": 1.0},
+            {"id": "Bad", "manifest": "https://example.com/bad.json"},
+            {"id": "also-ok", "manifest": "ftp://example.com/manifest.json"},
+            "not an object",
+        ],
+    }).encode()
+    assert plugins.parse_index(body) == [{
+        "id": "ok",
+        "name": "n" * 60,
+        "description": "d" * 200,
+        "manifest": "https://example.com/manifest.json",
+        "sha256": "1",
+    }]
 
 
 def test_templates_and_filters():
@@ -399,7 +629,7 @@ def test_python_and_javascript_agree():
     if gjs is None:
         pytest.skip("gjs is not installed")
     good = [example(name) for name in EXAMPLES]
-    manifests = good + [raw for raw in BAD if isinstance(raw, dict)]
+    manifests = good + COMMAND_CASES + [raw for raw in BAD if isinstance(raw, dict)]
     templates = [[template, CONTEXT] for template in TEMPLATES]
     hits = {"hits": [{"title": f"S{i}", "points": i, "num_comments": 0, "author": "a", "objectID": str(i)}
                      for i in range(12)]}
@@ -411,7 +641,45 @@ def test_python_and_javascript_agree():
     urls = [[example("crypto-price"), {"coin": "ETH", "currency": "GBP"}],
             [example("crypto-price"), {"coin": "ETH", "currency": "g b"}],
             [example("hacker-news"), {}]]
-    payload = json.dumps({"manifests": manifests, "templates": templates, "models": models, "urls": urls})
+
+    def index_with(**fields):
+        entry = {"id": "demo", "manifest": "https://example.com/manifest.json", **fields}
+        return json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": [entry]})
+
+    indexes = [
+        (PROJECT / "plugins" / "index.json").read_text(),
+        index_with(name="😀" * 100, description="d" * 300),
+        index_with(name={"k": 1}),
+        index_with(name=["a", "b"]),
+        index_with(name=1.0),
+        index_with(name=1.5),
+        index_with(name=1e-7),
+        index_with(name=1e20),
+        index_with(name=1e100),
+        index_with(name={"nested": ["a\u00adb", "x\u200by", "line\u2028sep",
+                                           "quote's", 'say "hi"', "😀", "\ue000"]}),
+        index_with(name=["a\u00adb", "\u2028"]),
+        index_with(name="n" * 80, description="d" * 250),
+        index_with(name=None),
+        index_with(name=True),
+        index_with(name=False),
+        index_with(name={"nested": [1.0, 1e-7, 1e20]}),
+        index_with(sha256=12345),
+        json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": []}),
+        json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": {}}),
+        json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": [
+            {"id": "Bad", "manifest": "https://example.com/bad.json"},
+            {"id": "ok", "manifest": "ftp://example.com/manifest.json"},
+            "not an object",
+        ]}),
+        json.dumps({"format": "widgetry-plugin-index", "version": True, "plugins": []}),
+        json.dumps({"format": "widgetry-plugin-index", "version": 2, "plugins": []}),
+        json.dumps([]),
+        json.dumps({"format": "widgetry-plugin-index", "version": 1, "plugins": None}),
+        "{not json",
+    ]
+    payload = json.dumps({"manifests": manifests, "templates": templates, "models": models,
+                          "urls": urls, "indexes": indexes})
     result = subprocess.run([gjs, "-m", str(PROJECT / "tests" / "plugins_dump.js"), payload], cwd=PROJECT,
                             capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 0, result.stderr
@@ -434,3 +702,6 @@ def test_python_and_javascript_agree():
     for (raw, settings), theirs in zip(urls, js["urls"]):
         manifest = plugins.validate_manifest(raw)
         assert attempt(lambda: plugins.source_url(manifest, plugins.effective_settings(manifest, settings))) == theirs
+    for text, theirs in zip(indexes, js["indexes"]):
+        ours = attempt(lambda text=text: plugins.parse_index(text.encode()))
+        assert ours == theirs, text

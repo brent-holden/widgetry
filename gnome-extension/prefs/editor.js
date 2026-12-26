@@ -133,7 +133,9 @@ export class Editor {
         });
         this.stats = registry.own(new StatsProvider());
         this.providers = registry.own(new Providers(type => this.scene?.refreshType(type)));
-        this.online = registry.own(new Online(type => this.scene?.refreshType(type)));
+        this.online = registry.own(new Online(type => this.scene?.refreshType(type), {
+            command: (argv, timeout) => this.providers.run(argv, timeout),
+        }));
         this.weather = registry.own(new WeatherService(() => this.scene?.refreshType('weather')));
         this.calendar = registry.own(new CalendarCopy(() => {
             this.scene?.refreshType('calendar');
