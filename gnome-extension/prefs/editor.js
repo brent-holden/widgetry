@@ -12,9 +12,12 @@ import Gtk from 'gi://Gtk?version=4.0';
 import {ArtLoader} from '../lib/art.js';
 import {BackdropManager} from '../lib/backdrop.js';
 import {CalendarCopy} from '../lib/calendar-copy.js';
+import {decodeUtf8, parseConky} from '../lib/conky.js';
 import {forgetSecrets} from '../lib/credentials.js';
 import {PRESETS, newWidget, onlyPositionsChanged, presetWidgets} from '../lib/config.js';
 import {CONFIGURATOR_PATH, CONFIGURATOR_PREFS_NAME, CONFIGURATOR_XML} from '../lib/editorlink.js';
+import {MAX_BUNDLE_BYTES, dumps, exportBundle, importBundle, parseBundleText} from '../lib/layouts.js';
+import {readBytesAsync, readBytesLimitedAsync, writeTextAsync} from '../lib/io.js';
 import {WIDGET_TYPES} from '../lib/optionspec.js';
 import {Online} from '../lib/online.js';
 import {PhotoFolders} from '../lib/photos.js';
@@ -23,11 +26,14 @@ import {Providers} from '../lib/providers.js';
 import {History, palette, paletteFor} from '../lib/render.js';
 import {Scene, nextOpenPosition} from '../lib/scene.js';
 import {DiskReader, GpuReader, StatsProvider, needsFor} from '../lib/stats.js';
-import {ConfigStore, ops} from '../lib/store.js';
+import {ConfigStore, ops, zoneExists} from '../lib/store.js';
+import {VERSION} from '../lib/version.js';
 import {PlaceSearch, WeatherService} from '../lib/weather.js';
 import {loadZones} from '../lib/zones.js';
 import {DesktopCanvas, displayGeometries, workArea} from './canvas.js';
-import {addWidgetDialog, confirmEnableAll, confirmPreset, confirmRemove} from './dialogs.js';
+import {
+    addWidgetDialog, confirmEnableAll, confirmImportLayout, confirmPreset, confirmRemove,
+} from './dialogs.js';
 import {ANCHOR_LABELS, commonGroups, optionsGroup} from './forms.js';
 import {Registry} from './registry.js';
 import {startTestChild, testMode, writeProbe} from './testhooks.js';
@@ -44,6 +50,18 @@ function rowSubtitle(widget) {
     const corner = ANCHOR_LABELS[widget.anchor];
     const kind = WIDGET_TYPES[widget.type][0];
     return widget.title !== kind ? `${kind} · ${corner}` : corner;
+}
+
+// pathlib.Path(path).stem for the file names people give Conky configs.
+function fileStem(path) {
+    const name = GLib.path_get_basename(path);
+    const dot = name.lastIndexOf('.');
+    if (dot <= 0)
+        return name;
+    const prefix = name.slice(0, dot);
+    // A leading run of dots is not a suffix: '..foo' and '...x' have no
+    // suffix in pathlib, while '.a.b' and 'a.' do.
+    return /[^.]/.test(prefix) ? prefix : name;
 }
 
 function settingsFor(schema) {
@@ -244,6 +262,24 @@ export class Editor {
         this.listGroup.add(this.placeholder);
         this.widgetsPage.add(this.listGroup);
 
+        const layout = new Adw.PreferencesGroup({
+            title: 'Layout',
+            description: 'Share this layout as a file, or import one.',
+        });
+        this.exportRow = new Adw.ActionRow({title: 'Export Layout…', activatable: true});
+        this.exportRow.add_suffix(new Gtk.Image({icon_name: 'document-save-symbolic'}));
+        this.exportRow.connect('activated', () => this.showExportLayout());
+        layout.add(this.exportRow);
+        this.importRow = new Adw.ActionRow({title: 'Import Layout…', activatable: true});
+        this.importRow.add_suffix(new Gtk.Image({icon_name: 'document-open-symbolic'}));
+        this.importRow.connect('activated', () => this.showImportLayout());
+        layout.add(this.importRow);
+        this.conkyRow = new Adw.ActionRow({title: 'Import Conky Config…', activatable: true});
+        this.conkyRow.add_suffix(new Gtk.Image({icon_name: 'text-x-generic-symbolic'}));
+        this.conkyRow.connect('activated', () => this.showImportConky());
+        layout.add(this.conkyRow);
+        this.widgetsPage.add(layout);
+
         const presets = new Adw.PreferencesGroup({
             title: 'Presets',
             description: 'A preset replaces the widget layout and keeps the appearance.',
@@ -260,6 +296,10 @@ export class Editor {
         folder.add_suffix(new Gtk.Image({icon_name: 'folder-open-symbolic'}));
         folder.connect('activated', () => this._openFolder());
         presets.add(folder);
+        this.aboutRow = new Adw.ActionRow({title: 'About Widgetry', activatable: true});
+        this.aboutRow.add_suffix(new Gtk.Image({icon_name: 'help-about-symbolic'}));
+        this.aboutRow.connect('activated', () => this.showAbout());
+        presets.add(this.aboutRow);
         this.widgetsPage.add(presets);
     }
 
@@ -704,6 +744,193 @@ export class Editor {
         this.dialog = confirmPreset(name, () => this.applyPreset(name));
         this.dialog.present(this.window);
         return this.dialog;
+    }
+
+    // -- Layout files ---------------------------------------------------------
+    showExportLayout() {
+        const dialog = new Gtk.FileDialog({
+            title: 'Export Layout',
+            initial_name: 'widgetry-layout.json',
+        });
+        dialog.save(this.window, null, (source, result) => {
+            let file;
+            try {
+                file = source.save_finish(result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (path)
+                this.exportLayoutTo(path);
+        });
+        return dialog;
+    }
+
+    // Writes the shareable bundle (no secrets, no local files or commands).
+    async exportLayoutTo(path) {
+        try {
+            const payload = dumps(exportBundle(this.store.config));
+            await writeTextAsync(path, payload, 0o644);
+            this.toast(`Exported ${this.store.config.widgets.length} widget(s), ` +
+                'without passwords or local files');
+            return true;
+        } catch (error) {
+            this.toast(`Could not export the layout: ${error.message}`);
+            return false;
+        }
+    }
+
+    showImportLayout() {
+        const dialog = new Gtk.FileDialog({title: 'Import Layout'});
+        dialog.open(this.window, null, (source, result) => {
+            let file;
+            try {
+                file = source.open_finish(result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (!path)
+                return;
+            this.readLayoutBundle(path).then(bundle => {
+                if (!bundle || this.registry.disposed)
+                    return;
+                this.dialog = confirmImportLayout(bundle.widgets.length, response => {
+                    this.applyLayoutBundle(bundle, {replace: response === 'replace'});
+                });
+                this.dialog.present(this.window);
+            });
+        });
+        return dialog;
+    }
+
+    // Reads and validates a bundle; returns null after explaining the problem.
+    async readLayoutBundle(path) {
+        const result = await readBytesLimitedAsync(path, MAX_BUNDLE_BYTES);
+        if (result === null) {
+            this.toast(`Could not read the layout: ${path}`);
+            return null;
+        }
+        if (result.tooLarge) {
+            this.toast('Could not read the layout: the file is too large');
+            return null;
+        }
+        try {
+            const text = new TextDecoder('utf-8', {fatal: true}).decode(result.bytes);
+            return parseBundleText(text, {zoneExists});
+        } catch (error) {
+            this.toast(`Could not read the layout: ${error.message}`);
+            return null;
+        }
+    }
+
+    async importLayoutFrom(path, {replace = false} = {}) {
+        const bundle = await this.readLayoutBundle(path);
+        if (!bundle)
+            return false;
+        return this.applyLayoutBundle(bundle, {replace});
+    }
+
+    // The import itself is a store operation, so the write goes through the
+    // store's locking/validation like every other edit. Removed widgets take
+    // their stored secrets with them.
+    applyLayoutBundle(bundle, {replace = false} = {}) {
+        const before = new Set(this.store.config.widgets.map(widget => widget.id));
+        let notes = [];
+        let applied;
+        try {
+            applied = this.apply(config => {
+                notes = importBundle(config, bundle, {replace, zoneExists});
+                return true;
+            }, {structure: true});
+        } catch (error) {
+            this.toast(`Could not import the layout: ${error.message}`);
+            return false;
+        }
+        if (!applied) {
+            this.toast('Could not import the layout');
+            return false;
+        }
+        const after = new Set(this.store.config.widgets.map(widget => widget.id));
+        for (const id of before) {
+            if (!after.has(id)) {
+                try {
+                    forgetSecrets(id);
+                } catch (_error) {
+                    // A missing secret store is fine.
+                }
+            }
+        }
+        let message = `Imported ${bundle.widgets.length} widget(s)`;
+        if (notes.length)
+            message += `; ${notes.join('; ')}`;
+        this.toast(message);
+        return true;
+    }
+
+    showImportConky() {
+        const dialog = new Gtk.FileDialog({title: 'Import Conky Config'});
+        dialog.open(this.window, null, (source, result) => {
+            let file;
+            try {
+                file = source.open_finish(result);
+            } catch (_error) {
+                return; // cancelled
+            }
+            const path = file?.get_path();
+            if (path)
+                this.importConkyFrom(path);
+        });
+        return dialog;
+    }
+
+    async importConkyFrom(path) {
+        let parsed;
+        try {
+            const bytes = await readBytesAsync(path);
+            if (bytes === null)
+                throw new Error('the file could not be read');
+            parsed = parseConky(decodeUtf8(bytes));
+        } catch (error) {
+            this.toast(`Could not import Conky config: ${error.message}`);
+            return null;
+        }
+        const stem = fileStem(path);
+        const widget = newWidget('template', {
+            title: [...stem].slice(0, 80).join('') || 'Conky',
+            anchor: parsed.anchor,
+            x: parsed.x,
+            y: parsed.y,
+            width: parsed.width,
+            refresh: parsed.refresh,
+            options: {template: parsed.template, align: 'left'},
+        });
+        if (!this.apply(ops.addWidget(widget), {structure: true})) {
+            this.toast('Could not import Conky config');
+            return null;
+        }
+        let message = `Imported ${widget.title}`;
+        if (parsed.warnings.length)
+            message += ` (${parsed.warnings.length} warning(s)): ${parsed.warnings.join('; ')}`;
+        this.toast(message);
+        return widget.id;
+    }
+
+    showAbout() {
+        const about = new Adw.AboutWindow({
+            transient_for: this.window,
+            application_name: 'Widgetry',
+            application_icon: 'io.github.brent_holden.Widgetry',
+            version: VERSION,
+            developer_name: 'Widgetry contributors',
+            comments: 'Friendly, configurable desktop widgets for Fedora and GNOME.',
+            website: 'https://github.com/brent-holden/widgetry',
+            issue_url: 'https://github.com/brent-holden/widgetry/issues',
+            license_type: Gtk.License.MIT_X11,
+        });
+        this.about = about;
+        about.present();
+        return about;
     }
 
     _openFolder() {

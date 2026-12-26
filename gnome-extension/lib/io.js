@@ -37,6 +37,80 @@ export function readTextAsync(path, cancellable = null) {
     });
 }
 
+// The file's bytes, or null if it cannot be read.
+export function readBytesAsync(path, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).load_contents_async(cancellable, (file, result) => {
+            try {
+                const [ok, contents] = file.load_contents_finish(result);
+                resolve(ok ? contents : null);
+            } catch (_error) {
+                resolve(null);
+            }
+        });
+    });
+}
+
+// Reads at most limit+1 bytes. Resolves {bytes, tooLarge} or null on error.
+export function readBytesLimitedAsync(path, limit, cancellable = null) {
+    return new Promise(resolve => {
+        Gio.File.new_for_path(path).read_async(GLib.PRIORITY_DEFAULT, cancellable, (source, result) => {
+            let stream;
+            try {
+                stream = source.read_finish(result);
+            } catch (_error) {
+                resolve(null);
+                return;
+            }
+            const chunks = [];
+            let total = 0;
+            let done = false;
+            const finish = value => {
+                if (done)
+                    return;
+                done = true;
+                stream.close_async(GLib.PRIORITY_DEFAULT, null, () => {});
+                resolve(value);
+            };
+            const readNext = () => {
+                const remaining = limit + 1 - total;
+                if (remaining <= 0) {
+                    finish({bytes: new Uint8Array(0), tooLarge: true});
+                    return;
+                }
+                stream.read_bytes_async(Math.min(65536, remaining), GLib.PRIORITY_DEFAULT,
+                    cancellable, (input, res) => {
+                        let bytes;
+                        try {
+                            bytes = input.read_bytes_finish(res).toArray();
+                        } catch (_error) {
+                            finish(null);
+                            return;
+                        }
+                        if (!bytes.length) {
+                            const all = new Uint8Array(total);
+                            let offset = 0;
+                            for (const chunk of chunks) {
+                                all.set(chunk, offset);
+                                offset += chunk.length;
+                            }
+                            finish({bytes: all, tooLarge: false});
+                            return;
+                        }
+                        chunks.push(bytes);
+                        total += bytes.length;
+                        if (total > limit) {
+                            finish({bytes: new Uint8Array(0), tooLarge: true});
+                            return;
+                        }
+                        readNext();
+                    });
+            };
+            readNext();
+        });
+    });
+}
+
 // Sorted entry names, or [] if the directory cannot be listed.
 export function listDirAsync(path, cancellable = null) {
     return new Promise(resolve => {
@@ -199,6 +273,25 @@ export function writePrivateAsync(path, text, cancellable = null) {
                 }
             });
     });
+}
+
+// Atomically replaces `path` with `text` and gives it `mode` (0644 by
+// default, for shared layout exports). Unlike writePrivateAsync this leaves
+// the file readable by others; use it only for files the user chose to share.
+export function writeTextAsync(path, text, mode = 0o644, cancellable = null) {
+    const file = Gio.File.new_for_path(path);
+    return new Promise((resolve, reject) => {
+        file.replace_contents_bytes_async(new GLib.Bytes(encodeText(text)),
+            null, false, Gio.FileCreateFlags.REPLACE_DESTINATION,
+            cancellable, (source, result) => {
+                try {
+                    source.replace_contents_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    }).then(() => setMode(file, mode, cancellable));
 }
 
 // Deletes `path` if it exists; resolves true when something was removed.

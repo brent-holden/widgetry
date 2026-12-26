@@ -11,6 +11,7 @@ import GLib from 'gi://GLib';
 import Soup from 'gi://Soup?version=3.0';
 
 import {LatestWriter, decodeText, ensurePrivateDir, listDirAsync, readTextAsync} from './io.js';
+import {VERSION} from './version.js';
 import {
     FORECAST_URL,
     GEOCODING_URL,
@@ -19,7 +20,7 @@ import {
 } from './weatherproviders.js';
 
 // Bumped with each release (scripts and tests check it against metadata).
-export const USER_AGENT = 'Widgetry/0.8.3 (GNOME Shell extension)';
+export const USER_AGENT = `Widgetry/${VERSION} (GNOME Shell extension)`;
 
 // Open-Meteo names stay here as compatibility wrappers; the implementation
 // lives in weatherproviders.js so other backends can be plugged in.

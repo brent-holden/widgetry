@@ -40,6 +40,32 @@ def manifest() -> set[str]:
     return {line for line in lines if line and not line.startswith("#")}
 
 
+def test_version_file_matches_extension():
+    version = (PROJECT / "VERSION").read_text().strip()
+    assert version == "0.9.0"
+    source = (PROJECT / "gnome-extension" / "lib" / "version.js").read_text()
+    assert f"export const VERSION = '{version}';" in source
+
+
+def test_version_consumers_use_the_shared_source():
+    version = (PROJECT / "VERSION").read_text().strip()
+    weather = (PROJECT / "gnome-extension" / "lib" / "weather.js").read_text()
+    assert "from './version.js'" in weather
+    assert "`Widgetry/${VERSION} (GNOME Shell extension)`" in weather
+    assert "0.8.3" not in weather
+    layouts = (PROJECT / "gnome-extension" / "lib" / "layouts.js").read_text()
+    assert "from './version.js'" in layouts
+    assert "generator: `Widgetry ${APP_VERSION}`" in layouts
+    editor = (PROJECT / "gnome-extension" / "prefs" / "editor.js").read_text()
+    assert "from '../lib/version.js'" in editor
+    assert "version: VERSION" in editor
+    assert version == "0.9.0"
+
+
+def test_manifest_lists_the_new_shared_libraries():
+    assert {"lib/layouts.js", "lib/conky.js", "lib/python.js", "lib/version.js"} <= manifest()
+
+
 def test_manifest_lists_every_extension_file():
     source = PROJECT / "gnome-extension"
     files = {str(path.relative_to(source)) for path in source.rglob("*") if path.is_file()}

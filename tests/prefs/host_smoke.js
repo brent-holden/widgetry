@@ -935,6 +935,196 @@ async function zonesAndHosts(dialog, editor) {
     steps.push('zones-hosts');
 }
 
+// Records every atomic file replacement while body runs. Config writes must
+// come from the store; exports and secret cleanup are the other allowed paths.
+async function recordWrites(body) {
+    const original = Gio.File.prototype.replace_contents_bytes_async;
+    const paths = [];
+    Gio.File.prototype.replace_contents_bytes_async = function (...args) {
+        paths.push(this.get_path());
+        return original.apply(this, args);
+    };
+    try {
+        await body();
+    } finally {
+        Gio.File.prototype.replace_contents_bytes_async = original;
+    }
+    return paths;
+}
+
+// Item 1a: layout export/import, Conky import and About, with no registry
+// growth (the operations add no sources or signal handlers).
+async function layoutSharing(dialog, editor) {
+    const root = GLib.dir_make_tmp('widgetry-layout-XXXXXX');
+    try {
+        const baseline = await settledRegistrySize(editor);
+        const exported = `${root}/layout.json`;
+        const beforeExportText = readText();
+        const beforeExportWrites = editor.store.stats.writes;
+        const exportPaths = await recordWrites(() => editor.exportLayoutTo(exported));
+        check(exportPaths.includes(exported), 'the export did not write the chosen file');
+        check(!exportPaths.includes(configPath), 'the export wrote the configuration file');
+        check(readText() === beforeExportText, 'exporting changed the configuration');
+        check(editor.store.stats.writes === beforeExportWrites,
+            'exporting went through the store');
+        check(GLib.file_test(exported, GLib.FileTest.EXISTS), 'the exported layout is missing');
+        const [ok, bytes] = GLib.file_get_contents(exported);
+        check(ok, 'the exported layout could not be read');
+        const bundle = JSON.parse(new TextDecoder().decode(bytes));
+        check(bundle.format === 'widgetry-layout' && bundle.version === 1,
+            'the export is not a versioned layout bundle');
+        check(bundle.widgets.length === editor.store.config.widgets.length,
+            'the export lost widgets');
+        check(!JSON.stringify(bundle).includes('/home/'), 'the export leaked a local path');
+        const mode = Gio.File.new_for_path(exported)
+            .query_info('unix::mode', Gio.FileQueryInfoFlags.NONE, null)
+            .get_attribute_uint32('unix::mode') & 0o777;
+        check(mode === 0o644, `the export mode is ${mode.toString(8)}, expected 644`);
+
+        // Import the same file back over a changed layout (replace), and prove
+        // the removed widget's secrets are forgotten.
+        const extra = editor.addWidget('note');
+        check(extra, 'could not add a note for the import test');
+        await landed('layout import note added', config =>
+            config.widgets.some(widget => widget.id === extra), 1000);
+        const {putSecret, hasSecret} = await import(extensionDir.get_child('lib/credentials.js').get_uri());
+        putSecret(extra, 'token', 'secret');
+        check(hasSecret(extra, 'token'), 'could not seed the note secret');
+        const survivor = editor.store.config.widgets.find(widget => widget.type === 'clock');
+        putSecret(survivor.id, 'token', 'keep');
+        check(hasSecret(survivor.id, 'token'), 'could not seed the surviving secret');
+        const beforeImportWrites = editor.store.stats.writes;
+        const credentialsPath = GLib.build_filenamev([
+            GLib.get_user_state_dir(), 'widgetry', 'credentials.json']);
+        const importPaths = await recordWrites(async () => {
+            check(await editor.importLayoutFrom(exported, {replace: true}),
+                'importing the layout failed');
+            await landed('layout import replaced', config =>
+                !config.widgets.some(widget => widget.id === extra), 1000);
+        });
+        check(importPaths.includes(configPath), 'the import did not write the config file');
+        check(editor.store.stats.writes > beforeImportWrites,
+            'the import did not go through the store');
+        check(importPaths.every(path => path === configPath || path === credentialsPath),
+            `the import wrote unexpected files: ${JSON.stringify(importPaths)}`);
+        check(!hasSecret(extra, 'token'), 'importing left the removed widget secret behind');
+        check(hasSecret(survivor.id, 'token'),
+            'importing removed the secret of a widget that stayed');
+        check(editor.toasts.at(-1).startsWith(`Imported ${bundle.widgets.length} widget(s)`),
+            `import toast: ${editor.toasts.at(-1)}`);
+
+        // A bundle whose version is not written as an integer is refused
+        // before anything is written, exactly like Python's json/parse_bundle.
+        const bad = `${root}/bad-version.json`;
+        GLib.file_set_contents(bad,
+            '{"format":"widgetry-layout","version":1.0,"widgets":[]}');
+        const beforeBad = readText();
+        const beforeBadWrites = editor.store.stats.writes;
+        let badBundle;
+        const badPaths = await recordWrites(async () => {
+            badBundle = await editor.readLayoutBundle(bad);
+        });
+        check(badBundle === null, 'a 1.0 bundle version was accepted');
+        check(editor.toasts.at(-1).includes('positive integer'),
+            `bad version toast: ${editor.toasts.at(-1)}`);
+        check(readText() === beforeBad && editor.store.stats.writes === beforeBadWrites,
+            'a rejected bundle touched the configuration');
+        check(badPaths.length === 0, `reading a rejected bundle wrote ${badPaths}`);
+
+        // Add mode keeps the existing layout and gives colliding ids a fresh
+        // id; the imported copy keeps the bundle's blank local options.
+        const added = await editor.importLayoutFrom(exported, {replace: false});
+        check(added, 'adding the layout failed');
+        await landed('layout import added', config =>
+            config.widgets.length === bundle.widgets.length * 2, 1000);
+        const ids = editor.store.config.widgets.map(widget => widget.id);
+        check(new Set(ids).size === ids.length, 'added layout duplicated widget ids');
+
+        const conky = `${root}/demo.conkyrc`;
+        GLib.file_set_contents(conky,
+            'conky.config = { alignment = \'bottom_right\', gap_x = 24 };\n' +
+            'conky.text = [[\nCPU ${cpu}%\n${exec echo no}\n]];\n');
+        const beforeConkyWrites = editor.store.stats.writes;
+        let conkyId;
+        const conkyPaths = await recordWrites(async () => {
+            conkyId = await editor.importConkyFrom(conky);
+            check(conkyId, 'the Conky import failed');
+            await landed('conky widget saved', config =>
+                config.widgets.some(widget => widget.id === conkyId), 1000);
+        });
+        check(conkyPaths.includes(configPath), 'the Conky import did not write the config');
+        check(editor.store.stats.writes > beforeConkyWrites,
+            'the Conky import did not go through the store');
+        check(conkyPaths.every(path => path === configPath),
+            `the Conky import wrote unexpected files: ${JSON.stringify(conkyPaths)}`);
+        const imported = editor.store.config.widgets.find(widget => widget.id === conkyId);
+        check(imported?.type === 'template', 'the Conky import is not a template widget');
+        check(imported?.title === 'demo', `Conky title: ${imported?.title}`);
+        check(imported?.anchor === 'bottom-right' && imported?.x === 24,
+            'the Conky placement was not imported');
+        check(imported?.options.template.includes('?exec'), 'the Conky command was not replaced');
+        check(editor.toasts.at(-1).includes('warning'), `Conky toast: ${editor.toasts.at(-1)}`);
+        editor.removeWidget(conkyId);
+        await landed('conky widget removed', config =>
+            !config.widgets.some(widget => widget.id === conkyId), 1000);
+
+        // pathlib.Path('..foo').stem is '..foo'; malformed UTF-8 is replaced
+        // byte-for-byte like Python's errors='replace'.
+        const dotfile = `${root}/..foo`;
+        GLib.file_set_contents(dotfile, Uint8Array.from([
+            0x54, 0x45, 0x58, 0x54, 0x0A, 0xCB, 0xF5, 0xA7, 0x0A,
+        ]));
+        const dotId = await editor.importConkyFrom(dotfile);
+        const dotWidget = editor.store.config.widgets.find(widget => widget.id === dotId);
+        check(dotWidget?.title === '..foo', `dotfile Conky title: ${dotWidget?.title}`);
+        check(dotWidget?.options.template === '���',
+            `dotfile Conky template: ${JSON.stringify(dotWidget?.options.template)}`);
+        editor.removeWidget(dotId);
+        await landed('dotfile conky removed', config =>
+            !config.widgets.some(widget => widget.id === dotId), 1000);
+
+        // pathlib.Path.stem for the other dotfile shapes.
+        for (const [name, title] of [
+            ['.a.b', '.a'], ['a.', 'a'], ['...x', '...x'], ['.conkyrc', '.conkyrc'],
+        ]) {
+            const path = `${root}/${name}`;
+            GLib.file_set_contents(path, 'TEXT\nx\n');
+            const id = await editor.importConkyFrom(path);
+            const widget = editor.store.config.widgets.find(item => item.id === id);
+            check(widget?.title === title, `${name} title: ${widget?.title}, expected ${title}`);
+            editor.removeWidget(id);
+            await landed(`${name} conky removed`, config =>
+                !config.widgets.some(item => item.id === id), 1000);
+        }
+
+        const beforeAboutText = readText();
+        const beforeAboutWrites = editor.store.stats.writes;
+        let about;
+        const aboutPaths = await recordWrites(async () => {
+            about = editor.showAbout();
+            check(about instanceof Adw.AboutWindow, 'About is not an Adw.AboutWindow');
+            check(about.get_version() === '0.9.0', `About version: ${about.get_version()}`);
+            about.close();
+            await until(() => !about.get_mapped());
+        });
+        check(aboutPaths.length === 0, `About wrote files: ${JSON.stringify(aboutPaths)}`);
+        check(readText() === beforeAboutText &&
+            editor.store.stats.writes === beforeAboutWrites,
+        'About changed the configuration');
+
+        const after = await settledRegistrySize(editor);
+        check(after === baseline, `layout/about actions grew the registry ${baseline} -> ${after}`);
+        steps.push('layout-sharing');
+    } finally {
+        const file = Gio.File.new_for_path(root);
+        const children = file.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = children.next_file(null)) !== null)
+            GLib.unlink(`${root}/${info.get_name()}`);
+        GLib.rmdir(root);
+    }
+}
+
 async function everyType(dialog, editor) {
     const {WIDGET_TYPES} = await import(extensionDir.get_child('lib/optionspec.js').get_uri());
     const registrySize = editor.registry.size;
@@ -1139,6 +1329,7 @@ async function main() {
             await listOps(dialog, editor);
             await networkInterfaces(dialog, editor);
             await zonesAndHosts(dialog, editor);
+            await layoutSharing(dialog, editor);
             await everyType(dialog, editor);
             await citySearch(dialog, editor);
             await presetsAndExternal(dialog, editor);

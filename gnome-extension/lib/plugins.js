@@ -9,6 +9,7 @@ import GLib from 'gi://GLib';
 
 import {hasForbiddenControls} from './config.js';
 import {readTextAsync} from './io.js';
+import {pythonStr} from './python.js';
 
 export const API = 2;
 export const MAX_MANIFEST = 64 * 1024;
@@ -427,94 +428,6 @@ export function parseManifest(text) {
         throw new PluginError(`the manifest is not valid JSON: ${error.message}`);
     }
     return validateManifest(raw);
-}
-
-// Python's str()/repr() for the JSON values an index may carry. JSON.parse
-// loses the literal form of numbers (1.0 becomes 1), so Python's parse_index
-// normalizes integral floats the same way.
-function normalizeExponent(text) {
-    return text.replace(/e([+-])(\d)$/, 'e$10$2');
-}
-
-function pythonNumber(value) {
-    if (!Number.isFinite(value))
-        return String(value);
-    if (Number.isInteger(value)) {
-        // BigInt gives the exact integer a Python float converts to, even for
-        // 1e20 and beyond; String() would use exponent notation instead.
-        try {
-            return BigInt(value).toString();
-        } catch (_error) {
-            return String(value);
-        }
-    }
-    const magnitude = Math.abs(value);
-    if (magnitude !== 0 && magnitude < 1e-4)
-        return normalizeExponent(value.toExponential());
-    return normalizeExponent(String(value));
-}
-
-// Python's str.isprintable(): everything except Other (Cc/Cf/Cs/Co/Cn) and
-// separators other than the ASCII space.
-function pythonPrintable(char) {
-    if (char === ' ')
-        return true;
-    return !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u.test(char);
-}
-
-function pythonEscape(char) {
-    const code = char.codePointAt(0);
-    if (char === '\n')
-        return '\\n';
-    if (char === '\r')
-        return '\\r';
-    if (char === '\t')
-        return '\\t';
-    if (pythonPrintable(char))
-        return char;
-    if (code <= 0xff)
-        return `\\x${code.toString(16).padStart(2, '0')}`;
-    if (code <= 0xffff)
-        return `\\u${code.toString(16).padStart(4, '0')}`;
-    return `\\U${code.toString(16).padStart(8, '0')}`;
-}
-
-function pythonQuote(text) {
-    const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
-    let out = quote;
-    for (const char of text) {
-        if (char === '\\')
-            out += '\\\\';
-        else if (char === quote)
-            out += `\\${char}`;
-        else
-            out += pythonEscape(char);
-    }
-    return `${out}${quote}`;
-}
-
-function pythonRepr(value) {
-    if (typeof value === 'string')
-        return pythonQuote(value);
-    if (value === null)
-        return 'None';
-    if (value === true)
-        return 'True';
-    if (value === false)
-        return 'False';
-    if (typeof value === 'number')
-        return pythonNumber(value);
-    if (Array.isArray(value))
-        return `[${value.map(pythonRepr).join(', ')}]`;
-    if (isObject(value)) {
-        return `{${Object.entries(value).map(([key, item]) =>
-            `${pythonQuote(key)}: ${pythonRepr(item)}`).join(', ')}}`;
-    }
-    return String(value);
-}
-
-function pythonStr(value) {
-    return typeof value === 'string' ? value : pythonRepr(value);
 }
 
 function codePoints(text, maximum) {

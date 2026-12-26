@@ -321,11 +321,15 @@ If you install Widgetry from a checkout of `main`, you'll find two editors:
 the **Widgetry** app in your app grid, and **Settings** for Widgetry in the
 Extensions app (after logging out and back in once).
 
-- Use the **Widgetry app** for now; the new Settings window is a preview.
+- Use the **Widgetry app** for now; the new Settings window is still being
+  finished. Settings already has the widget gallery, every widget form, the
+  draggable desktop preview, presets, appearance, layout export/import, Conky
+  config import and About.
 - Both edit the same file safely: if you change something in one while the
   other is open, the Widgetry app reloads and tells you that its last change
   was not saved.
-- The Widgetry app will be removed when the new Settings window is finished.
+- The Widgetry app will be removed when the new Settings window and the GJS
+  command line are finished; until then both remain documented.
 - Released packages contain only the Widgetry app.
 
 ## Visual editor
@@ -370,7 +374,12 @@ Extensions app (after logging out and back in once).
   guide lines, vertically first and then horizontally.
 - The menu contains Starter, Minimal, and System layout presets, global
   appearance settings, and Export Layout / Import Layout (see
-  [Sharing and syncing layouts](#sharing-and-syncing-layouts)).
+  [Sharing and syncing layouts](#sharing-and-syncing-layouts)). In Settings
+  these live in the **Layout** group, which also has **Import Conky
+  Config…**: it turns a `.conkyrc` into a Template widget, keeps its anchor
+  and size, replaces command/Lua directives with `?exec` instead of running
+  them, and reports anything it could not use. **About Widgetry** is in the
+  Presets group.
 - Changes are saved immediately; there is no Apply button.
 - If the CLI or another editor changes the JSON file, the open editor notices
   and reloads it instead of overwriting it with stale state. If the change
@@ -559,10 +568,14 @@ The extension has its own tests:
 - **Settings window** (`tests/prefs/host-env.sh`, run by `tests/headless.sh`):
   loads GNOME Shell's own preferences host code and opens the extension's
   Settings in it under a private X server, then drives the real controls:
-  the canvas drag, every form, the city search (with a fake service),
-  presets, an outside edit, a read-only file, the "widgets are off" banner
-  and closing the window. Where the system allows it, it runs in a network
-  namespace with no network access at all.
+  the canvas drag, every form, the city search (with a fake service), layout
+  export/import, Conky import, About, presets, an outside edit, a read-only
+  file, the "widgets are off" banner and closing the window. It also checks
+  that those actions add no GLib sources or signal handlers. Where the system
+  allows it, it runs in a network namespace with no network access at all.
+- **Layout and Conky ports** (`tests/js/layouts.test.js`,
+  `tests/js/conky.test.js`, and the temporary Python parity tests): the
+  shared layout bundle/merge/sync and Conky parser match the Python reference.
 - **GNOME 46** (`tests/ci-ubuntu.sh`, a CI job on Ubuntu 24.04): the GJS unit
   tests, the renderer and the Settings smoke test on gjs 1.80, GTK 4.14 and
   libadwaita 1.5, through GNOME 46's own preferences host.

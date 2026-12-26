@@ -2,8 +2,9 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {airQualityUrl, cloudsUrl} from '../../gnome-extension/lib/sources.js';
+import {VERSION} from '../../gnome-extension/lib/version.js';
 import {
-    PlaceSearch, WeatherService, cacheKey, forecastUrl, geocodingUrl,
+    PlaceSearch, USER_AGENT, WeatherService, cacheKey, forecastUrl, geocodingUrl,
     parseForecast, parseGeocoding,
 } from '../../gnome-extension/lib/weather.js';
 import {openMeteo, providerCacheKey} from '../../gnome-extension/lib/weatherproviders.js';
@@ -294,5 +295,11 @@ describe('weather providers', () => {
         } finally {
             GLib.rmdir(root);
         }
+    });
+});
+describe('weather identity', () => {
+    it('uses the shared version in USER_AGENT', () => {
+        assertEqual(USER_AGENT, `Widgetry/${VERSION} (GNOME Shell extension)`);
+        assertEqual(VERSION, '0.9.0');
     });
 });
