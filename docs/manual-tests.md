@@ -29,6 +29,17 @@ It leaves `desktop.png` (a screenshot of all 23 widget types), `shell.log`,
 `WIDGETRY_HARNESS_UNSHARE=1` also cuts network access (`unshare -rn`), which
 does not work on every system.
 
+`WIDGETRY_HARNESS_MONITORS=2 tests/shell/run.sh` adds a second 1024x768
+virtual monitor beside the default 1280x800 one (at x=1280, with its own work
+area). The helper verifies both Meta monitors, loads a config with widgets on
+monitor 0 and 1, checks each card body against its assigned monitor/work area
+(the shadow may intentionally hang past an edge), moves a widget to the other
+monitor through the config, and checks that the overview hides the actors on
+both monitors and that hiding it shows them again and runs `updateDue`. The
+default remains one monitor. Runtime hotplug is not covered:
+headless GNOME exposes no public API to add or remove a virtual monitor, so
+physical hotplug stays in the blocked real-session checklist below.
+
 ## Test isolation (for anyone running experiments)
 
 Every automated test and every experiment must run in a private
@@ -108,10 +119,7 @@ extension's settings window first (one prefs window per host).
 - [ ] With the Widgetry app open, drag each widget on the desktop itself: the
       card follows the pointer, snaps to the 4 px grid, and saves on release.
       Closing the app makes the cards click-through again.
-- [ ] Multi-monitor: each corner and display selection, monitor hotplug, and
-      different scale factors keep widgets on the intended work area.
-- [ ] Theme/accent/scale/opacity, overview transitions, lock/unlock, and
-      suspend/resume behave cleanly.
+- [ ] Theme/accent/scale/opacity and suspend/resume behave cleanly.
 - [ ] Disk path on a removable/network mount, missing battery, and missing
       thermal sensor degrade without errors. With a Disk widget on an NFS path,
       stop the server (or block it with a firewall rule): the card keeps its
@@ -131,10 +139,6 @@ extension's settings window first (one prefs window per host).
 - [ ] GPU on a hybrid laptop with an AMD discrete GPU: while the dGPU is idle,
       `cat /sys/class/drm/card*/device/power/runtime_status` stays
       `suspended` with a GPU widget on the desktop.
-- [ ] X11 session (GNOME 46–48 still offer "GNOME on Xorg"): log in to it,
-      confirm the starter layout appears below windows, survives the
-      overview and a theme switch, and that disabling the extension removes
-      every card.
 - [ ] Weather: search an ambiguous city (e.g. Portland) and pick from the
       list; check units in a US and a non-US locale; go offline and confirm the
       card keeps the last reading with its age; reconnect and confirm it
@@ -177,3 +181,29 @@ extension's settings window first (one prefs window per host).
       not get overwritten by a stale editor save.
 - [ ] Disable/uninstall removes every actor and leaves no Shell errors; user
       configuration is preserved unless explicitly removed.
+
+## Real-session multi-monitor, overview and lock (blocked on owner hardware)
+
+This part of the backlog item needs the owner's real GNOME session with two
+physical monitors, fractional scaling, a lock screen and an X11 session. It is
+**blocked on owner hardware** until that is available. The headless
+two-virtual-monitor harness covers placement on two Meta monitors,
+config-driven moves between them, and overview actor visibility/`updateDue`;
+it cannot cover physical hotplug, fractional scaling, the lock screen or X11.
+
+- [ ] Two monitors: put widgets on each display and in every corner; each
+      stays on its assigned monitor's work area, and the Settings preview
+      matches the desktop.
+- [ ] Hotplug: unplug/replug each monitor (and dock/undock); widgets move to a
+      surviving work area without Shell errors and return when it reappears.
+- [ ] Fractional scale: 125%/150%/175% on one or both monitors; cards stay
+      crisp and inside the work area, and pointer drag/resize lands where the
+      preview shows.
+- [ ] Overview: open/close the overview and switch workspaces; cards hide in
+      the overview, return on the desktop, and refresh once when shown.
+- [ ] Lock/unlock: lock and unlock; cards return without duplicates, stale
+      data or Shell errors.
+- [ ] X11 session (GNOME 46–48 still offer "GNOME on Xorg"): log in to it,
+      confirm the starter layout appears below windows, survives the
+      overview and a theme switch, and that disabling the extension removes
+      every card.
