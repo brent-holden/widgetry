@@ -35,7 +35,7 @@ fi
 BUILD=dist/flatpak-build
 REPO=dist/flatpak-repo
 PAGES=dist/pages
-VERSION=$(python3 -c 'import widgetry; print(widgetry.__version__)')
+VERSION=$(tr -d '[:space:]' < "$ROOT/VERSION")
 
 mkdir -p dist
 if [ "$SITE_ONLY" = 0 ]; then

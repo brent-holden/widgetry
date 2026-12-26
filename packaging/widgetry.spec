@@ -14,6 +14,10 @@ BuildArch:      noarch
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 
+# The GJS CLI is the `widgetry` command.
+Requires:       gjs
+Requires:       libsoup3
+# Retained Python editor (coexistence until the deletion gate).
 Requires:       python3
 Requires:       python3-gobject
 Requires:       python3-cairo
@@ -58,6 +62,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{app_id}.meta
 %license %{_datadir}/licenses/widgetry/LICENSE
 %doc %{_docdir}/widgetry/README.md
 %{_bindir}/widgetry
+%{_bindir}/widgetry-editor
 %{_datadir}/widgetry/
 %{_datadir}/gnome-shell/extensions/%{uuid}/
 %{_datadir}/applications/%{app_id}.desktop

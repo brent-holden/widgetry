@@ -22,41 +22,45 @@ EOF
 }
 
 queue_for_next_login() {
-    python3 - "$UUID" <<'PY'
-import sys
+    if ! command -v gjs >/dev/null 2>&1; then
+        echo "gjs is required to queue the extension for next login" >&2
+        return 1
+    fi
+    local script
+    script="$(cat <<'JS'
+const Gio = imports.gi.Gio;
 
-try:
-    import gi
-    gi.require_version("Gio", "2.0")
-    from gi.repository import Gio
-except Exception as exc:
-    print(f"Gio is unavailable: {exc}", file=sys.stderr)
-    raise SystemExit(1)
-
-uuid = sys.argv[1]
-try:
-    source = Gio.SettingsSchemaSource.get_default()
-    schema = source.lookup("org.gnome.shell", True) if source else None
-    if schema is None:
-        raise RuntimeError("org.gnome.shell schema is not installed")
-    settings = Gio.Settings.new("org.gnome.shell")
-    if schema.has_key("enabled-extensions"):
-        enabled = list(settings.get_strv("enabled-extensions"))
-        if uuid not in enabled:
-            enabled.append(uuid)
-            if not settings.set_strv("enabled-extensions", enabled):
-                raise RuntimeError("enabled-extensions is not writable")
-    if schema.has_key("disabled-extensions"):
-        disabled = list(settings.get_strv("disabled-extensions"))
-        if uuid in disabled:
-            disabled = [item for item in disabled if item != uuid]
-            if not settings.set_strv("disabled-extensions", disabled):
-                raise RuntimeError("disabled-extensions is not writable")
-    Gio.Settings.sync()
-except Exception as exc:
-    print(f"Could not queue the extension for next login: {exc}", file=sys.stderr)
-    raise SystemExit(1)
-PY
+const uuid = ARGV[0];
+try {
+    const source = Gio.SettingsSchemaSource.get_default();
+    const schema = source ? source.lookup("org.gnome.shell", true) : null;
+    if (schema === null)
+        throw new Error("org.gnome.shell schema is not installed");
+    const settings = new Gio.Settings({schema_id: "org.gnome.shell"});
+    if (schema.has_key("enabled-extensions")) {
+        const enabled = settings.get_strv("enabled-extensions");
+        if (!enabled.includes(uuid)) {
+            enabled.push(uuid);
+            if (!settings.set_strv("enabled-extensions", enabled))
+                throw new Error("enabled-extensions is not writable");
+        }
+    }
+    if (schema.has_key("disabled-extensions")) {
+        const current = settings.get_strv("disabled-extensions");
+        if (current.includes(uuid)) {
+            const disabled = current.filter(item => item !== uuid);
+            if (!settings.set_strv("disabled-extensions", disabled))
+                throw new Error("disabled-extensions is not writable");
+        }
+    }
+    Gio.Settings.sync();
+} catch (exc) {
+    printerr(`Could not queue the extension for next login: ${exc.message ?? exc}\n`);
+    imports.system.exit(1);
+}
+JS
+)"
+    gjs -c "$script" "$UUID"
 }
 
 require_shell_tool() {

@@ -16,10 +16,49 @@ from widgetry.stats import parse_apt_updates, parse_pacman_updates
 PROJECT = Path(__file__).resolve().parents[1]
 
 
+def _checkout_copy(tmp_path):
+    """A minimal checkout for exercising packaging scripts in isolation."""
+    repo = tmp_path / "checkout"
+    repo.mkdir()
+    for name in ("cli", "widgetry", "gnome-extension", "data", "packaging", "site"):
+        shutil.copytree(PROJECT / name, repo / name,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("VERSION", "LICENSE", "README.md"):
+        shutil.copy2(PROJECT / name, repo / name)
+    return repo
+
+
+def _fake_tool(bin_dir: Path, name: str, body: str) -> None:
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    path = bin_dir / name
+    path.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+    path.chmod(0o755)
+
+
+def _tool_env(tmp_path, fake_bin):
+    home = tmp_path / "home"
+    log_dir = tmp_path / "fake-log"
+    home.mkdir(exist_ok=True)
+    log_dir.mkdir(exist_ok=True)
+    env = os.environ.copy()
+    env.update({
+        "PATH": f"{fake_bin}:/usr/bin:/bin",
+        "HOME": str(home),
+        "FAKE_LOG_DIR": str(log_dir),
+    })
+    return env
+
+
 def test_stage_lays_out_a_system_install(tmp_path):
     subprocess.run([str(PROJECT / "packaging" / "stage.sh"), str(tmp_path)], check=True)
     root = tmp_path / "usr"
     assert os.access(root / "bin" / "widgetry", os.X_OK)
+    assert os.access(root / "bin" / "widgetry-editor", os.X_OK)
+    # GJS CLI plus its independent version source.
+    assert (root / "share" / "widgetry" / "cli" / "cli.js").is_file()
+    assert (root / "share" / "widgetry" / "VERSION").read_text().strip() == \
+        (PROJECT / "VERSION").read_text().strip()
+    # Retained Python editor/package.
     assert (root / "share" / "widgetry" / "widgetry" / "cli.py").is_file()
     extension = root / "share" / "gnome-shell" / "extensions" / EXTENSION_UUID
     shipped = {str(path.relative_to(extension)) for path in extension.rglob("*")
@@ -92,12 +131,102 @@ def test_extension_zip_allow_list(tmp_path):
     assert metadata["uuid"] == EXTENSION_UUID
 
 
-def test_staged_launcher_runs(tmp_path):
+def test_staged_cli_runs_and_python_editor_remains(tmp_path):
     subprocess.run([str(PROJECT / "packaging" / "stage.sh"), str(tmp_path)], check=True)
-    env = {**os.environ, "PYTHONPATH": str(tmp_path / "usr" / "share" / "widgetry")}
+    root = tmp_path / "usr"
+    launcher = (root / "bin" / "widgetry").read_text()
+    assert "exec gjs -m /usr/share/widgetry/cli/cli.js" in launcher
+    editor = (root / "bin" / "widgetry-editor").read_text()
+    assert "python3 -m widgetry" in editor
+
+    env = {
+        **os.environ,
+        "HOME": str(tmp_path / "home"),
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "XDG_DATA_HOME": str(tmp_path / "data"),
+    }
+    # The staged launcher uses the system prefix, so exercise the staged CLI
+    # entry point directly; install.sh covers the launcher end to end.
+    result = subprocess.run(
+        ["gjs", "-m", str(root / "share" / "widgetry" / "cli" / "cli.js"), "--version"],
+        env=env, capture_output=True, text=True, check=False, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert f"Widgetry {(PROJECT / 'VERSION').read_text().strip()}" in result.stdout
+
+    # The retained Python editor is still importable and runnable.
+    env["PYTHONPATH"] = str(root / "share" / "widgetry")
     result = subprocess.run(["python3", "-m", "widgetry", "--version"], env=env,
                             capture_output=True, text=True, check=False, cwd=tmp_path)
     assert result.returncode == 0 and f"Widgetry {__version__}" in result.stdout
+
+
+def test_staged_layout_discovers_version_from_the_prefix(tmp_path):
+    subprocess.run([str(PROJECT / "packaging" / "stage.sh"), str(tmp_path)], check=True)
+    root = tmp_path / "usr"
+    (root / "share" / "widgetry" / "VERSION").write_text("9.8.7-staged\n", encoding="utf-8")
+    home = tmp_path / "home"
+    data = tmp_path / "data"
+    config = tmp_path / "config"
+    data_dirs = tmp_path / "data-dirs"
+    for directory in (home, data, config, data_dirs):
+        directory.mkdir()
+    env = {
+        **os.environ,
+        "HOME": str(home),
+        "XDG_DATA_HOME": str(data),
+        "XDG_CONFIG_HOME": str(config),
+        "XDG_DATA_DIRS": str(data_dirs),
+        "WIDGETRY_NO_HOST_ACCESS": "1",
+        "WIDGETRY_WEATHER_OFFLINE": "1",
+    }
+    result = subprocess.run(
+        ["gjs", "-m", str(root / "share" / "widgetry" / "cli" / "cli.js"), "--version"],
+        env=env,
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Widgetry 9.8.7-staged"
+
+
+def test_staged_launchers_exec_the_gjs_cli_and_python_editor(tmp_path):
+    fake_bin = tmp_path / "bin"
+    gjs_log = tmp_path / "gjs.log"
+    python_args_log = tmp_path / "python-args.log"
+    python_path_log = tmp_path / "python-path.log"
+    _fake_tool(fake_bin, "gjs", 'printf \'%s\\n\' "$*" > "$GJS_LOG"\n')
+    _fake_tool(
+        fake_bin,
+        "python3",
+        'printf \'%s\\n\' "$*" > "$PYTHON_ARGS_LOG"\n'
+        'printf \'%s\' "$PYTHONPATH" > "$PYTHON_PATH_LOG"\n',
+    )
+    env = {
+        "PATH": str(fake_bin),
+        "HOME": str(tmp_path),
+        "GJS_LOG": str(gjs_log),
+        "PYTHON_ARGS_LOG": str(python_args_log),
+        "PYTHON_PATH_LOG": str(python_path_log),
+    }
+    cli = subprocess.run(
+        ["/bin/sh", str(PROJECT / "packaging" / "widgetry-launcher"), "--version"],
+        env=env, capture_output=True, text=True, timeout=20, check=False)
+    assert cli.returncode == 0, cli.stderr
+    assert gjs_log.read_text(encoding="utf-8").split() == [
+        "-m", "/usr/share/widgetry/cli/cli.js", "--version",
+    ]
+
+    editor = subprocess.run(
+        ["/bin/sh", str(PROJECT / "packaging" / "widgetry-editor-launcher"), "--version"],
+        env=env, capture_output=True, text=True, timeout=20, check=False)
+    assert editor.returncode == 0, editor.stderr
+    assert python_args_log.read_text(encoding="utf-8").split() == [
+        "-m", "widgetry", "--version",
+    ]
+    assert python_path_log.read_text(encoding="utf-8") == "/usr/share/widgetry"
 
 
 def test_package_versions_follow_the_app():
@@ -112,6 +241,126 @@ def test_package_versions_follow_the_app():
     deb = (PROJECT / "packaging" / "build-deb.sh").read_text()
     assert f"gnome-shell (>= {oldest}), gnome-shell (<< {newest + 1})" in deb
     assert f"'gnome-shell>=1:{oldest}' 'gnome-shell<1:{newest + 1}'" in pkgbuild
+
+
+@pytest.mark.parametrize("script", [
+    "build-rpm.sh", "build-deb.sh", "build-arch.sh", "publish-pages.sh",
+])
+def test_build_scripts_read_the_shared_version_file(script):
+    text = (PROJECT / "packaging" / script).read_text()
+    assert "VERSION" in text
+    assert "widgetry/__init__.py" not in text
+    assert "import widgetry" not in text
+
+
+def test_build_rpm_reads_the_version_file(tmp_path):
+    repo = _checkout_copy(tmp_path)
+    (repo / "VERSION").write_text("9.8.7\n", encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _fake_tool(fake_bin, "rpmbuild", r'''
+printf '%s\n' "$*" > "$FAKE_LOG_DIR/rpmbuild.args"
+top=""
+version=""
+while [ $# -gt 0 ]; do
+    if [ "$1" = "--define" ]; then
+        case "$2" in
+            _topdir\ *) top="${2#_topdir }" ;;
+            widgetry_version\ *) version="${2#widgetry_version }" ;;
+        esac
+        shift 2
+    else
+        shift
+    fi
+done
+mkdir -p "$top/RPMS"
+touch "$top/RPMS/widgetry-$version-1.noarch.rpm"
+''')
+    result = subprocess.run(
+        [str(repo / "packaging" / "build-rpm.sh")],
+        env=_tool_env(tmp_path, fake_bin), cwd=repo,
+        capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    args = (tmp_path / "fake-log" / "rpmbuild.args").read_text(encoding="utf-8")
+    assert "widgetry_version 9.8.7" in args
+    assert (repo / "dist" / "widgetry-9.8.7-1.noarch.rpm").is_file()
+
+
+def test_build_deb_reads_the_version_file(tmp_path):
+    repo = _checkout_copy(tmp_path)
+    (repo / "VERSION").write_text("9.8.7\n", encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _fake_tool(fake_bin, "dpkg-deb", r'''
+printf '%s\n' "$*" > "$FAKE_LOG_DIR/dpkg-deb.args"
+root=""
+out=""
+for arg in "$@"; do
+    root="$out"
+    out="$arg"
+done
+cp "$root/DEBIAN/control" "$FAKE_LOG_DIR/control"
+touch "$out"
+''')
+    result = subprocess.run(
+        [str(repo / "packaging" / "build-deb.sh")],
+        env=_tool_env(tmp_path, fake_bin), cwd=repo,
+        capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    control = (tmp_path / "fake-log" / "control").read_text(encoding="utf-8")
+    assert "Version: 9.8.7" in control
+    assert (repo / "dist" / "widgetry_9.8.7_all.deb").is_file()
+
+
+def test_build_arch_reads_the_version_file(tmp_path):
+    repo = _checkout_copy(tmp_path)
+    (repo / "VERSION").write_text("9.8.7\n", encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _fake_tool(fake_bin, "makepkg", r'''
+cp PKGBUILD "$FAKE_LOG_DIR/PKGBUILD"
+version=$(sed -n 's/^pkgver=//p' PKGBUILD)
+mkdir -p "$PKGDEST"
+touch "$PKGDEST/widgetry-$version-1-any.pkg.tar.zst"
+''')
+    result = subprocess.run(
+        [str(repo / "packaging" / "build-arch.sh")],
+        env=_tool_env(tmp_path, fake_bin), cwd=repo,
+        capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    pkgbuild = (tmp_path / "fake-log" / "PKGBUILD").read_text(encoding="utf-8")
+    assert "pkgver=9.8.7" in pkgbuild
+    assert (repo / "dist" / "widgetry-9.8.7-1-any.pkg.tar.zst").is_file()
+
+
+def test_publish_pages_reads_the_version_file(tmp_path):
+    repo = _checkout_copy(tmp_path)
+    (repo / "VERSION").write_text("9.8.7\n", encoding="utf-8")
+    fake_bin = tmp_path / "bin"
+    _fake_tool(fake_bin, "git", r'''
+printf '%s\n' "$*" >> "$FAKE_LOG_DIR/git.log"
+if [ "$1" = "ls-remote" ]; then
+    exit 1
+fi
+exit 0
+''')
+    result = subprocess.run(
+        [str(repo / "packaging" / "publish-pages.sh"), "--site-only"],
+        env=_tool_env(tmp_path, fake_bin), cwd=repo,
+        capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+    assert "Published 9.8.7" in result.stdout
+
+
+def test_packages_depend_on_gjs_and_keep_the_python_editor():
+    spec = (PROJECT / "packaging" / "widgetry.spec").read_text()
+    assert "Requires:       gjs" in spec
+    assert "Requires:       libsoup3" in spec
+    assert "Requires:       python3" in spec
+    assert "%{_bindir}/widgetry-editor" in spec
+    deb = (PROJECT / "packaging" / "build-deb.sh").read_text()
+    assert "gjs" in deb and "gir1.2-soup-3.0" in deb
+    assert "python3-gi" in deb
+    pkgbuild = (PROJECT / "packaging" / "arch" / "PKGBUILD").read_text()
+    assert "'gjs'" in pkgbuild and "'libsoup3'" in pkgbuild
+    assert "'python'" in pkgbuild
 
 
 # -- System update sources ------------------------------------------------

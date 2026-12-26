@@ -16,8 +16,8 @@ import GLib from 'gi://GLib';
 
 import {
     EXTENSION_UUID, bundledExtensionPath, enableExtension, getExtensionInfo,
-    inFlatpak, installBundledExtension, openExtensionPrefs, queueForLogin,
-    shellSettings,
+    inFlatpak, installBundledExtension, installedPath, openExtensionPrefs,
+    queueForLogin, shellSettings,
 } from './extension.js';
 
 // Built at runtime so a static import scan of the headless CLI modules does
@@ -32,6 +32,8 @@ export const MESSAGES = {
         'Widgetry in the Extensions app and open it again.',
     pending: 'Widgetry is installed. Log out and back in, then enable ' +
         'Widgetry in the Extensions app and open it again.',
+    noExtension: 'The Widgetry desktop extension is not installed. ' +
+        'Run install.sh without --no-extension, or use widgetry-editor.',
     alreadyShowing: "Close the other extension's settings window, then try again.",
     disableAllHeading: 'All extensions are turned off. Turn them on?',
     disableAllBody: 'GNOME Shell will not run Widgetry until extensions are turned on.',
@@ -104,6 +106,13 @@ export async function runLauncher(options = {}) {
     const interactive = options.interactive ?? (!test && hasDisplay());
     const flatpak = options.flatpak ?? inFlatpak();
     const timeout = options.timeout ?? 2000;
+    // Whether extension files exist on disk. Without either an installed or a
+    // bundled extension there is nothing for the Shell to start, so queueing
+    // would only pollute enabled-extensions and promise a false startup.
+    const installed = options.installed === undefined
+        ? installedPath() : options.installed;
+    const bundled = options.bundled === undefined
+        ? bundledExtensionPath() : options.bundled;
     const actions = [];
 
     const confirm = options.confirm ?? (async () => {
@@ -152,6 +161,13 @@ export async function runLauncher(options = {}) {
     const known = info && Object.keys(info).length > 0;
 
     if (!known) {
+        // A --no-extension install (or a broken package) has no files for the
+        // Shell to start. Do not queue a nonexistent UUID or claim the
+        // widgets will start after login.
+        if (!installed && !bundled) {
+            actions.push('no-extension');
+            return finish(1, 'no-extension', MESSAGES.noExtension);
+        }
         // A fresh install is invisible to the running Shell. Flatpak cannot
         // write the host's dconf database, so report the pending state and
         // the required post-login action instead of queueing through the

@@ -4,9 +4,9 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$here/widgetry/__init__.py")
+version=$(tr -d '[:space:]' < "$here/VERSION")
 if [[ -z "$version" ]]; then
-    echo "could not determine version from widgetry/__init__.py" >&2
+    echo "could not determine version from VERSION" >&2
     exit 1
 fi
 if ! command -v dpkg-deb >/dev/null 2>&1; then
@@ -48,7 +48,7 @@ Priority: optional
 Architecture: all
 Maintainer: Brent Holden <brent.holden@gmail.com>
 Installed-Size: $size
-Depends: python3, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-glib-2.0, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gdkpixbuf-2.0, gir1.2-pango-1.0, tzdata, gnome-shell (>= 46), gnome-shell (<< 52)
+Depends: gjs, gir1.2-soup-3.0, python3, python3-gi, python3-gi-cairo, python3-cairo, gir1.2-glib-2.0, gir1.2-gtk-4.0, gir1.2-adw-1, gir1.2-gdkpixbuf-2.0, gir1.2-pango-1.0, tzdata, gnome-shell (>= 46), gnome-shell (<< 52)
 Recommends: iputils-ping, upower, flatpak
 Homepage: https://github.com/brent-holden/widgetry
 Description: Friendly, configurable desktop widgets for GNOME
