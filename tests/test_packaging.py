@@ -122,13 +122,24 @@ def test_extension_zip_allow_list(tmp_path):
     path = Path(result.stdout.strip().splitlines()[-1])
     assert path == tmp_path / f"{EXTENSION_UUID}.shell-extension.zip"
     names = zipfile.ZipFile(path).namelist()
-    assert {name for name in names if name.endswith("/")} <= {"lib/", "shell/", "prefs/"}
+    # Exactly the manifest: no CLI, tests, schemas, caches, or dotfiles.
+    assert {name for name in names if name.endswith("/")} == {"lib/", "shell/", "prefs/"}
     files = {name for name in names if not name.endswith("/")}
     assert files == manifest()
+    assert not [name for name in names if "cli" in name.split("/")]
+    assert not [name for name in names if "tests" in name.split("/")]
+    assert not [name for name in names if "schemas" in name.split("/")]
+    assert not [name for name in names if "__pycache__" in name]
     assert not [name for name in names
-                if "__pycache__" in name or name.startswith("tests/") or name.split("/")[-1].startswith(".")]
+                if any(part.startswith(".") for part in name.split("/"))]
+    assert not [name for name in names if name.endswith(".gschema.xml")]
+    # Only extension source, metadata and the stylesheet ship; no schemas,
+    # Python, shell helpers or other build/test payloads.
+    assert {Path(name).suffix for name in files} <= {".js", ".json", ".css"}
     metadata = json.loads(zipfile.ZipFile(path).read("metadata.json"))
     assert metadata["uuid"] == EXTENSION_UUID
+    assert metadata["version"] == 13
+    assert metadata["version-name"] == "0.9.0"
 
 
 def test_staged_cli_runs_and_python_editor_remains(tmp_path):

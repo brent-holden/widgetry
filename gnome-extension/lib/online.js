@@ -232,7 +232,7 @@ export class Online {
         this._factor = 1;
         this._cancellable = new Gio.Cancellable();
         this._session = null;
-        // Injected in the app as Providers.run; tests pass a fake. The
+        // Injected in the desktop and prefs as Providers.run; tests pass a fake. The
         // fallback owns a private Providers so a command source is never
         // silently run through anything else.
         this._command = command;

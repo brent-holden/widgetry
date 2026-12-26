@@ -12,7 +12,6 @@ import {needsFor, roundHalfEven} from './stats.js';
 
 export const TICK_BUDGET_US = 4000;
 const SAMPLE_MS = 1000;
-const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 
 // Alignment gravity: a dragged card snaps to another card's edges or centre.
 // Vertical alignment (shared x) is easier to hit than horizontal (shared y).
@@ -87,10 +86,6 @@ export function nearestAnchor(x, y, cardWidth, cardHeight, area) {
     const vertical = y + cardHeight / 2 > area.y + area.height / 2 ? 'bottom' : 'top';
     const horizontal = x + cardWidth / 2 > area.x + area.width / 2 ? 'right' : 'left';
     return `${vertical}-${horizontal}`;
-}
-
-export function isAnchor(value) {
-    return ANCHORS.includes(value);
 }
 
 // Snap a dragged card into alignment with nearby cards (mirrors canvas.py).

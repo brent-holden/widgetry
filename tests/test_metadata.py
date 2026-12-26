@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -40,6 +41,17 @@ def test_svg_icon_is_well_formed():
 def test_extension_metadata_and_files():
     metadata = json.loads((EXTENSION / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["uuid"] == EXTENSION_UUID
+    assert metadata["shell-version"] == [str(version) for version in range(46, 52)]
+    assert all(isinstance(version, str) for version in metadata["shell-version"])
+    assert metadata["version"] == 13
+    assert isinstance(metadata["version"], int)
+    assert metadata["version-name"] == "0.9.0"
+    assert metadata["version-name"] == (PROJECT / "VERSION").read_text(encoding="utf-8").strip()
+    description = metadata["description"]
+    assert "Settings" in description
+    assert "Configure it in the extension's Settings" in description
+    assert "Widgetry app" not in description
+    assert not re.search(r"\b(app|application)\b", description, re.IGNORECASE)
     assert "51" in metadata["shell-version"]
     for name in ("extension.js", "lib/render.js", "lib/stats.js", "lib/weather.js",
                  "lib/backdrop.js", "lib/config.js", "shell/desktop.js", "stylesheet.css"):
