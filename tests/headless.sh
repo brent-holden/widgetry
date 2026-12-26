@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Run unit tests and the GTK smoke test with a private Xvfb, private D-Bus
-# buses and temporary HOME/XDG directories (PARITY_PLAN.md N17).
+# Run the extension's tests with a private Xvfb, private D-Bus buses and
+# temporary HOME/XDG directories (PARITY_PLAN.md N17).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,32 +37,22 @@ start_private_buses "$WORK"
 
 start_private_xvfb "$WORK"
 
-export GSETTINGS_BACKEND=memory
-export GTK_A11Y=none
-export NO_AT_BRIDGE=1
-export PYTHONDONTWRITEBYTECODE=1
+export GSETTINGS_BACKEND=memory GTK_A11Y=none NO_AT_BRIDGE=1
 # private_env sets WIDGETRY_WEATHER_OFFLINE and WIDGETRY_NO_HOST_ACCESS: no
 # network, ping, package tools or host system bus.
 
 cd "$ROOT"
-# The visual diff runs on its own after the suite (which includes the golden
-# model tests), so its pass/fail and report are visible in the log.
-python3 -m pytest --ignore=tests/test_visual_diff.py
-# Python vs Shell renderer pixel diff (Item 4): 234 golden cases plus font
-# cases, dark and light. Writes dist/visual-diff/ (report.json, diff images).
-# The drift self-check overrides must never redirect the real gate.
-unset WIDGETRY_VISUAL_DIFF_DRIFT WIDGETRY_VISUAL_DIFF_SCRIPT WIDGETRY_VISUAL_DIFF_OUT
-python3 -m pytest -rs tests/test_visual_diff.py
-if command -v gjs >/dev/null 2>&1; then
-    python3 - "$ROOT/dist/visual-diff/report.json" <<'EOF'
-import json, sys
-report = json.load(open(sys.argv[1]))
-assert report["failures"] == 0, report["failures"]
-print(f"VISUAL_DIFF_OK {report['renders']} renders, "
-      f"max mean_abs_error {report['max_mean_abs_error']}, max bad_pixels {report['max_bad_pixels']}")
-EOF
-fi
-python3 tests/gtk_smoke.py
-# The extension's preferences in GNOME Shell's real prefs host code; it sets
-# up its own private environment (a skip, exit 77, fails here too).
+"$ROOT/tests/tooling_selftest.sh"
+out="$WORK/runner.txt"
+TZ=America/New_York LC_ALL=C.UTF-8 gjs -m tests/js/runner.js | tee "$out"
+# A discovery problem that silently runs only some files must fail.
+passed="$(sed -n 's/^# \([0-9]*\) passed, 0 failed$/\1/p' "$out")"
+[[ -n "$passed" && "$passed" -ge 250 ]] || { echo "runner: too few tests ($passed)" >&2; exit 1; }
+for smoke in "render_smoke.js:RENDER_SMOKE_OK 12 widgets" "cards_smoke.js:CARDS_SMOKE_OK 11 widgets"; do
+    script="${smoke%%:*}" marker="${smoke#*:}" png="$WORK/${script%.js}.png"
+    TZ=America/New_York LC_ALL=C.UTF-8 gjs -m "tests/$script" "$png" | grep -qF "$marker"
+    [[ "$(stat -c %s "$png")" -gt 10000 ]]
+done
+gjs -m tests/extension_smoke.js | grep -q EXTENSION_STATS_OK
+"$ROOT/tests/zip_check.sh"
 tests/prefs/host-env.sh

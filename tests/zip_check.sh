@@ -22,12 +22,7 @@ skip() {
 command -v gnome-extensions >/dev/null 2>&1 || skip "gnome-extensions is not installed"
 command -v unzip >/dev/null 2>&1 || skip "unzip is not installed"
 
-# Phase 3 moves the manifest from packaging/ to scripts/; accept either.
-if [[ -f "$ROOT/packaging/extension-files.txt" ]]; then
-    MANIFEST="$ROOT/packaging/extension-files.txt"
-else
-    MANIFEST="$ROOT/scripts/extension-files.txt"
-fi
+MANIFEST="$ROOT/scripts/extension-files.txt"
 
 WORK="$(mktemp -d -t widgetry-zip.XXXXXX)" || exit 1
 trap 'rm -rf -- "$WORK"' EXIT

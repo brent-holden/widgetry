@@ -1,6 +1,7 @@
-// View models for the online and productivity widgets (mirrors
-// widgetry/livecards.py; tests/test_golden.py compares them). List rows may
-// carry `tone` ("good"/"bad") and `link` (opened when the row is clicked).
+// View models for the online and productivity widgets, ported from the
+// retired Python editor. tests/js/golden.test.js compares them with the
+// frozen tests/fixtures/models.json oracle. List rows may carry `tone`
+// ("good"/"bad") and `link` (opened when the row is clicked).
 
 import {moonPhase, sunTimes} from './astro.js';
 import {pluginModel} from './plugins.js';
@@ -152,11 +153,14 @@ function problem(data, service, secret = 'token') {
         'not-found': ['Not found', `${service} doesn't know that`],
         'no-file': ['File not found', 'Check the file in Widgetry'],
         'no-folder': ['Folder not found', 'Check the folder in Widgetry'],
-        'sandboxed': ['On the desktop', "The Flatpak preview can't read your files; the desktop card can"],
-        'no-plugin': ['Plugin not installed', 'Install it with widgetry plugin install'],
-        'not-approved': ['Plugin changed', 'Review it again with widgetry plugin update'],
+        // Legacy: only the retired Python Flatpak preview produced this
+        // (widgetry/online.py sandboxed()); the extension runs in GNOME Shell
+        // and cannot. The frozen golden fixture still exercises the wording.
+        'sandboxed': ['On the desktop', "Settings can't read this file; the desktop card can"],
+        'no-plugin': ['Plugin not installed', "Install the plugin's manifest"],
+        'not-approved': ['Plugin changed', 'Its manifest changed; review it again'],
         'command-not-approved': ['Command not approved',
-            'Approve it with widgetry plugin approve <id>'],
+            'Its command is not approved'],
         'blocked': ['Redirect blocked', 'The plugin tried to leave its declared hosts'],
     };
     const [value, primary] = messages[error] ?? ['Error', `${service} failed`];

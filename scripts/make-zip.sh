@@ -11,7 +11,7 @@ if ! command -v gnome-extensions >/dev/null 2>&1; then
     exit 1
 fi
 mkdir -p "$out"
-# Pack a staged copy of exactly packaging/extension-files.txt: --extra-source
+# Pack a staged copy of exactly scripts/extension-files.txt: --extra-source
 # copies whole directories, so packing gnome-extension/ itself could ship
 # stray files. pack adds metadata.json, extension.js, prefs.js and
 # stylesheet.css itself; every subdirectory in the list is an extra source.
@@ -25,6 +25,6 @@ while read -r file; do
         directory="${file%%/*}"
         [[ " ${extra[*]} " == *" --extra-source=$directory "* ]] || extra+=("--extra-source=$directory")
     fi
-done < "$root/packaging/extension-files.txt"
+done < "$root/scripts/extension-files.txt"
 gnome-extensions pack "$stage" "${extra[@]}" --out-dir="$out" --force
 echo "$out/widgetry@brent-holden.github.io.shell-extension.zip"

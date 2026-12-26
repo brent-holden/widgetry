@@ -1,6 +1,6 @@
 // The widget catalog and the per-type option rows, as data. The prefs forms
-// are built from this table (and, in 0b-2, the command line's help). Labels
-// and choices follow the Python editor (widgetry/window.py).
+// are built from this table. Labels and choices follow the retired Python
+// editor.
 //
 // Row kinds: switch, choice (choices: [[value, label]]), int (min, max),
 // text (optionally checked against config.js TEXT_PATTERNS), list (one
@@ -9,9 +9,8 @@
 // with coordinates: keys lists every option it sets), server (a host name
 // for a network service), file (empty or an absolute path) and secret (kept
 // by credentials.js, never in config.json; tied to `bound` or to the `bind`
-// option values joined with "|"). hidden rows are options
-// the editor does not show. widgetry/optionspec.py mirrors the rows of the
-// newer types for the Python editor.
+// option values joined with "|"). hidden rows are options the editor does
+// not show.
 
 export const WIDGET_TYPES = {
     clock: ['Clock', 'Time and date, with optional seconds', 'preferences-system-time-symbolic'],
@@ -333,7 +332,7 @@ export const OPTION_SPEC = {
         ],
     },
     plugin: {
-        description: 'Plugins are installed and reviewed with widgetry plugin install. A plugin can only fetch the hosts and read the files it declares. API 2 plugins may also run a declared command with your user permissions after approval; commands can read your files and secrets and use the network.',
+        description: 'Install plugins manually and record their review; see plugins/README.md in the Widgetry repository. A plugin can only fetch the hosts and read the files it declares. API 2 plugins may also run a declared command with your user permissions after approval; commands can read your files and secrets and use the network.',
         rows: [{key: 'plugin', keys: ['plugin', 'settings'], kind: 'plugin', label: 'Plugin'}],
     },
     radar: {

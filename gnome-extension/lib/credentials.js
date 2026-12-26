@@ -1,5 +1,4 @@
-// Tokens and passwords for online widgets (the file and rules of
-// widgetry/credentials.py). Secrets live in
+// Tokens and passwords for online widgets. Secrets live in
 // ~/.local/state/widgetry/credentials.json (mode 0600), keyed by widget id,
 // and are bound to the address they were entered for: when a widget's URL or
 // server changes, the secret is withheld rather than sent to the new host.

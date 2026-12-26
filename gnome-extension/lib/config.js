@@ -1,7 +1,7 @@
 // Lenient normalization of ~/.config/widgetry/config.json for the extension.
 //
-// The Python editor validates strictly (widgetry/model.py) and writes the
-// file; the extension only reads it and must survive anything, so unknown
+// The retired Python editor validated strictly (widgetry/model.py) and wrote
+// the file; the extension only reads it and must survive anything, so unknown
 // values fall back to defaults instead of failing.
 
 import GLib from 'gi://GLib';
@@ -179,9 +179,8 @@ export function defaultConfig() {
     };
 }
 
-// The configuration a script starts from: the desktop's appearance, no
-// widgets. The Python CLI used Config() here so `add` never silently created
-// the editor's starter layout.
+// The configuration for a caller that starts empty: the desktop's
+// appearance and no widgets, never the editor's starter layout.
 export function emptyConfig() {
     const base = defaultConfig();
     return {
@@ -199,7 +198,7 @@ const SIZES = ['small', 'medium', 'large'];
 export const SIZE_WIDTHS = {small: 180, medium: 250, large: 340};
 const HOST_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9.:-]{0,252}[A-Za-z0-9])?$/;
 export const ANCHORS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
-// The CLI's `add` choices, in the same order as model.py's WIDGET_TYPES.
+// Widget type ids, in the historical catalog order.
 export const WIDGET_TYPES = [
     'clock', 'cpu', 'memory', 'disk', 'network', 'battery', 'temperature',
     'uptime', 'system', 'note', 'fact', 'weather', 'wind', 'template',
@@ -213,15 +212,14 @@ export const WIDGET_TYPES = [
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
 export const MAX_WIDGETS = 40;
-export const MAX_CONFIG_BYTES = 1024 * 1024; // model.py's limit
+export const MAX_CONFIG_BYTES = 1024 * 1024; // the historical size limit
 export const FONT_SCALE_MIN = 0.5;
 export const FONT_SCALE_MAX = 2.0;
 export const FONT_FAMILY_MAX = 100;
 // Unicode control (Cc), format (Cf) and surrogate (Cs) code points are not
-// printable. Lone surrogates must be rejected: Python cannot encode them and
-// JS would silently replace them with U+FFFD. This is the one shared
-// argv/manifest policy (widgetry/model.py has the Python equivalent); the
-// character class brackets are required.
+// printable. Lone surrogates must be rejected: they cannot be encoded as
+// UTF-8 and JS would silently replace them with U+FFFD. This is the shared
+// argv/manifest policy; the character class brackets are required.
 export function hasForbiddenControls(text) {
     return /[\p{Cc}\p{Cf}\p{Cs}]/u.test(text);
 }
@@ -423,9 +421,9 @@ export function onlyPositionsChanged(before, after) {
     return before.widgets.every((widget, index) => shape(widget) === shape(after.widgets[index]));
 }
 
-// -- Strict validation (mirrors widgetry/model.py Config.from_dict) ---------
-// Not used by the extension itself; tests/test_config_oracle.py keeps it in
-// agreement with the Python validator for the writers that come later.
+// -- Strict validation (mirrors the retired Python Config.from_dict) --------
+// lib/store.js runs this before every write; the frozen corpus in
+// tests/fixtures/config_corpus.json pins its verdicts.
 const OPTION_CHOICES = {
     time_format: ['auto', '12-hour', '24-hour'],
     align: ['left', 'center', 'right'],
@@ -483,8 +481,8 @@ function integer(value, name, low, high) {
     return value;
 }
 
-// Python prints float bounds with a trailing .0 (86400.0, 1.0); match it in
-// validation messages so the CLI's errors read like the Python CLI's.
+// Python prints float bounds with a trailing .0 (86400.0, 1.0); keep that
+// spelling in validation messages so they match the frozen oracle corpus.
 function numberText(value) {
     return Number.isInteger(value) ? `${value}.0` : `${value}`;
 }

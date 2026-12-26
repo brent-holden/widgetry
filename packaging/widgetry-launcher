@@ -1,5 +1,0 @@
-#!/bin/sh
-# Launcher installed as /usr/bin/widgetry by the RPM/DEB/Arch packages.
-# The GJS CLI is the `widgetry` command; the retained Python editor is
-# available as `widgetry-editor`.
-exec gjs -m /usr/share/widgetry/cli/cli.js "$@"

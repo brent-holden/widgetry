@@ -20,8 +20,10 @@ function withHostAccessDisabled(body) {
 
 describe('runCommand', () => {
     it('kills a command that exceeds the 1 MiB output cap', async () => {
-        const code = "import sys; sys.stdout.write('x' * (1024 * 1024 + 100))";
-        const [status, stdout] = await runCommand(['python3', '-c', code], 20);
+        // The pipeline alone finishes in milliseconds, before the async cap
+        // check can kill it; keep the child alive so the kill path is tested.
+        const [status, stdout] = await runCommand(
+            ['sh', '-c', 'head -c 1048676 /dev/zero | tr "\\0" x; sleep 2'], 20);
         assertEqual(status, -1);
         assertEqual(stdout.length, 1024 * 1024);
     });
@@ -32,16 +34,15 @@ describe('runCommand', () => {
     });
 
     it('accepts exactly 1 MiB of stdout', async () => {
-        const code = "import sys; sys.stdout.write('x' * (1024 * 1024))";
-        const [status, stdout] = await runCommand(['python3', '-c', code], 20);
+        const [status, stdout] = await runCommand(
+            ['sh', '-c', 'head -c 1048576 /dev/zero | tr "\\0" x'], 20);
         assertEqual(status, 0);
         assertEqual(stdout.length, 1024 * 1024);
     });
 
     it('kills a child that closes stdout and outlives the timeout', async () => {
-        const code = 'import os, time; os.close(1); time.sleep(3)';
         const started = GLib.get_monotonic_time();
-        const [status, stdout] = await runCommand(['python3', '-c', code], 0.2);
+        const [status, stdout] = await runCommand(['sh', '-c', 'exec 1>&-; sleep 3'], 0.2);
         const elapsed = (GLib.get_monotonic_time() - started) / 1e6;
         assertEqual(status, -1);
         assertEqual(stdout, '');

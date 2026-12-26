@@ -1,11 +1,11 @@
-// The configuration writer for prefs and the command line (PARITY_PLAN.md
-// 5.3). The extension itself never writes the configuration.
+// The configuration writer for prefs (PARITY_PLAN.md 5.3). The shell
+// extension itself never writes the configuration.
 //
 // Every edit is an operation, (config) => void, keyed by widget id. A flush
 // takes the shared lock file, reads the file afresh, replays the queued
 // operations on it, checks that nothing changed the file meanwhile and
-// writes it atomically. So edits from the Python editor, the command line,
-// another prefs window or a text editor are kept, not overwritten.
+// writes it atomically. So edits from another prefs window or a text editor
+// are kept, not overwritten.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -15,10 +15,8 @@ import {
 } from './config.js';
 import {decodeText, isDirectoryAsync, makeDirectories} from './io.js';
 
-export const LIB_API = 1;
-
 // Another Widgetry writer held the configuration lock past the caller's
-// timeout (the CLI uses this to exit 75/EX_TEMPFAIL).
+// timeout.
 export class ConfigBusy extends Error {
     constructor(message = 'configuration is busy') {
         super(message);
@@ -246,7 +244,7 @@ export const ops = {
         config.appearance[key] = value;
         return true;
     },
-    // Replaces the widgets, keeping the appearance (like the Python editor).
+    // Replaces the widgets, keeping the appearance (like the retired editor).
     applyPreset: widgets => config => {
         config.widgets = JSON.parse(JSON.stringify(widgets));
         return true;
@@ -280,8 +278,8 @@ export class ConfigStore {
         this._hooks = hooks;
         this._lockPatienceMs = lockPatienceMs;
         this._closeDrainMs = closeDrainMs;
-        // The CLI starts from an empty layout and waits a bounded time for
-        // another writer; prefs keeps the starter layout and waits forever.
+        // `useStarter` false begins with an empty layout; `lockTimeoutMs`
+        // bounds the wait for another writer (0 waits forever).
         this._useStarter = useStarter;
         this._lockTimeoutMs = lockTimeoutMs;
         this._closing = false;
@@ -441,9 +439,8 @@ export class ConfigStore {
     }
 
     // Runs `body` while holding the shared configuration lock, without
-    // requiring the config file itself to be writable. The CLI uses this for
-    // commands that only read the config but must still serialize with
-    // writers (Python wraps them in config_lock too).
+    // requiring the config file itself to be writable. Callers that only read
+    // the config still serialize with writers.
     async withLock(body) {
         if (this._heldLock)
             return body();
@@ -523,7 +520,7 @@ export class ConfigStore {
 
     // Writes everything queued, including a pending drag. Resolves when done.
     // `retry: false` joins a flush already in flight without scheduling
-    // another pass; the CLI uses it after apply(), which started the flush.
+    // another pass.
     flush({retry = true} = {}) {
         if (this._dragTimer) {
             this._timer.cancel(this._dragTimer);

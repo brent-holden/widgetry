@@ -38,7 +38,7 @@ const out = GLib.getenv('HELPER_OUT');
 const configPath = GLib.build_filenamev([GLib.get_user_config_dir(), 'widgetry', 'config.json']);
 const CONFIGURATOR_PATH = '/io/github/brent_holden/Widgetry/Configurator';
 const CONFIGURATOR_INTERFACE = 'io.github.brent_holden.Widgetry.Configurator';
-const CONFIGURATOR_APP_ID = 'io.github.brent_holden.Widgetry';
+const CONFIGURATOR_PREFS_NAME = 'io.github.brent_holden.Widgetry.Configurator';
 const PLACE_XML = `
     <method name="PlaceWidget">
       <arg type="s" name="widget_id" direction="in"/>
@@ -171,15 +171,15 @@ function settled() {
         !/Checking|waiting|Reading/.test(`${entry.model?.value} ${entry.model?.primary}`)), 5000);
 }
 
-// Stands in for the open configurator: the extension sees the application
-// name and sends drops here. Writes the file the way the real app does.
+// Stands in for the open Settings window: the extension sees its name and
+// sends drops here. Writes the file the way the real Settings does.
 class FakeConfigurator {
     constructor({resize = true} = {}) {
         this._impl = Gio.DBusExportedObject.wrapJSObject(
             resize ? CONFIGURATOR_XML : PLACE_ONLY_XML, this);
         this._impl.export(Gio.DBus.session, CONFIGURATOR_PATH);
         this._owner = Gio.bus_own_name_on_connection(
-            Gio.DBus.session, CONFIGURATOR_APP_ID, Gio.BusNameOwnerFlags.NONE, null, null);
+            Gio.DBus.session, CONFIGURATOR_PREFS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
     }
 
     PlaceWidget(id, monitor, anchor, x, y) {

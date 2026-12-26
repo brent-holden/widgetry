@@ -1,10 +1,10 @@
-// Weather from Open-Meteo for the Widgetry extension (mirrors widgetry/weather.py).
+// Weather from Open-Meteo for the Widgetry extension.
 //
 // Only the coordinates of the city the user picked are sent. Results are
 // cached in $XDG_CACHE_HOME/widgetry/weather (a private directory), shared
-// with the editor, so the service is asked at most once per location every
+// with Settings, so the service is asked at most once per location every
 // 15 minutes. The cache is read and written asynchronously; a directory
-// monitor picks up forecasts the editor fetched.
+// monitor picks up forecasts Settings fetched.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -206,7 +206,8 @@ export class WeatherService {
         this._onUpdate = onUpdate;
         this._read = read;
         this._provider = provider ?? openMeteo;
-        // The CLI must stay as silent as Python; the Shell keeps its logs.
+        // Tests pass quiet to keep their output clean; the Shell keeps its
+        // logs.
         this._quiet = Boolean(quiet);
         this._writer = new LatestWriter();
         this._data = new Map();
@@ -247,7 +248,7 @@ export class WeatherService {
         return GLib.build_filenamev([this._directory, `${key}.json`]);
     }
 
-    // The editor writes forecasts here too; reload a file whenever it changes.
+    // Settings writes forecasts here too; reload a file whenever it changes.
     _watch() {
         try {
             this._monitor = Gio.File.new_for_path(this._directory).monitor_directory(
@@ -268,8 +269,8 @@ export class WeatherService {
         });
     }
 
-    // Resolves when this read has been applied. The directory monitor and the
-    // CLI's current() both await it; repeat callers share the same read.
+    // Resolves when this read has been applied. The directory monitor and
+    // current() both await it; repeat callers share the same read.
     _load(key) {
         if (this._cancellable.is_cancelled())
             return Promise.resolve();
@@ -288,7 +289,7 @@ export class WeatherService {
             this._loaded.add(key);
             const cached = parseCache(text);
             const data = this._data.get(key);
-            // The editor may have fetched more recently; prefer the newer copy.
+            // Settings may have fetched more recently; prefer the newer copy.
             if (cached && (!data || cached.fetched_at > data.fetched_at))
                 this._data.set(key, cached);
             this._onUpdate?.();
@@ -350,9 +351,9 @@ export class WeatherService {
         this._onUpdate?.();
     }
 
-    // Promise-returning request used by both the background refresh and the
-    // CLI's current(). Resolves with the parsed forecast after the cache has
-    // been written; rejects with a user-safe message.
+    // Promise-returning request used by both the background refresh and
+    // current(). Resolves with the parsed forecast after the cache has been
+    // written; rejects with a user-safe message.
     _request(key, latitude, longitude, units) {
         if (GLib.getenv('WIDGETRY_WEATHER_OFFLINE'))
             return Promise.reject(new Error('weather lookups are disabled (offline mode)'));
@@ -402,9 +403,8 @@ export class WeatherService {
                         return;
                     }
                     this._data.set(key, data);
-                    // Redraw as soon as memory has the new data; the CLI's
-                    // awaited cache write only controls when current()
-                    // resolves.
+                    // Redraw as soon as memory has the new data; the cache
+                    // write only controls when current() resolves.
                     this._onUpdate?.();
                     this._writeCache(key, data).then(() => resolve(data));
                 });

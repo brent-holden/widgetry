@@ -401,7 +401,7 @@ describe('store: lock', () => {
     });
 });
 
-describe('store: lock vectors (shared with test_model.py)', () => {
+describe('store: lock vectors (shared with the retired Python model)', () => {
     it('agrees on every vector', async () => {
         const data = JSON.parse(read(`${here}/../fixtures/lock_vectors.json`));
         const root = makeTemp('/tmp', 'widgetry-proc');

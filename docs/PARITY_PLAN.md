@@ -1,5 +1,8 @@
 # Widgetry: extension-first migration and parity plan
 
+> **Historical (completed).** Widgetry 1.0 removed the CLI, the Python editor
+> and packaging; section references in code comments still point here.
+
 Status: revision 4 (Phase 0b revised after `docs/PHASE0B_PLAN_REVIEW.md`).
 
 - Phase 0a is **merged** (`c80f85c`; see `dist/phase0a/REPORT.md`).

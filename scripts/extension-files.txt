@@ -1,6 +1,6 @@
-# Every file shipped in the extension, relative to gnome-extension/. stage.sh,
-# scripts/widgetry-extension.sh and scripts/make-zip.sh read this list, and
-# tests/test_packaging.py requires every install path and the zip to match it.
+# Every file shipped in the extension, relative to gnome-extension/. Read by
+# scripts/make-zip.sh and tests/prefs/host-env.sh;
+# tests/js/metadata.test.js requires it to equal gnome-extension/ exactly.
 extension.js
 lib/approvals.js
 lib/a11y.js
@@ -11,14 +11,12 @@ lib/calendar-copy.js
 lib/cards.js
 lib/clipboard.js
 lib/config.js
-lib/conky.js
 lib/credentials.js
 lib/editorlink.js
 lib/facts.js
 lib/gallery.js
 lib/http.js
 lib/io.js
-lib/layouts.js
 lib/livecards.js
 lib/online.js
 lib/optionspec.js
@@ -28,7 +26,6 @@ lib/plugins.js
 lib/pomodoro.js
 lib/power.js
 lib/providers.js
-lib/python.js
 lib/render.js
 lib/scene.js
 lib/sources.js

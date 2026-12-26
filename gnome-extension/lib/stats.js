@@ -21,8 +21,8 @@ const PAGE_SIZE = 4096;
 const monotonicSeconds = () => GLib.get_monotonic_time() / 1e6;
 
 // -- Formatting -------------------------------------------------------------
-// Python's f"{value:.{digits}f}": correctly rounded, ties to even. The
-// Python editor draws the same cards, so both must agree (tests/test_golden.py).
+// Python's f"{value:.{digits}f}": correctly rounded, ties to even, matching
+// the retired Python renderer the frozen golden fixtures were made from.
 export function formatFixed(value, digits = 0) {
     const number = Number(value);
     if (!Number.isFinite(number) || Math.abs(number) >= 1e21)

@@ -1,4 +1,4 @@
-// Offline sunrise, sunset, and moon phase (mirrors widgetry/astro.py).
+// Offline sunrise, sunset, and moon phase.
 
 const J2000 = 2451545.0;
 const UNIX_EPOCH_JD = 2440587.5;

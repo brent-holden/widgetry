@@ -1,5 +1,5 @@
 {
- "comment": "Display contract for tests/test_golden.py: the model keys each layout's drawer reads. Keys are snake_case; every layout also compares 'common'. 'fraction' is in 'common' because it colours the title dot. Keys listed here but absent from both models are fine; absent from one is a mismatch. 'link' and 'buttons' are common because the desktop acts on them (cards.js actionTargets).",
+ "comment": "Display contract for the frozen golden models: the model keys each layout's drawer reads. Keys are snake_case; every layout also compares 'common'. 'fraction' is in 'common' because it colours the title dot. Keys listed here but absent from both models are fine; absent from one is a mismatch. 'link' and 'buttons' are common because the desktop acts on them (cards.js actionTargets).",
  "common": ["kind", "title", "layout", "fraction", "link", "buttons", "refreshable", "stale"],
  "dropped": ["art_surface", "average"],
  "layouts": {

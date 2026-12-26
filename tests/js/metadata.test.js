@@ -1,9 +1,8 @@
 // Extension identity and shipping checks (replaces version.test.js and the
 // useful parts of test_metadata.py, test_packaging.py and test_ego_listing.py).
 //
-// It reads the source tree, so it works before and after the extension-only
-// cleanup: the manifest is packaging/extension-files.txt until Phase 3 moves
-// it to scripts/extension-files.txt, and version-name is compared with
+// It reads the source tree: the shipping manifest is
+// scripts/extension-files.txt, and version-name is compared with
 // lib/version.js rather than a hard-coded release.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -16,13 +15,10 @@ const UUID = 'widgetry@brent-holden.github.io';
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
 const ROOT = Gio.File.new_for_path(GLib.build_filenamev([here, '..', '..'])).get_path();
 const EXTENSION = `${ROOT}/gnome-extension`;
-const MANIFEST = GLib.file_test(`${ROOT}/packaging/extension-files.txt`, GLib.FileTest.EXISTS)
-    ? `${ROOT}/packaging/extension-files.txt`
-    : `${ROOT}/scripts/extension-files.txt`;
+const MANIFEST = `${ROOT}/scripts/extension-files.txt`;
 
-// The CLI/Python/layout helpers go away with the rest of the non-extension
-// code. While they are still part of the extension they must be listed like
-// any other file; once removed, the manifest must not resurrect them.
+// The CLI/Python/layout helpers are gone; the manifest must not resurrect
+// them.
 const RETIRED_LIBS = ['lib/conky.js', 'lib/layouts.js', 'lib/python.js'];
 
 const DISCLOSURES = [

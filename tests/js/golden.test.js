@@ -1,11 +1,10 @@
 // Frozen golden view models: the JS renderer must reproduce models.json.
 //
 // tests/fixtures/model_inputs.json is built into raw models by
-// tests/golden_models.js (the same mapping tests/test_golden.py uses), then
-// reduced to the display contract in tests/fixtures/model_contract.json and
-// compared with the committed tests/fixtures/models.json. The fixture is the
-// Python oracle's output and must not change; regenerate it only with
-// tests/test_golden.py --regen-golden while Python still exists.
+// tests/golden_models.js, then reduced to the display contract in
+// tests/fixtures/model_contract.json and compared with the committed
+// tests/fixtures/models.json. The fixture was frozen from the retired Python
+// reference and must not change; there is no regeneration path.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
@@ -36,9 +35,9 @@ function snake(key) {
         `${index ? '_' : ''}${char.toLowerCase()}`);
 }
 
-// tests/test_golden.py's _plain: round floats to 4 places (ties to even),
-// map non-finite values to Python's spellings, snake-case keys, and drop
-// private/contract-dropped keys.
+// The retired Python reference's _plain: round floats to 4 places (ties to
+// even), map non-finite values to Python's spellings, snake-case keys, and
+// drop private/contract-dropped keys.
 function plain(value) {
     if (typeof value === 'number') {
         if (Number.isNaN(value))
@@ -175,8 +174,8 @@ describe('golden model fixtures', () => {
 
     it('matches the committed models under the display contract', () => {
         const known = knownDifferences();
-        // Same key-set guard as tests/test_golden.py: an extra model emitted
-        // by golden_models.js must not be silently ignored.
+        // Same key-set guard as the retired Python reference: an extra model
+        // emitted by golden_models.js must not be silently ignored.
         assertEqual(Object.keys(JS_MODELS).sort(), Object.keys(GOLDEN).sort());
         const mismatches = [];
         for (const [id, expected] of Object.entries(GOLDEN)) {

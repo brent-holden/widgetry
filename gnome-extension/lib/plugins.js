@@ -1,15 +1,12 @@
-// Community widgets: declarative plugins (API 2). Mirrors widgetry/plugins.py
-// (models use this side's camelCase keys, e.g. headlineDetail)
-// (tests/test_plugins.py requires the two to agree): manifest checks,
-// templates, settings, the source address and the card model. Installing
-// and reviewing happen in the widgetry CLI; this side only reads plugins
-// whose review (plugins.json, bound to the manifest's SHA-256) still holds.
+// Community widgets: declarative plugins (API 2): manifest checks,
+// templates, settings, the source address and the card model. This side only
+// reads plugins whose review (plugins.json, bound to the manifest's SHA-256)
+// still holds; installing and reviewing are documented in plugins/README.md.
 
 import GLib from 'gi://GLib';
 
 import {hasForbiddenControls} from './config.js';
 import {readTextAsync} from './io.js';
-import {pythonStr} from './python.js';
 
 export const API = 2;
 export const MAX_MANIFEST = 64 * 1024;
@@ -430,71 +427,6 @@ export function parseManifest(text) {
     return validateManifest(raw);
 }
 
-function codePoints(text, maximum) {
-    return [...text].slice(0, maximum).join('');
-}
-
-export function parseIndex(text) {
-    let raw;
-    try {
-        raw = JSON.parse(text);
-    } catch (_error) {
-        throw new PluginError('the plugin index is not valid JSON');
-    }
-    if (!isObject(raw) || raw.format !== 'widgetry-plugin-index' ||
-            !(raw.version === 1 || raw.version === true))
-        throw new PluginError('not a Widgetry plugin index');
-    const result = [];
-    const items = raw.plugins === undefined ? [] : raw.plugins;
-    if (!Array.isArray(items))
-        throw new PluginError('not a Widgetry plugin index');
-    for (const item of items) {
-        if (isObject(item) && typeof item.id === 'string' && ID_RE.test(item.id) &&
-                typeof item.manifest === 'string' && /^https?:\/\//.test(item.manifest)) {
-            result.push({
-                id: item.id,
-                name: codePoints(pythonStr(item.name === undefined ? item.id : item.name), 60),
-                description: codePoints(
-                    pythonStr(item.description === undefined ? '' : item.description), MAX_TEXT),
-                manifest: item.manifest,
-                sha256: pythonStr(item.sha256 === undefined ? '' : item.sha256),
-            });
-        }
-    }
-    return result;
-}
-
-// The review text shown by the CLI and preferences. Mirrors review_lines().
-export function reviewLines(manifest) {
-    const lines = [`${manifest.name} ${manifest.version}` +
-        (manifest.author ? ` by ${manifest.author}` : '')];
-    if (manifest.description)
-        lines.push(manifest.description);
-    const source = manifest.source;
-    if (source.type === 'command') {
-        lines.push(`Runs: ${formatArgv(source.argv)}`);
-        lines.push('Runs on this computer with your user permissions.');
-        lines.push('It can read your files and secrets and use the network.');
-        lines.push(`Refreshes at most every ${manifest.refresh} s.`);
-        return lines;
-    }
-    if (source.type === 'http-json')
-        lines.push(`Fetches: ${source.url}`);
-    else
-        lines.push(`Reads: ${source.path} (${source.format})`);
-    lines.push(`May contact: ${manifest.permissions.hosts.join(', ') || 'nothing'}`);
-    lines.push(`May read: ${manifest.permissions.files.join(', ') || 'no files'}`);
-    lines.push(`Refreshes at most every ${manifest.refresh} s. It cannot run commands.`);
-    return lines;
-}
-
-// True when a re-review must show different access. commands is part of the
-// permission set for API 2.
-export function permissionsChanged(old, now) {
-    return old === null || old === undefined ||
-        !jsonEqual(old.permissions, now.permissions) || !jsonEqual(old.source, now.source);
-}
-
 // -- Settings, addresses and the card ----------------------------------------
 export function effectiveSettings(manifest, raw) {
     raw = isObject(raw) ? raw : {};
@@ -610,11 +542,6 @@ function check(id, manifestText, grantsText) {
     } catch (_error) {
         return {manifest: null, error: 'bad-reply'};
     }
-}
-
-// The CLI uses the same review check as loadPlugin.
-export function checkPlugin(id, manifestText, grantsText) {
-    return check(id, manifestText, grantsText);
 }
 
 // {manifest, error}: error is no-plugin, not-approved or bad-reply.

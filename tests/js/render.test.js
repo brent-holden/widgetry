@@ -1,10 +1,10 @@
 // Renderer matrix: every widget type in every theme, palettes, high contrast,
 // measure == draw, non-blank output, and per-widget fonts.
 //
-// This is the JS-side regression net for tests/test_render.py. Detailed font
-// geometry stays in font.test.js; scene/preview behavior in scene.test.js;
-// extended-card PNG smoke in cards_smoke.js (run by tests/test_js.py); and
-// general PNG smoke in render_smoke.js.
+// This is the JS-side renderer regression net. Detailed font geometry stays
+// in font.test.js; scene/preview behavior in scene.test.js; extended-card PNG
+// smoke in cards_smoke.js and general PNG smoke in render_smoke.js (both run
+// by tests/headless.sh).
 import Cairo from 'cairo';
 
 import {highContrast} from '../../gnome-extension/lib/a11y.js';
