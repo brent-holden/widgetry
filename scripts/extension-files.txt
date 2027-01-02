@@ -30,6 +30,7 @@ lib/photos.js
 lib/radar.js
 lib/plexload.js
 lib/downloads.js
+lib/arr.js
 lib/inference.js
 lib/plugins.js
 lib/pomodoro.js

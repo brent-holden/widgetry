@@ -1,0 +1,56 @@
+{
+  "empty": {
+    "services": [],
+    "days": 7,
+    "count": 6
+  },
+  "sonarr-and-radarr": {
+    "services": [
+      "{\"id\":\"sonarr\",\"kind\":\"sonarr\",\"url\":\"http://192.0.2.30:8989\"}",
+      "{\"id\":\"radarr\",\"kind\":\"radarr\",\"url\":\"http://192.0.2.30:7878\",\"name\":\"Movies\"}"
+    ],
+    "days": 7,
+    "count": 6
+  },
+  "sonarr-no-id": {
+    "services": [
+      "{\"kind\":\"sonarr\",\"url\":\"http://127.0.0.1:8989/\"}"
+    ],
+    "days": 7,
+    "count": 6
+  },
+  "url-base-and-disabled": {
+    "services": [
+      "{\"id\":\"tv\",\"kind\":\"sonarr\",\"url\":\"https://media.example.test/sonarr\"}",
+      "{\"id\":\"films\",\"kind\":\"radarr\",\"url\":\"http://192.0.2.31:7878\",\"enabled\":false}"
+    ],
+    "days": 14,
+    "count": 10
+  },
+  "all-disabled": {
+    "services": [
+      "{\"id\":\"sonarr\",\"kind\":\"sonarr\",\"url\":\"http://127.0.0.1:8989\",\"enabled\":false}"
+    ],
+    "days": 7,
+    "count": 6
+  },
+  "duplicate-ids": {
+    "services": [
+      "{\"id\":\"one\",\"kind\":\"sonarr\",\"url\":\"http://192.0.2.30:8989\"}",
+      "{\"id\":\"one\",\"kind\":\"radarr\",\"url\":\"http://192.0.2.30:7878\"}"
+    ],
+    "days": 7,
+    "count": 6
+  },
+  "invalid-lines": {
+    "services": [
+      "{\"kind\":\"lidarr\",\"url\":\"http://192.0.2.30:8686\"}",
+      "{\"kind\":\"sonarr\",\"url\":\"http://user:pass@192.0.2.30:8989\"}",
+      "{\"kind\":\"radarr\",\"url\":\"http://192.0.2.30:7878?apikey=x\"}",
+      "{\"id\":\"Bad Id\",\"kind\":\"sonarr\",\"url\":\"http://192.0.2.30:8989\"}",
+      "not json"
+    ],
+    "days": 7,
+    "count": 6
+  }
+}

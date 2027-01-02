@@ -105,7 +105,8 @@
    "plex",
    "jellyfin",
    "plex_load",
-   "downloads"
+   "downloads",
+   "arr"
   ],
   "coverage-monitoring.json": [
    "prometheus",
@@ -314,6 +315,10 @@
    "list"
   ],
   "downloads": [
+   "big",
+   "list"
+  ],
+  "arr": [
    "big",
    "list"
   ]

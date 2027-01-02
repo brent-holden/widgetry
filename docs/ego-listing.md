@@ -10,7 +10,7 @@ and human review (see "What remains blocked").
   exactly `scripts/extension-files.txt` (asserted by `tests/zip_check.sh`):
   no `cli/`, tests, schemas, caches or dotfiles.
 - `metadata.json`: UUID `widgetry@brent-holden.github.io`, `shell-version`
-  46-51, `version` 34, `version-name` "1.13.0", project URL. No
+  46-51, `version` 35, `version-name` "1.14.0", project URL. No
   `session-modes` (disabled on the lock screen) and no `settings-schema`.
   EGO assigns its own `version` integer on upload; `version-name` is what
   users see.
@@ -188,6 +188,14 @@ GNOME's screenshot tool.
   (`/api/v2/auth/login`); the session cookie it returns is kept in memory
   only, sent only to that host, and dropped on disable. Live
   SABnzbd/qBittorrent validation is deferred and is not claimed.
+- **Media management.** The optional Media Management card reads only
+  `GET /api/v3/queue`, `/api/v3/calendar`, and `/api/v3/health` from each
+  Sonarr or Radarr address the user entered. It never searches, grabs, or
+  removes anything. Each server has its own API key, stored per server
+  (`api_key:<server id>`) and bound to that server's address; it is sent only
+  in the `X-Api-Key` header to that server, never in a URL, and cache keys
+  hold only a fingerprint. Live Sonarr/Radarr validation is deferred and is
+  not claimed.
 - **Local countdowns and collection schedules.** Countdown events and Trash
   rules/exceptions are stored in `config.json` as validated JSON lines and
   never leave the machine. Trash can also read a municipal ICS **file** chosen
@@ -244,7 +252,7 @@ GNOME's screenshot tool.
 - **User-addressed widgets** (server status, email over IMAP/TLS, GitHub,
   Home Assistant, Pi-hole, Syncthing, Plex/Tautulli, Plex Server Load,
   Jellyfin/Emby, Prometheus/Grafana, AI Inference/LiteLLM, Downloads
-  (SABnzbd/qBittorrent)) contact only
+  (SABnzbd/qBittorrent), Media Management (Sonarr/Radarr)) contact only
   the address or account the user configured. Secrets live in
   `~/.local/state/widgetry/credentials.json` (0600) and are withheld if the
   widget's address changes.
@@ -281,7 +289,7 @@ that read like LLM prompts. The author must be able to explain every line.
 Fixed (low-risk):
 
 - `metadata.json` description no longer points at "the Widgetry app";
-  `version` 34, `version-name` "1.13.0".
+  `version` 35, `version-name` "1.14.0".
 - Removed the CLI, the Python editor, packaging, and layout/Conky import; the
   extension is self-contained.
 - Comments in `extension.js`, `lib/approvals.js`, `lib/online.js` no longer

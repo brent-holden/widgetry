@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "family": "arr",
+  "provider": "Sonarr v4 and Radarr v5 API v3 (GET /api/v3/queue, /api/v3/calendar, /api/v3/health; X-Api-Key header)",
+  "provenance": {
+    "kind": "synthetic",
+    "source": "Response shapes from the Servarr API v3 OpenAPI documents (sonarr.tv/docs/api, radarr.video/docs/api): paged QueueResource {page,pageSize,totalRecords,records} with status, trackedDownloadStatus, trackedDownloadState, statusMessages, errorMessage, size, sizeleft, timeleft (.NET TimeSpan), estimatedCompletionTime; Sonarr EpisodeResource calendar entries with airDateUtc, hasFile, and series (includeSeries=true); Radarr MovieResource calendar entries with inCinemas, digitalRelease, physicalRelease; HealthResource {source,type,message,wikiUrl}; 401 for a missing or wrong X-Api-Key. Ports follow the local nomad-mediaserver-packs repo (packs/sonarr/README.md: :8989; packs/radarr/README.md: :7878; both run linuxserver images, Sonarr v4 and Radarr v5).",
+    "date": "2026-12-28",
+    "notes": "Titles, ids, sizes, and release names are invented. Calendar dates assume a test clock of 2026-12-28 local time. Addresses use 127.0.0.1, TEST-NET-1 (192.0.2.0/24), or example.test. No real API keys. Live validation against the user's Sonarr and Radarr is deferred and is not claimed by these fixtures."
+  },
+  "files": {
+    "responses.json": "Keyed {path, status, body[, headers]} replies. Sonarr: queue with downloading, import-blocked warning, failed (errorMessage), queued, paused, and import-pending records and totalRecords larger than the page; empty queue; calendar with a downloaded, a TBA-titled, a missing-series, and an out-of-window episode; empty calendar; healthy (empty) and mixed error/warning/notice health. Radarr: queue with downloading (d.hh:mm:ss timeleft), delay, and download-client-unavailable records; the legacy unpaged array; calendar with a digital release in the window, a cinema release, and an already-downloaded physical release; healthy health. Failures: 401 empty and JSON, an HTML page (wrong URL base), 404, 500, calendar 500, malformed health.",
+    "configs.json": "Option sets: no servers; Sonarr plus a named Radarr; a Sonarr line without an id (default id) and a trailing slash; an HTTPS URL base with a disabled Radarr; all servers disabled; two lines sharing one id; invalid lines (unsupported kind, userinfo, query, bad id, not JSON)."
+  }
+}
