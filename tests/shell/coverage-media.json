@@ -84,6 +84,23 @@
     "username": "",
     "count": 5
    }
+  },
+  {
+   "id": "cov-arr",
+   "type": "arr",
+   "title": "Media Management",
+   "monitor": 0,
+   "anchor": "top-left",
+   "x": 16,
+   "y": 256,
+   "width": 250,
+   "refresh": 60,
+   "enabled": true,
+   "options": {
+    "services": [],
+    "days": 7,
+    "count": 6
+   }
   }
  ]
 }

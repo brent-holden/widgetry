@@ -443,15 +443,166 @@ export function parseCheckRecord(line) {
     return readCheck(line).record ?? null;
 }
 
+// -- Service records with per-record secrets ---------------------------------
+//
+// A service record names one self-hosted service (for example a Sonarr or
+// Radarr instance) with its own address and its own secret. The record has a
+// stable `id`; the secret is stored by lib/credentials.js under the widget
+// id with the name `<secret name>:<record id>` (for example
+// `api_key:sonarr`) and is bound to that record's kind and address, so
+// editing one record's address withholds only that record's secret, and
+// removing or reordering other lines never moves a secret to another
+// service. The id is optional when a line is written by hand: it then
+// defaults to `<kind>-<hash of the address>`, and the editor writes that
+// default into the line so it stays stable when the address is edited.
+
+export const RECORD_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+// Kinds accepted in a `services` record and their display names. Phase 9c
+// adds Lidarr and Prowlarr here.
+export const SERVICE_KINDS = {
+    sonarr: 'Sonarr',
+    radarr: 'Radarr',
+};
+// How the editor and the runtime find a service record's secret.
+export const SERVICE_SECRET = {name: 'api_key', label: 'API key', bind: ['kind', 'url']};
+
+// FNV-1a (32-bit) as 8 hex digits: a short, deterministic default id. It is
+// an identifier, not a secret or a security boundary.
+function shortHash(text) {
+    let hash = 0x811c9dc5;
+    for (const byte of new TextEncoder().encode(String(text))) {
+        hash ^= byte;
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+}
+
+export function defaultRecordId(kind, url) {
+    return `${kind}-${shortHash(url)}`;
+}
+
+// The credentials.js name of a record's secret.
+export function recordSecretName(name, id) {
+    return `${name}:${id}`;
+}
+
+// The value a record's secret is bound to: the listed record fields joined
+// with "|", like the `bind` of an ordinary secret row.
+export function recordSecretBound(record, bind) {
+    return bind.map(key => String(record?.[key] ?? '')).join('|');
+}
+
+// An http(s) service root without user name, password, query, or fragment.
+// Trailing slashes are dropped so "http://h:8989/" and "http://h:8989"
+// are the same service (and the same secret binding).
+function serviceUrl(value) {
+    const text = typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+    if (!URL_PATTERN.test(text) || /[?#]/.test(text))
+        return '';
+    const authority = /^https?:\/\/([^/]*)/.exec(text)?.[1] ?? '';
+    return authority && !authority.includes('@') ? text : '';
+}
+
+function readService(line) {
+    const parsed = parseObject(line);
+    if (parsed.error)
+        return parsed;
+    const value = parsed.value;
+    const unknown = unknownField(value, ['id', 'kind', 'url', 'name', 'enabled']);
+    if (unknown)
+        return {error: unknown};
+    const kind = typeof value.kind === 'string' ? value.kind.trim().toLowerCase() : '';
+    if (!Object.hasOwn(SERVICE_KINDS, kind))
+        return {error: `kind must be one of ${Object.keys(SERVICE_KINDS).join(', ')}`};
+    const url = serviceUrl(value.url);
+    if (!url)
+        return {error: 'url must be an http(s) address without a user name, query, or #'};
+    let id;
+    const explicit = value.id !== undefined && value.id !== null && value.id !== '';
+    if (explicit) {
+        if (typeof value.id !== 'string' || !RECORD_ID_PATTERN.test(value.id))
+            return {error: 'id must be 1-32 lower-case letters, digits, "-" or "_"'};
+        id = value.id;
+    } else {
+        id = defaultRecordId(kind, url);
+    }
+    let name = SERVICE_KINDS[kind];
+    if (value.name !== undefined && value.name !== null && value.name !== '') {
+        const text = cleanText(value.name, 40);
+        if (!text)
+            return {error: 'name must be 1-40 printable characters'};
+        name = text;
+    }
+    if (value.enabled !== undefined && typeof value.enabled !== 'boolean')
+        return {error: 'enabled must be true or false'};
+    return {record: {id, kind, url, name, enabled: value.enabled !== false}, explicitId: explicit};
+}
+
+export function validateServiceRecord(line) {
+    return readService(line).error ?? null;
+}
+
+export function parseServiceRecord(line) {
+    return readService(line).record ?? null;
+}
+
+// The line with its default id written in, or null when the line is
+// invalid or already names an id. The editor uses this so an id never
+// changes after the line was first saved. The id is only inserted before
+// the closing brace: everything the user typed (spacing included) stays
+// where it was, so the editor can insert the text without moving the
+// cursor. An empty or null id value is replaced in place by JSON
+// re-serialization as a fallback (rare: only hand-written "id":"").
+export function withServiceId(line) {
+    const read = readService(line);
+    if (!read.record || read.explicitId)
+        return null;
+    const text = line.trimEnd();
+    const value = JSON.parse(text);
+    if (!Object.hasOwn(value, 'id') && text.endsWith('}')) {
+        const close = text.length - 1;
+        return `${text.slice(0, close)},"id":${JSON.stringify(read.record.id)}}`;
+    }
+    value.id = read.record.id;
+    return JSON.stringify(value);
+}
+
+// Problems that span lines: two records with the same id would share one
+// secret. Returns [{index, error}] for every repeated line after the first.
+function serviceListProblems(lines) {
+    const seen = new Map();
+    const problems = [];
+    (Array.isArray(lines) ? lines : []).forEach((line, index) => {
+        const record = parseServiceRecord(line);
+        if (!record)
+            return;
+        if (seen.has(record.id)) {
+            problems.push({
+                index,
+                error: `has the same id "${record.id}" as line ${seen.get(record.id) + 1}; ` +
+                    'give each service its own "id"',
+            });
+        } else {
+            seen.set(record.id, index);
+        }
+    });
+    return problems;
+}
+
 export function parseRecords(lines, parser) {
     return (Array.isArray(lines) ? lines : [])
         .map(line => parser(line))
         .filter(Boolean);
 }
 
-// key -> {max, validate, parse}. config.js uses this map for both lenient
-// normalization and strict validation; prefs/forms.js uses validate to mark
-// bad lines in the record editor.
+// key -> {max, validate, parse[, listProblems, fill, secret]}. config.js uses
+// this map for both lenient normalization and strict validation;
+// prefs/forms.js uses validate to mark bad lines in the record editor.
+// Optional fields: listProblems(lines) -> [{index, error}] for problems that
+// span lines (lenient normalization drops those lines, strict validation
+// rejects them); fill(line) -> the line with defaults the editor should
+// persist (or null); secret {name, label, bind} gives every valid record its
+// own secret (see recordSecretName/recordSecretBound).
 export const RECORD_OPTIONS = {
     events: {
         max: MAX_RECORD_ITEMS,
@@ -477,5 +628,13 @@ export const RECORD_OPTIONS = {
         max: 12,
         validate: validateCheckRecord,
         parse: parseCheckRecord,
+    },
+    services: {
+        max: 8,
+        validate: validateServiceRecord,
+        parse: parseServiceRecord,
+        listProblems: serviceListProblems,
+        fill: withServiceId,
+        secret: SERVICE_SECRET,
     },
 };

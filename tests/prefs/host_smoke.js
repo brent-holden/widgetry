@@ -1330,6 +1330,59 @@ async function networkInterfaces(dialog, editor) {
     steps.push('network-interfaces');
 }
 
+// The *arr services editor (phase 9b): a valid line gets a stable "id"
+// inserted before its closing brace without moving the cursor, so Enter
+// after the fill starts a new line instead of splitting the JSON; each valid
+// line gets its own API key row, stored as api_key:<id> and bound to that
+// line's kind and address, never in config.json.
+async function recordSecrets(dialog, editor) {
+    const id = editor.addWidget('arr');
+    check(id, 'could not add the media management card');
+    const page = editor.openEditor(id);
+    await until(() => page.get_mapped());
+    const view = descendants(editor.editing.groups, child => child instanceof Gtk.TextView)[0];
+    check(view, 'the media management editor has no servers list');
+    const buffer = view.get_buffer();
+    const text = () => buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), false);
+    buffer.set_text('{"kind": "sonarr", "url": "http://192.0.2.30:8989"}', -1);
+    buffer.place_cursor(buffer.get_end_iter());
+    check(await until(() => /"id":"sonarr-[0-9a-f]{8}"\}$/.test(text()), 3000),
+        `no id was filled in: ${JSON.stringify(text())}`);
+    check(text().startsWith('{"kind": "sonarr", "url": "http://192.0.2.30:8989"'),
+        `the fill rewrote what was typed: ${JSON.stringify(text())}`);
+    const cursor = buffer.get_iter_at_mark(buffer.get_insert());
+    check(cursor.ends_line(), `the cursor moved off the end of the line (offset ${cursor.get_line_offset()})`);
+    buffer.insert_at_cursor('\n{"kind":"radarr","url":"http://192.0.2.30:7878","name":"Movies"}', -1);
+    await landed('two services', () => (onDisk(id)?.options.services ?? []).length === 2 &&
+        onDisk(id).options.services.every(line => /"id":"/.test(line)), 3000);
+    const lines = onDisk(id)?.options.services ?? [];
+    check(lines.every(line => { try { return Boolean(JSON.parse(line).url); } catch (_e) { return false; } }),
+        `a saved line is not valid JSON: ${JSON.stringify(lines)}`);
+    const keyRow = () => rowTitled(editor.editing.groups, Adw.PasswordEntryRow, 'Movies API key');
+    check(await until(() => keyRow() && rowTitled(editor.editing.groups, Adw.PasswordEntryRow, 'Sonarr API key'), 2000),
+        'no per-server API key rows');
+    const radarrId = JSON.parse(lines[1] ?? '{}').id;
+    const row = keyRow();
+    if (row && radarrId) {
+        row.set_text('radarr-test-key');
+        row.emit('apply');
+        check(await until(() => rowTitled(editor.editing.groups, Adw.PasswordEntryRow,
+            'Movies API key (saved)') !== null),
+            'the API key row is not marked saved');
+        const credentials = GLib.build_filenamev([GLib.get_user_state_dir(), 'widgetry', 'credentials.json']);
+        const [, bytes] = GLib.file_get_contents(credentials);
+        const entry = JSON.parse(new TextDecoder().decode(bytes)).widgets?.[id]?.[`api_key:${radarrId}`];
+        check(entry?.value === 'radarr-test-key' && entry?.bound === 'radarr|http://192.0.2.30:7878',
+            `the API key was not stored per server: ${JSON.stringify(entry && {bound: entry.bound})}`);
+        check(!readText().includes('radarr-test-key'), 'the API key reached config.json');
+    }
+    dialog.pop_subpage();
+    await until(() => !page.get_mapped());
+    editor.removeWidget(id);
+    await landed('media management removed', config => !config.widgets.some(widget => widget.id === id), 1000);
+    steps.push('record-secrets');
+}
+
 async function zonesAndHosts(dialog, editor) {
     await until(() => editor.zones.length > 0);
     const id = editor.addWidget('world_clock');
@@ -1866,6 +1919,7 @@ async function main() {
             await listOps(dialog, editor);
             await networkInterfaces(dialog, editor);
             await zonesAndHosts(dialog, editor);
+            await recordSecrets(dialog, editor);
             await aboutWindow(dialog, editor);
             await everyType(dialog, editor);
             await transitLookup(dialog, editor);

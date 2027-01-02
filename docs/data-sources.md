@@ -46,6 +46,7 @@ the online and account widgets below is read on this computer.
 | Plex Server Load | The same Plex `/status/sessions` or Tautulli activity API as the Plex card; optionally your Prometheus `/api/v1/query` for host checks | Your Plex token or Tautulli API key, to the configured server only (as for the Plex card). Optional PromQL host checks, to your Prometheus only |
 | AI Inference | Your vLLM or llama-server `/health`, `/v1/models`, and `/metrics`; optionally LiteLLM's public `/health/readiness` (or `/health/liveliness`) and your Prometheus `/api/v1/query` | An optional backend API key, to the configured backend only, in the `Authorization` header (only for `/v1/models` and `/metrics`). No prompts or completions are ever sent. Optional PromQL checks, to your Prometheus only |
 | Downloads | Your SABnzbd API (`mode=queue`, `mode=history`), or your qBittorrent Web UI API (`/api/v2/auth/login`, `/api/v2/transfer/info`, `/api/v2/torrents/info`) | Your SABnzbd API key, or your qBittorrent user name and password, to the configured client only. SABnzbd requires `apikey` in the API query, which is redacted from diagnostics; the qBittorrent session cookie is kept only in memory |
+| Media Management | Your Sonarr and Radarr API v3: `/api/v3/queue`, `/api/v3/calendar`, `/api/v3/health` | Each server's own API key, to that server only, in the `X-Api-Key` header |
 | Tasks | The todo.txt file you choose | No |
 | Backup Status | Déjà Dup's settings, or a stamp file's change time | No |
 | Focus Timer | Kept by the desktop in `$XDG_RUNTIME_DIR/widgetry/pomodoro.json` (gone at logout) so Settings can show it | No |
@@ -237,11 +238,12 @@ Tautulli. It is read-only: it never controls playback.
   bounded to 40 files and 32 MiB, and missing/pruned files are fetched again.
   Clicking the card or a session opens Plex Web's Activity view, or Tautulli's
   Home/Activity page, in your browser.
-- **Live validation is still required.** The parsers and states are
-  fixture-tested, but the release has not been exercised against a live Plex
-  or Tautulli server from this environment. Validate your server URL,
-  token/API-key permissions, session labels, posters, and click targets before
-  relying on it; the Asana task stays open for that checklist.
+- **Live validation remains a manual residual.** The parsers and states are
+  fixture-tested, and the implementation is complete and released (v1.8.0).
+  The owner's reconciliation decision closes the Asana task; the live
+  checklist in [manual-tests.md](manual-tests.md) remains as residual
+  validation. Validate your server URL, token/API-key permissions, session
+  labels, posters, and click targets before relying on it.
 
 ### Jellyfin / Emby activity
 
@@ -272,12 +274,13 @@ read-only: it never controls playback.
   `$XDG_CACHE_HOME/widgetry/posters` with hashed names, bounded to 40 files
   and 32 MiB. Clicking the card or a session opens the Jellyfin web client
   (`#!/home`) or Emby web client (`#!/home.html`) in your browser.
-- **Live validation is still required.** The parsers and states are
-  fixture-tested against Jellyfin and Emby response shapes, but the release has
-  not been exercised against a live Jellyfin or Emby server from this
-  environment. Validate your server URL, API-key permissions, session labels,
-  posters, and web-client links before relying on it; the Asana task stays open
-  for that checklist.
+- **Live validation remains a manual residual.** The parsers and states are
+  fixture-tested against Jellyfin and Emby response shapes, and the
+  implementation is complete and released (v1.9.0). The owner's
+  reconciliation decision closes the Asana task; the live checklist in
+  [manual-tests.md](manual-tests.md) remains as residual validation. Validate
+  your server URL, API-key permissions, session labels, posters, and
+  web-client links before relying on it.
 
 ### Prometheus / Grafana monitoring
 
@@ -380,8 +383,9 @@ Notes on the examples:
 - **Live validation is still required.** URL building, response parsing,
   thresholds, alert counting, stale handling, and history are fixture-tested,
   but the card has not been exercised against your live Prometheus or Grafana
-  from this environment. The Asana task stays open until the checklist in
-  [manual-tests.md](manual-tests.md) has been run.
+  from this environment. The owner's reconciliation decision keeps the Asana
+  task open until the checklist in [manual-tests.md](manual-tests.md) has been
+  run, including verification of the example metric names above.
 
 ### Plex server load
 
@@ -466,8 +470,9 @@ a live server**; check each query in the Prometheus graph page first.
   formatting, thresholds, history, stale handling, and the Plex-only and
   Plex+Prometheus paths are fixture-tested, but the card has not been run
   against a live Plex, Tautulli, Prometheus, or Grafana from this environment.
-  The Asana task stays open until the checklist in
-  [manual-tests.md](manual-tests.md) has been run.
+  The owner's reconciliation decision keeps the Asana task open until the
+  checklist in [manual-tests.md](manual-tests.md) has been run, including
+  verification of the example host metric names above.
 
 ### AI inference server status
 
@@ -578,11 +583,13 @@ Both backends there run with `--api-key no-key-required`; enter that value as
 the backend API key so the model list and llama-server's metrics are readable.
 llama-server there runs with `--metrics`; vLLM always serves `/metrics`.
 
-- **Live validation is still required.** Both backends' health, model-list,
-  and metrics shapes, the startup and outage states, and the LiteLLM failure
-  states are fixture-tested, but the card has not been run against the live
-  ai-deployment services from this environment. The Asana task stays open
-  until the checklist in [manual-tests.md](manual-tests.md) has been run.
+- **Live validation remains a manual residual.** Both backends' health,
+  model-list, and metrics shapes, the startup and outage states, and the
+  LiteLLM failure states are fixture-tested, and the implementation is
+  complete and released (v1.12.0). The owner's reconciliation decision closes
+  the Asana task; the live checklist in [manual-tests.md](manual-tests.md)
+  remains as residual validation. The card has not been run against the live
+  ai-deployment services from this environment.
 
 ### Download clients (SABnzbd and qBittorrent)
 
@@ -653,10 +660,90 @@ removes, or reprioritizes anything. Transmission is not supported yet.
   HTTPS-to-HTTP redirects), HTTP is used only for an `http://` address you
   entered, and HTTPS certificates are always verified. Addresses with a user
   name, password, query, or `#` part are refused and never contacted.
-- **Live validation is still required.** The parsers, states, sign-in flow,
-  and redaction are fixture-tested, but the card has not been run against a
-  live SABnzbd or qBittorrent from this environment. The Asana task stays open
-  until the checklist in [manual-tests.md](manual-tests.md) has been run.
+- **Live validation remains a manual residual.** The parsers, states,
+  sign-in flow, and redaction are fixture-tested, and the implementation is
+  complete and released (v1.13.0). The owner's reconciliation decision closes
+  the Asana task; the live checklist in [manual-tests.md](manual-tests.md)
+  remains as residual validation. The card has not been run against a live
+  SABnzbd or qBittorrent from this environment.
+
+### Media management (Sonarr and Radarr)
+
+The Media Management card combines one or more Sonarr and Radarr servers:
+their download queues, what is coming up, and their health warnings. It is
+read-only: it never searches, grabs, removes, blocklists, or changes anything.
+It is the *arr view of wanted and queued media; the Downloads card is the
+download-client view. Lidarr and Prowlarr are planned for the same card.
+
+- **Supported versions and permissions.** Sonarr v4 (and v3) and Radarr v5
+  (and v3/v4), all through API v3: `GET /api/v3/queue`, `/api/v3/calendar`,
+  and `/api/v3/health`. Sonarr and Radarr have a single API key per server
+  with full access; there is no read-only key, so treat it like a password.
+  The card only reads.
+- **Setup.** Add one line per server in **Servers**, for example
+  `{"kind":"sonarr","url":"http://192.0.2.30:8989"}` and
+  `{"kind":"radarr","url":"http://192.0.2.30:7878","name":"Movies"}`. Include
+  any URL base (`https://media.example.test/sonarr`). `name` is optional (the
+  default is the app name), and `"enabled":false` pauses a server without
+  deleting it or its key. Up to 8 servers. In the nomad-mediaserver-packs
+  layout Sonarr listens on 8989 and Radarr on 7878.
+- **Per-server API keys.** When a line is valid, Widgetry adds a stable
+  `"id"` at the end of it, leaving your text and cursor where they were (the
+  default is the kind plus a short hash of the address, for example
+  `sonarr-1ad8653a`; you may choose your own, 1-32 characters starting
+  with a lower-case letter or digit, then lower-case letters, digits, `-`
+  or `_`), and shows a password row for that server below the
+  list. Paste the key from Settings → General → Security → API Key. Each
+  key is stored in `~/.local/state/widgetry/credentials.json` (mode 0600) as
+  `api_key:<id>`, bound to that line's kind and exact address, never in
+  `config.json`, logs, cache names, or card data. Editing a server's address
+  or kind withholds its key (enter it again for the new address); reordering,
+  adding, or removing other lines does not move a key to another server. Two
+  lines with the same id are refused. Keys are sent only in the `X-Api-Key`
+  header, never in a URL, and only to their own server. Keys of removed lines
+  stay in the credentials file, unused, until the card is deleted.
+- **What it shows.** The headline is the total queue length across servers
+  (or "Queue empty"); the detail line counts downloads in progress, upcoming
+  items, health errors and warnings, unavailable servers, and stale data.
+  Rows, in order: a row per server that cannot be read (with the reason),
+  up to two health errors/warnings per server (notices are ignored), queue
+  items (failed and warning first, then downloading with progress, size left,
+  and time left, importing, queued, paused), then upcoming episodes and
+  movies. **Rows to show** (1-10) covers all of these: problem and health
+  rows take at most half of it when there is queue or calendar content (the
+  rest collapse into one "N more issues" row; the headline still counts
+  them all), and the remainder is shared between the queue and the calendar
+  so neither hides the other. Upcoming covers monitored items in a local
+  window of **Upcoming days** (1-31) days starting at midnight today (so 7
+  means today plus the next six days): Sonarr episodes at their local air
+  time ("Today 21:00"), Radarr movies on the date of the earliest
+  cinema, digital, or physical release in that window (Radarr is asked for
+  one extra day on each side, because it stores release dates as midnight
+  UTC, and the reply is cut to your local dates). Items already downloaded
+  are marked, and items from before today are never shown, even from data
+  kept across midnight.
+- **Refresh and failures.** The refresh interval is clamped to 30-3600
+  seconds (default 60 s); each poll makes three requests per server (the
+  queue first; calendar and health only after the queue answered). Every
+  server has its own cache entry, keyed by card, server id, kind, and
+  fingerprints of the address and key, so one unreachable or misconfigured
+  server never blanks the others. A transient failure keeps that server's
+  last good data, marked stale, for up to ten minutes (or three refresh
+  intervals, if longer); a rejected key (401), a missing key, "not found"
+  (usually a wrong URL base), or a blocked redirect is shown at once. A
+  failed calendar or health request keeps the queue and the last good
+  calendar/health.
+- **Clicks and network rules.** Queue rows open the server's Activity →
+  Queue, upcoming rows its Calendar, health rows System → Status, and a
+  failing server's row its web UI. Every request is pinned to that server's
+  host (no cross-host or HTTPS-to-HTTP redirects), HTTP is used only for an
+  `http://` address you entered, and HTTPS certificates are always verified.
+  Addresses with a user name, password, query, or `#` part are refused.
+- **Live validation is still required.** The parsers, states, per-server
+  keys, and isolation are fixture-tested, but the card has not been run
+  against a live Sonarr or Radarr from this environment. The Asana task
+  stays open until the checklist in [manual-tests.md](manual-tests.md) has
+  been run (and Lidarr/Prowlarr are added and validated).
 
 ### Local countdowns and collection schedules
 

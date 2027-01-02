@@ -221,6 +221,12 @@ export const WIDGET_DEFAULTS = {
             download_client: 'sabnzbd', url: 'http://127.0.0.1:8080', username: '', count: 5,
         },
     },
+    arr: {
+        title: 'Media Management',
+        // The fetcher clamps the effective poll to 30-3600 seconds.
+        refresh: 60,
+        options: {services: [], days: 7, count: 6},
+    },
 };
 
 // String-list options and their item patterns (model.py _LIST_OPTIONS).
@@ -318,7 +324,7 @@ export const WIDGET_TYPES = [
     'syncthing', 'email', 'packages', 'tasks', 'backup', 'pomodoro',
     'clipboard', 'photo', 'plugin', 'radar', 'alerts', 'tides',
     'countdown', 'trash', 'domains', 'plex', 'jellyfin', 'prometheus',
-    'plex_load', 'inference', 'downloads',
+    'plex_load', 'inference', 'downloads', 'arr',
 ];
 const THEMES = ['auto', 'light', 'dark', 'transparent'];
 export const ACCENTS = ['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'purple'];
@@ -419,7 +425,15 @@ function normalizeWidget(raw) {
             else
                 invalid.push(item);
         }
-        options[key] = valid.slice(0, spec.max);
+        // Problems that span lines (for example two services sharing one
+        // id, and so one secret) drop the later line, never the first.
+        const repeated = new Set((spec.listProblems?.(valid) ?? []).map(problem => problem.index));
+        const kept = valid.filter((item, index) => {
+            if (repeated.has(index))
+                invalid.push(item);
+            return !repeated.has(index);
+        });
+        options[key] = kept.slice(0, spec.max);
         if (invalid.length)
             invalidRecords[key] = invalid;
     }
@@ -779,6 +793,9 @@ function validateOptions(type, raw, zoneExists) {
                 if (problem)
                     throw new Invalid(`${key} line ${index + 1}: ${problem}`);
             }
+            const [repeated] = spec.listProblems?.(value) ?? [];
+            if (repeated)
+                throw new Invalid(`${key} line ${repeated.index + 1}: ${repeated.error}`);
             result[key] = [...value];
         } else if (Object.hasOwn(LIST_OPTIONS, key)) {
             const [pattern, what] = LIST_OPTIONS[key];

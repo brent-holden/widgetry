@@ -14,7 +14,9 @@
 // `lookup` metadata (for example NOAA tides); it sets no option. hidden rows
 // are options the editor does not show. records is a JSON-per-line list
 // validated by config.js RECORD_OPTIONS; the editor reports bad lines instead
-// of saving them.
+// of saving them. A record option whose RECORD_OPTIONS entry has `secret`
+// (for example `services`) also gets one generated password row per valid
+// record, stored as `<secret name>:<record id>` and bound to that record.
 
 import {NOAA_STATION_LOOKUP} from './tides.js';
 
@@ -85,6 +87,8 @@ export const WIDGET_TYPES = {
         'utilities-system-monitor-symbolic'],
     downloads: ['Downloads', 'SABnzbd or qBittorrent speed, queue, and recent failures',
         'folder-download-symbolic'],
+    arr: ['Media Management', 'Sonarr and Radarr queue, upcoming episodes and movies, and health',
+        'video-x-generic-symbolic'],
 };
 
 const TIME_FORMATS = [['auto', 'Automatic'], ['12-hour', '12-hour'], ['24-hour', '24-hour']];
@@ -628,6 +632,26 @@ export const OPTION_SPEC = {
             {key: 'token', keys: [], kind: 'secret', label: 'SABnzbd API key / qBittorrent password',
                 bind: ['download_client', 'url']},
             {key: 'count', kind: 'int', label: 'Downloads to show', min: 1, max: 10},
+        ],
+    },
+    arr: {
+        description: 'Shows the download queue, upcoming episodes and movies, and health ' +
+            'warnings from one or more Sonarr and Radarr servers (Sonarr v3/v4, Radarr ' +
+            'v3/v4/v5; API v3). ' +
+            'Read-only: nothing is searched, grabbed, or removed. Add one line per server; ' +
+            'each gets its own API key row below once the line is valid (Settings > ' +
+            'General > Security in Sonarr or Radarr). Keys are sent only in an X-Api-Key ' +
+            'header to the address of their own line, are kept in ~/.local/state/widgetry, ' +
+            'and are never written to config.json or logs. Widgetry adds an "id" to each ' +
+            'line so its key stays with it. One unreachable server never blanks the card. ' +
+            'HTTPS certificates are always verified.',
+        rows: [
+            {key: 'services', kind: 'records', label: 'Servers (JSON, one per line)',
+                hint: '{"kind":"sonarr","url":"http://127.0.0.1:8989"}  or  ' +
+                    '{"kind":"radarr","url":"http://127.0.0.1:7878","name":"Movies"}; ' +
+                    'add "enabled":false to pause one'},
+            {key: 'days', kind: 'int', label: 'Upcoming days', min: 1, max: 31},
+            {key: 'count', kind: 'int', label: 'Rows to show', min: 1, max: 10},
         ],
     },
     command: {

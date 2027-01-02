@@ -6,6 +6,7 @@
 import Adw from 'gi://Adw';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk?version=4.0';
+import Pango from 'gi://Pango';
 import PangoCairo from 'gi://PangoCairo';
 
 import {approve, isApproved} from '../lib/approvals.js';
@@ -15,7 +16,7 @@ import {
 import {hasSecret, putSecret} from '../lib/credentials.js';
 import {OPTION_SPEC} from '../lib/optionspec.js';
 import {effectiveSettings, formatArgv, listPluginsSync, textSettingOk} from '../lib/plugins.js';
-import {RECORD_OPTIONS} from '../lib/records.js';
+import {RECORD_OPTIONS, parseRecords, recordSecretBound, recordSecretName} from '../lib/records.js';
 import {readTextAsync} from '../lib/io.js';
 import {formatFixed, parseNetworkInterfaces} from '../lib/stats.js';
 import {ops} from '../lib/store.js';
@@ -478,16 +479,21 @@ export function optionsGroup(widget, ctx) {
                     css_classes: ['caption', 'dim-label'],
                 })
                 : null;
+            // Records with their own secret get one password row each.
+            const secrets = spec.secret ? recordSecretRows(widget, row.key, spec, ctx) : null;
+            secrets?.render(options[row.key] || []);
             buffer.connect('changed', () => ctx.later(`${id}:${row.key}`, () => {
                 const rawLines = buffer.get_text(
                     buffer.get_start_iter(), buffer.get_end_iter(), false).split('\n');
                 const lines = [];
+                const numbers = []; // original line number of each kept line
                 const problems = [];
                 rawLines.forEach((raw, index) => {
                     const line = raw.trim();
                     if (!line)
                         return; // keep the original line number for errors
                     lines.push(line);
+                    numbers.push(index);
                     const problem = spec.validate(line);
                     if (problem)
                         problems.push(`Line ${index + 1}: ${problem}`);
@@ -496,6 +502,10 @@ export function optionsGroup(widget, ctx) {
                     error.set_text(`At most ${spec.max} lines`);
                     return;
                 }
+                if (!problems.length) {
+                    for (const {index, error: problem} of spec.listProblems?.(lines) ?? [])
+                        problems.push(`Line ${numbers[index] + 1}: ${problem}`);
+                }
                 if (problems.length) {
                     // Keep the last valid configuration; the text stays in
                     // the editor so the user can correct it.
@@ -503,8 +513,21 @@ export function optionsGroup(widget, ctx) {
                     return;
                 }
                 error.set_text('');
+                // Write defaults the record must keep (a service's id) into
+                // the text, so the saved line and the editor agree and the id
+                // survives a later address edit.
+                if (spec.fill) {
+                    lines.forEach((line, index) => {
+                        const replacement = spec.fill(line);
+                        if (replacement === null || replacement === line)
+                            return;
+                        lines[index] = replacement;
+                        fillLine(buffer, numbers[index], rawLines[numbers[index]], line, replacement);
+                    });
+                }
                 if (JSON.stringify(lines) !== JSON.stringify(ctx.current(id)?.options[row.key]))
                     setOption(row.key, lines);
+                secrets?.render(ctx.current(id)?.options[row.key] ?? lines);
             }));
             const box = new Gtk.Box({orientation: Gtk.Orientation.VERTICAL, spacing: 6});
             box.append(label);
@@ -512,6 +535,8 @@ export function optionsGroup(widget, ctx) {
                 box.append(hint);
             box.append(new Gtk.Frame({child: view}));
             box.append(error);
+            if (secrets)
+                box.append(secrets.widget);
             result.add(box);
             break;
         }
@@ -835,6 +860,113 @@ function secretRow(row, widget, ctx) {
     });
     update();
     return entry;
+}
+
+// Writes a filled-in record line into the editor without disturbing the
+// user. `raw` is the buffer line, `line` its trimmed text, `replacement` the
+// filled text. When the fill only inserts text (a service id before the
+// closing brace), just that text is inserted: GTK keeps the cursor on the
+// same character, so typing or pressing Enter continues where the user was.
+// Any other change replaces the line and puts a cursor that was on it at
+// the end of the line.
+function fillLine(buffer, lineNumber, raw, line, replacement) {
+    const chars = text => [...text].length;
+    let prefix = 0;
+    while (prefix < line.length && line[prefix] === replacement[prefix])
+        prefix++;
+    const inserted = replacement.length - line.length;
+    const leading = raw.length - raw.trimStart().length;
+    if (inserted > 0 && replacement.slice(prefix + inserted) === line.slice(prefix)) {
+        const [, at] = buffer.get_iter_at_line_offset(lineNumber,
+            chars(raw.slice(0, leading + prefix)));
+        buffer.insert(at, replacement.slice(prefix, prefix + inserted), -1);
+        return;
+    }
+    const cursorLine = buffer.get_iter_at_mark(buffer.get_insert()).get_line();
+    const [, start] = buffer.get_iter_at_line_offset(lineNumber, 0);
+    const end = start.copy();
+    if (!end.ends_line())
+        end.forward_to_line_end();
+    buffer.delete(start, end);
+    const [, at] = buffer.get_iter_at_line_offset(lineNumber, 0);
+    buffer.insert(at, replacement, -1);
+    if (cursorLine === lineNumber) {
+        const [, lineEnd] = buffer.get_iter_at_line_offset(lineNumber, 0);
+        if (!lineEnd.ends_line())
+            lineEnd.forward_to_line_end();
+        buffer.place_cursor(lineEnd);
+    }
+}
+
+// One password row per valid record of a record option whose spec has a
+// `secret` ({name, label, bind}). A record's secret is stored as
+// `<name>:<record id>` and bound to that record's own fields, so it is only
+// ever sent to the address on its own line. Rows are rebuilt only when the
+// set of records (id, name, binding) changes, not on every keystroke.
+function recordSecretRows(widget, key, spec, ctx) {
+    const {name, label, bind} = spec.secret;
+    const list = new Gtk.ListBox({
+        selection_mode: Gtk.SelectionMode.NONE,
+        css_classes: ['boxed-list'],
+        margin_top: 6,
+    });
+    list.set_visible(false);
+    const recordFor = recordId => parseRecords(ctx.current(widget.id)?.options[key] ?? [], spec.parse)
+        .find(record => record.id === recordId) ?? null;
+    let signature = null;
+    const render = lines => {
+        const records = parseRecords(lines, spec.parse).slice(0, spec.max);
+        const next = JSON.stringify(records.map(record =>
+            [record.id, record.name, recordSecretBound(record, bind)]));
+        if (next === signature)
+            return;
+        signature = next;
+        for (let child = list.get_first_child(); child; child = list.get_first_child())
+            list.remove(child);
+        for (const record of records) {
+            const title = `${record.name} ${label}`;
+            const entry = new Adw.PasswordEntryRow({show_apply_button: true, use_markup: false});
+            // Two servers of one kind share a default name; the address on
+            // the row keeps their key rows distinguishable. The title is
+            // left alone so title-based lookups keep working.
+            entry.add_suffix(new Gtk.Label({
+                label: record.url.replace(/^https?:\/\//, ''),
+                css_classes: ['caption', 'dim-label'],
+                ellipsize: Pango.EllipsizeMode.END,
+                max_width_chars: 28,
+                valign: Gtk.Align.CENTER,
+                tooltip_text: record.url,
+            }));
+            const secretName = recordSecretName(name, record.id);
+            const update = () => {
+                const current = recordFor(record.id) ?? record;
+                entry.set_title(hasSecret(widget.id, secretName, recordSecretBound(current, bind))
+                    ? `${title} (saved)` : title);
+            };
+            entry.connect('apply', () => {
+                // The binding comes from the saved line, so a key entered
+                // just after an address edit is tied to the new address.
+                const current = recordFor(record.id);
+                if (!current) {
+                    ctx.toast('Fix the lines above first');
+                    return;
+                }
+                const value = entry.get_text();
+                if (!putSecret(widget.id, secretName, value, recordSecretBound(current, bind))) {
+                    ctx.toast(`Could not save the ${title}`);
+                    return;
+                }
+                entry.set_text('');
+                update();
+                ctx.toast(value ? `${title} saved` : `${title} removed`);
+                ctx.refresh?.();
+            });
+            update();
+            list.append(entry);
+        }
+        list.set_visible(records.length > 0);
+    };
+    return {widget: list, render};
 }
 
 // The current city, and a search row whose results open a chooser. The

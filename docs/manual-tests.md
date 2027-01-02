@@ -380,6 +380,34 @@ any other extension's settings window first (one prefs window per host).
       clicks open the qBittorrent web UI. Stop qBittorrent and confirm the
       SABnzbd card is unaffected. Live validation is deferred until this
       checklist is run against the real service.
+- [ ] Media Management (Sonarr and Radarr): add the card and enter one
+      line per server, for example
+      `{"kind":"sonarr","url":"http://<host>:8989"}` and
+      `{"kind":"radarr","url":"http://<host>:7878"}` (plus any URL base).
+      Confirm Widgetry adds an `"id"` to each line and shows one API key row
+      per server; paste each server's key from Settings → General → Security
+      and confirm the row says "(saved)". Confirm the headline queue count
+      matches the two Activity → Queue pages combined, queue rows show
+      progress, size left, and time left, and a failed or import-blocked
+      item is red/amber with Sonarr's or Radarr's message. Confirm upcoming
+      episodes show their local air time and movies the cinema/digital/
+      physical release date, and items already downloaded are marked.
+      Trigger a health warning (for example disable an indexer's host or
+      remove a root folder) and confirm an amber row that opens System →
+      Status. Click queue, upcoming, and health rows and confirm they open
+      the right page of the right server. Stop Radarr and confirm only its
+      row turns stale, then **Offline**, while Sonarr's data stays. Enter a
+      wrong key for one server and confirm **Key rejected** for that server
+      only. Edit one server's address and confirm its key row loses
+      "(saved)" and nothing is sent to the new address until a key is
+      entered; reorder the lines and confirm both keys still work. Add
+      `"enabled":false` to one line and confirm it is skipped. Check that
+      only `GET /api/v3/queue`, `/api/v3/calendar`, and `/api/v3/health` are
+      requested (server logs or a proxy), the key travels in `X-Api-Key`,
+      and neither key appears in `journalctl --user -b`,
+      `~/.config/widgetry/config.json`, or `~/.cache/widgetry`. Record the
+      Sonarr and Radarr versions tested. Live validation is deferred until
+      this checklist is run against the real services.
 - [ ] Countdown: add events with a title, date, time, optional yearly repeat,
       URL, and per-event notification; verify days/hours count down and the
       row opens the URL; confirm a one-shot event stays visible through its

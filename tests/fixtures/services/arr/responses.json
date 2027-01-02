@@ -1,0 +1,494 @@
+{
+  "sonarr-queue": {
+    "path": "/api/v3/queue",
+    "status": 200,
+    "body": {
+      "page": 1,
+      "pageSize": 50,
+      "sortKey": "timeleft",
+      "sortDirection": "ascending",
+      "totalRecords": 9,
+      "records": [
+        {
+          "id": 101,
+          "seriesId": 11,
+          "episodeId": 1101,
+          "seasonNumber": 2,
+          "series": {
+            "id": 11,
+            "title": "Northern Lights",
+            "titleSlug": "northern-lights"
+          },
+          "episode": {
+            "id": 1101,
+            "seasonNumber": 2,
+            "episodeNumber": 5,
+            "title": "Thaw"
+          },
+          "title": "Northern.Lights.S02E05.1080p.WEB.h264-TEST",
+          "size": 2147483648,
+          "sizeleft": 536870912,
+          "timeleft": "00:12:30",
+          "estimatedCompletionTime": "2026-12-28T15:12:30Z",
+          "status": "downloading",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [],
+          "downloadClient": "SABnzbd",
+          "protocol": "usenet"
+        },
+        {
+          "id": 102,
+          "seriesId": 12,
+          "episodeId": 1201,
+          "seasonNumber": 1,
+          "series": {
+            "id": 12,
+            "title": "Harbor Watch",
+            "titleSlug": "harbor-watch"
+          },
+          "episode": {
+            "id": 1201,
+            "seasonNumber": 1,
+            "episodeNumber": 3,
+            "title": "Low Tide"
+          },
+          "title": "Harbor.Watch.S01E03.720p.HDTV-TEST",
+          "size": 1073741824,
+          "sizeleft": 0,
+          "timeleft": "00:00:00",
+          "status": "completed",
+          "trackedDownloadStatus": "warning",
+          "trackedDownloadState": "importBlocked",
+          "statusMessages": [
+            {
+              "title": "Harbor.Watch.S01E03.720p.HDTV-TEST",
+              "messages": [
+                "Unable to parse episode numbers from file name"
+              ]
+            }
+          ],
+          "downloadClient": "SABnzbd",
+          "protocol": "usenet"
+        },
+        {
+          "id": 103,
+          "seriesId": 13,
+          "episodeId": 1301,
+          "seasonNumber": 4,
+          "series": {
+            "id": 13,
+            "title": "Quiet Orbit",
+            "titleSlug": "quiet-orbit"
+          },
+          "episode": {
+            "id": 1301,
+            "seasonNumber": 4,
+            "episodeNumber": 1,
+            "title": "Launch"
+          },
+          "title": "Quiet.Orbit.S04E01.2160p.WEB-TEST",
+          "size": 8589934592,
+          "sizeleft": 8589934592,
+          "status": "failed",
+          "trackedDownloadStatus": "error",
+          "trackedDownloadState": "failed",
+          "statusMessages": [],
+          "errorMessage": "Download failed: not enough repair blocks",
+          "downloadClient": "SABnzbd",
+          "protocol": "usenet"
+        },
+        {
+          "id": 104,
+          "seriesId": 14,
+          "episodeId": 1401,
+          "seasonNumber": 1,
+          "series": {
+            "id": 14,
+            "title": "Paper Cities",
+            "titleSlug": "paper-cities"
+          },
+          "episode": {
+            "id": 1401,
+            "seasonNumber": 1,
+            "episodeNumber": 8,
+            "title": "Fold"
+          },
+          "title": "Paper.Cities.S01E08.1080p.WEB-TEST",
+          "size": 1610612736,
+          "sizeleft": 1610612736,
+          "timeleft": null,
+          "status": "queued",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [],
+          "downloadClient": "qBittorrent",
+          "protocol": "torrent"
+        },
+        {
+          "id": 105,
+          "seriesId": 15,
+          "episodeId": 1501,
+          "seasonNumber": 3,
+          "series": {
+            "id": 15,
+            "title": "Copper Road",
+            "titleSlug": "copper-road"
+          },
+          "episode": {
+            "id": 1501,
+            "seasonNumber": 3,
+            "episodeNumber": 2,
+            "title": "Detour"
+          },
+          "title": "Copper.Road.S03E02.1080p.WEB-TEST",
+          "size": 1073741824,
+          "sizeleft": 268435456,
+          "status": "paused",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [],
+          "downloadClient": "qBittorrent",
+          "protocol": "torrent"
+        },
+        {
+          "id": 106,
+          "seriesId": 16,
+          "episodeId": 1601,
+          "seasonNumber": 1,
+          "series": {
+            "id": 16,
+            "title": "Glass Valley",
+            "titleSlug": "glass-valley"
+          },
+          "episode": {
+            "id": 1601,
+            "seasonNumber": 1,
+            "episodeNumber": 1,
+            "title": "Pilot"
+          },
+          "title": "Glass.Valley.S01E01.1080p.WEB-TEST",
+          "size": 1073741824,
+          "sizeleft": 0,
+          "timeleft": "00:00:00",
+          "status": "completed",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "importPending",
+          "statusMessages": [],
+          "downloadClient": "SABnzbd",
+          "protocol": "usenet"
+        }
+      ]
+    }
+  },
+  "sonarr-queue-empty": {
+    "path": "/api/v3/queue",
+    "status": 200,
+    "body": {
+      "page": 1,
+      "pageSize": 50,
+      "sortKey": "timeleft",
+      "sortDirection": "ascending",
+      "totalRecords": 0,
+      "records": []
+    }
+  },
+  "sonarr-calendar": {
+    "path": "/api/v3/calendar",
+    "status": 200,
+    "body": [
+      {
+        "id": 3001,
+        "seriesId": 11,
+        "seasonNumber": 2,
+        "episodeNumber": 6,
+        "title": "Breakup",
+        "airDateUtc": "2026-12-29T02:00:00Z",
+        "hasFile": false,
+        "monitored": true,
+        "series": {
+          "id": 11,
+          "title": "Northern Lights",
+          "titleSlug": "northern-lights"
+        }
+      },
+      {
+        "id": 3002,
+        "seriesId": 12,
+        "seasonNumber": 1,
+        "episodeNumber": 4,
+        "title": "TBA",
+        "airDateUtc": "2026-12-30T01:00:00Z",
+        "hasFile": false,
+        "monitored": true,
+        "series": {
+          "id": 12,
+          "title": "Harbor Watch",
+          "titleSlug": "harbor-watch"
+        }
+      },
+      {
+        "id": 3003,
+        "seriesId": 17,
+        "seasonNumber": 5,
+        "episodeNumber": 10,
+        "title": "Finale",
+        "airDateUtc": "2026-12-28T06:00:00Z",
+        "hasFile": true,
+        "monitored": true,
+        "series": {
+          "id": 17,
+          "title": "Lantern House",
+          "titleSlug": "lantern-house"
+        }
+      },
+      {
+        "id": 3004,
+        "seriesId": 18,
+        "seasonNumber": 1,
+        "episodeNumber": 1,
+        "title": "Arrival",
+        "airDateUtc": "2027-01-12T03:00:00Z",
+        "hasFile": false,
+        "monitored": true
+      }
+    ]
+  },
+  "sonarr-calendar-empty": {
+    "path": "/api/v3/calendar",
+    "status": 200,
+    "body": []
+  },
+  "sonarr-health-ok": {
+    "path": "/api/v3/health",
+    "status": 200,
+    "body": []
+  },
+  "sonarr-health-issues": {
+    "path": "/api/v3/health",
+    "status": 200,
+    "body": [
+      {
+        "source": "IndexerStatusCheck",
+        "type": "warning",
+        "message": "Indexers unavailable due to failures: TestIndexer",
+        "wikiUrl": "https://wiki.servarr.com/sonarr/system#indexers-are-unavailable-due-to-failures"
+      },
+      {
+        "source": "DownloadClientCheck",
+        "type": "error",
+        "message": "Unable to communicate with SABnzbd. Connection refused (127.0.0.1:8080)",
+        "wikiUrl": "https://wiki.servarr.com/sonarr/system#unable-to-communicate-with-download-client"
+      },
+      {
+        "source": "UpdateCheck",
+        "type": "notice",
+        "message": "New update is available",
+        "wikiUrl": "https://wiki.servarr.com/sonarr/system#new-update-available"
+      },
+      {
+        "source": "RootFolderCheck",
+        "type": "warning",
+        "message": "Missing root folder: /media/tv",
+        "wikiUrl": "https://wiki.servarr.com/sonarr/system#missing-root-folder"
+      }
+    ]
+  },
+  "radarr-queue": {
+    "path": "/api/v3/queue",
+    "status": 200,
+    "body": {
+      "page": 1,
+      "pageSize": 50,
+      "sortKey": "timeleft",
+      "sortDirection": "ascending",
+      "totalRecords": 3,
+      "records": [
+        {
+          "id": 201,
+          "movieId": 21,
+          "movie": {
+            "id": 21,
+            "title": "The Long Meridian",
+            "year": 2026,
+            "titleSlug": "the-long-meridian-2026",
+            "tmdbId": 900001
+          },
+          "title": "The.Long.Meridian.2026.2160p.WEB-DL-TEST",
+          "size": 21474836480,
+          "sizeleft": 5368709120,
+          "timeleft": "1.02:03:04",
+          "status": "downloading",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [],
+          "downloadClient": "qBittorrent",
+          "protocol": "torrent"
+        },
+        {
+          "id": 202,
+          "movieId": 22,
+          "movie": {
+            "id": 22,
+            "title": "Small Hours",
+            "year": 2025,
+            "titleSlug": "small-hours-2025",
+            "tmdbId": 900002
+          },
+          "title": "Small.Hours.2025.1080p.BluRay-TEST",
+          "size": 10737418240,
+          "sizeleft": 10737418240,
+          "status": "delay",
+          "trackedDownloadStatus": "ok",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [],
+          "downloadClient": "SABnzbd",
+          "protocol": "usenet"
+        },
+        {
+          "id": 203,
+          "movieId": 23,
+          "movie": {
+            "id": 23,
+            "title": "Ash and Ember",
+            "year": 2024,
+            "titleSlug": "ash-and-ember-2024",
+            "tmdbId": 900003
+          },
+          "title": "Ash.and.Ember.2024.1080p.WEB-TEST",
+          "size": 4294967296,
+          "sizeleft": 0,
+          "status": "downloadClientUnavailable",
+          "trackedDownloadStatus": "warning",
+          "trackedDownloadState": "downloading",
+          "statusMessages": [
+            {
+              "title": "Download client unavailable",
+              "messages": []
+            }
+          ],
+          "downloadClient": "qBittorrent",
+          "protocol": "torrent"
+        }
+      ]
+    }
+  },
+  "radarr-queue-legacy-array": {
+    "path": "/api/v3/queue",
+    "status": 200,
+    "body": [
+      {
+        "id": 201,
+        "movieId": 21,
+        "movie": {
+          "id": 21,
+          "title": "The Long Meridian",
+          "year": 2026,
+          "titleSlug": "the-long-meridian-2026",
+          "tmdbId": 900001
+        },
+        "title": "The.Long.Meridian.2026.2160p.WEB-DL-TEST",
+        "size": 21474836480,
+        "sizeleft": 5368709120,
+        "timeleft": "1.02:03:04",
+        "status": "downloading",
+        "trackedDownloadStatus": "ok",
+        "trackedDownloadState": "downloading",
+        "statusMessages": [],
+        "downloadClient": "qBittorrent",
+        "protocol": "torrent"
+      }
+    ]
+  },
+  "radarr-calendar": {
+    "path": "/api/v3/calendar",
+    "status": 200,
+    "body": [
+      {
+        "id": 21,
+        "title": "The Long Meridian",
+        "year": 2026,
+        "titleSlug": "the-long-meridian-2026",
+        "tmdbId": 900001,
+        "inCinemas": "2026-11-20T00:00:00Z",
+        "digitalRelease": "2026-12-30T00:00:00Z",
+        "physicalRelease": "2027-02-10T00:00:00Z",
+        "hasFile": false,
+        "monitored": true
+      },
+      {
+        "id": 24,
+        "title": "Second Sun",
+        "year": 2027,
+        "titleSlug": "second-sun-2027",
+        "tmdbId": 900004,
+        "inCinemas": "2027-01-01T00:00:00Z",
+        "hasFile": false,
+        "monitored": true
+      },
+      {
+        "id": 25,
+        "title": "Rooftop Garden",
+        "year": 2026,
+        "titleSlug": "rooftop-garden-2026",
+        "tmdbId": 900005,
+        "inCinemas": "2026-08-01T00:00:00Z",
+        "digitalRelease": "2026-10-01T00:00:00Z",
+        "physicalRelease": "2026-12-28T00:00:00Z",
+        "hasFile": true,
+        "monitored": true
+      }
+    ]
+  },
+  "radarr-health-ok": {
+    "path": "/api/v3/health",
+    "status": 200,
+    "body": []
+  },
+  "auth-missing-key": {
+    "path": "/api/v3/queue",
+    "status": 401,
+    "body": ""
+  },
+  "auth-wrong-key": {
+    "path": "/api/v3/queue",
+    "status": 401,
+    "body": {
+      "message": "Unauthorized"
+    }
+  },
+  "html-wrong-url-base": {
+    "path": "/api/v3/queue",
+    "status": 200,
+    "body": "<!doctype html><html><head><title>Sonarr</title></head><body><div id=\"root\"></div></body></html>",
+    "headers": {
+      "content-type": "text/html"
+    }
+  },
+  "not-found": {
+    "path": "/api/v3/queue",
+    "status": 404,
+    "body": ""
+  },
+  "server-error": {
+    "path": "/api/v3/queue",
+    "status": 500,
+    "body": {
+      "message": "Database is locked"
+    }
+  },
+  "calendar-error": {
+    "path": "/api/v3/calendar",
+    "status": 500,
+    "body": {
+      "message": "Internal Server Error"
+    }
+  },
+  "health-malformed": {
+    "path": "/api/v3/health",
+    "status": 200,
+    "body": {
+      "unexpected": true
+    }
+  }
+}

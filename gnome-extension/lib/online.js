@@ -15,6 +15,11 @@ import {
     retryAfterSeconds,
 } from './alerts.js';
 import {isApproved, pluginApprovalId} from './approvals.js';
+import {
+    arrBase, arrCacheKey, calendarWindow, configuredServices, pollInterval as pollArr,
+    providerFor as arrProvider, serverHost as arrHost, serviceSecretBound, serviceSecretName,
+    staleLimit as arrStaleLimit,
+} from './arr.js';
 import {MAX_WIDGETS} from './config.js';
 import {getSecret} from './credentials.js';
 import {
@@ -330,6 +335,7 @@ export class Online {
         // an address after a few failures) until the password, user name, or
         // address changes (a new key) or the user refreshes the card.
         this._downloadSignIn = new Map();
+        this._arrGood = new Map(); // *arr service cache key -> last good status
         // Bounded in-memory check history, sized for every check on every card
         // so a full desktop never evicts a series before its next sample.
         this._series = new SeriesStore({maxKeys: MAX_SERIES_KEYS});
@@ -373,6 +379,7 @@ export class Online {
         this._downloadGood.clear();
         this._downloadSessions.clear();
         this._downloadSignIn.clear();
+        this._arrGood.clear();
         this._series.clear();
         this._keySets.clear();
         this._tideStations.clear();
@@ -1561,6 +1568,112 @@ export class Online {
         if (listError)
             data.list_error = listError;
         return data;
+    }
+
+    // -- *arr media managers (Sonarr, Radarr) ---------------------------------
+    //
+    // Each enabled service record is fetched under its own cache key with its
+    // own API key (credentials name `api_key:<record id>`, bound to the
+    // record's kind and address), pinned to its own host. A failing service
+    // yields an error entry for that service only.
+
+    // Transient failures keep the last good status as stale for a bounded
+    // time; authentication and configuration failures replace it at once.
+    _staleArr(key, code, poll) {
+        const previous = this._arrGood.get(key);
+        const transient = ['unreachable', 'offline', 'rate-limited', 'bad-reply'];
+        const expired = previous && now() - (previous.updated_at ?? 0) > arrStaleLimit(poll);
+        if (!previous || !transient.includes(code) || expired) {
+            this._arrGood.delete(key);
+            return failure(code);
+        }
+        return {...previous, stale: true, last_error: code};
+    }
+
+    _arrService(widget, record, days, poll) {
+        const provider = arrProvider(record.kind);
+        const base = arrBase(record.url);
+        const identity = {id: record.id, kind: record.kind, name: record.name};
+        if (!provider || !base)
+            return {...identity, ...failure('not-found')};
+        const secret = this._secret(widget.id, serviceSecretName(record), serviceSecretBound(record));
+        if (!secret)
+            return {...identity, ...failure('no-token')};
+        const key = arrCacheKey(widget.id, record, secret, days);
+        if (offline()) {
+            return {...identity, ...(this._arrGood.has(key)
+                ? this._staleArr(key, 'offline', poll) : failure('offline'))};
+        }
+        const fetchOptions = request => ({
+            method: request.method,
+            headers: request.headers,
+            body: request.body,
+            allowedHosts: [arrHost(base)],
+        });
+        const data = this._get(key, {...widget, refresh: poll}, async () => {
+            const result = await this._arrFetch(key, provider, base, secret, days, fetchOptions);
+            if (result.error)
+                return this._staleArr(key, result.error, poll);
+            const value = {...result, updated_at: now()};
+            this._remember(this._arrGood, key, value);
+            return value;
+        }, poll);
+        // null before the first reply: the model shows this service loading.
+        return data === null ? null : {...identity, ...data};
+    }
+
+    async _arrFetch(key, provider, base, apiKey, days, fetchOptions) {
+        const call = request => this._fetch(request.url, fetchOptions(request));
+        // The queue comes first: it decides reachability and whether the
+        // key is accepted, so a wrong key costs one request, not three.
+        const [status, body] = await call(provider.queueRequest(base, apiKey));
+        if (status === BLOCKED)
+            return {error: 'blocked'};
+        if (!ok(status))
+            return statusError(status);
+        const queue = provider.parseQueue(body, now());
+        if (queue === null)
+            return {error: 'bad-reply'};
+        // Calendar and health are optional: a failure keeps the queue and the
+        // last good part (if any) rather than failing the service.
+        const window = calendarWindow(new Date(), days);
+        const [[calendarStatus, calendarBody], [healthStatus, healthBody]] = await Promise.all([
+            call(provider.calendarRequest(base, apiKey, window)),
+            call(provider.healthRequest(base, apiKey)),
+        ]);
+        const previous = this._arrGood.get(key) ?? null;
+        const partError = (code, parsed) => {
+            if (code === BLOCKED)
+                return 'blocked';
+            if (!ok(code))
+                return statusError(code).error;
+            return parsed === null ? 'bad-reply' : '';
+        };
+        const upcoming = ok(calendarStatus) ? provider.parseCalendar(calendarBody, window) : null;
+        const health = ok(healthStatus) ? provider.parseHealth(healthBody) : null;
+        const result = {queue, upcoming: upcoming ?? previous?.upcoming ?? [], health: health ?? previous?.health ?? null};
+        const calendarError = partError(calendarStatus, upcoming);
+        const healthError = partError(healthStatus, health);
+        if (calendarError)
+            result.calendar_error = calendarError;
+        if (healthError)
+            result.health_error = healthError;
+        return result;
+    }
+
+    _arr(widget, options) {
+        const services = configuredServices(options).filter(record => record.enabled);
+        if (!services.length)
+            return null;
+        const days = Math.max(1, Math.min(31, Math.trunc(Number(options.days) || 7)));
+        const poll = pollArr(widget.refresh);
+        const results = services.map(record => this._arrService(widget, record, days, poll))
+            .filter(Boolean);
+        return {
+            services: results,
+            updated_at: now(),
+            stale: results.some(result => result.stale),
+        };
     }
 
     // -- Prometheus / Grafana ----------------------------------------------
